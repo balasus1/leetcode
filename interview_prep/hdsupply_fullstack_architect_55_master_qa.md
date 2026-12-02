@@ -1,9 +1,9 @@
-# HD Supply (The Home Depot Subsidiary) — Architect – Full Stack (Chennai GTC): 66 Master Interview Questions & Interactive 99% Resume Guide
+# HD Supply (The Home Depot Subsidiary) — Architect – Full Stack (Chennai GTC): 71 Master Interview Questions & Interactive 100% Resume + Deployment Guide
 
 > **Candidate:** Balasubramanian Shanmugham (Bala) — 16+ Years Enterprise IT | B.Tech EEE (Pondicherry Univ, 2000–2004) | Certs: SCJP 5.0, Agentic AI Solution Architect (BeSA), Advanced Cloud Computing, AI & ML (DataLakes), Blockchain & IoT (IIT Chennai)
 > **Target Role:** Architect – Full Stack (Global Technology Center / GTC, Chennai)
-> **Core Scope:** 99%+ Resume Coverage (IBM JTC/Synova -> Detica/Digital Harbor -> Morgan Stanley/Genpact -> Bahwan CyberTek -> getConsenso / ZeroMem / OpenHands / Prod RAG / Studio) + 100% HD Supply JD (Strategy, Java, React/Next.js, SAP BODS/ETL, NFRs, Security, TOGAF 9, Multi-Agentic AI, Agentic RAG, FinOps Math & Sample Events)
-> **Format per Question:** 1–2 Min Spoken Response • STAR Story • **Why & How We Decided (Alternatives Rejected + Interactive Pushback Q&A)** • **Architectural Diagram (66/66 Mermaid Blueprints)** • Code/Event/Capacity Artifact • Reflection & Follow-Up
+> **Core Scope:** 100% Resume Coverage (IBM JTC/Synova -> Detica/Digital Harbor -> Morgan Stanley/Genpact -> Bahwan CyberTek -> getConsenso / ZeroMem / OpenHands / Prod RAG / Studio) + 100% HD Supply JD (Strategy, Java, React/Next.js, SAP BODS/ETL, NFRs, Security, TOGAF 9, Multi-Agentic AI, Agentic RAG, FinOps Math, Sample Events, **Living Deployment Books, Dev-to-DevOps SOPs, Open-Source Stack & Strangler Fig Cutover Playbooks**)
+> **Format per Question:** 1–2 Min Spoken Response • STAR Story • **Why & How We Decided (Alternatives Rejected + Interactive Pushback Q&A)** • **Architectural Diagram (71/71 Mermaid Blueprints)** • Code/Runbook/Event/Capacity Artifact • Reflection & Follow-Up
 
 ---
 
@@ -23,7 +23,7 @@
 
 ---
 
-## JD & 99% Resume Coverage Matrix
+## JD, Resume & Deployment Operations Coverage Matrix
 
 | Pillar / Domain | Covered Questions |
 |---|---|
@@ -36,10 +36,11 @@
 | **TOGAF 9, Runway/C4/SARR, Embedding AI/GenAI/MCP, Mentoring, CoP, Metrics & GCC** | Q49 – Q55 |
 | **Resume AI Deep Dive: Sidecar, Temporal Multi-Agent, Agentic RAG, Sizing Math, Events & User Actions** | Q56 – Q62 |
 | **100% Resume Drill-Down: Pre-Sales/RFPs/SRS/DDD, OpenShift/Harbor/DevSecOps, Node/Next/Go/Kotlin/OpenHands & All Certs** | Q63 – Q66 |
+| **Deployment Runbooks, Dev-to-DevOps SOPs, Open-Source Toolchain & Strangler Fig Cutover Operations** | Q67 – Q71 |
 
 ---
 
-## Table of Contents (66 Master Questions)
+## Table of Contents (71 Master Questions)
 
 
 ### Section 1: Candidate Introduction, Resume Projects & Challenges Overcome
@@ -125,6 +126,13 @@
 - [Q64: Container Platform, DevSecOps & Compliance: OpenShift (ROSA/SCCs), Harbor, GitHub Actions & Jaeger/Loki](#q64-container-platform-devsecops-compliance-openshift-rosasccs-harbor-github-actions-jaegerloki)
 - [Q65: Polyglot Engineering: Node.js, Next.js, Go/Kotlin Stubs, Tailwind/SCSS & OpenHands Spec-Driven Agents](#q65-polyglot-engineering-nodejs-nextjs-gokotlin-stubs-tailwindscss-openhands-spec-driven-agents)
 - [Q66: Education, Certifications (BeSA, SCJP, IIT Chennai, DataLakes) & Complete 100% Resume Drill Audit](#q66-education-certifications-besa-scjp-iit-chennai-datalakes-complete-100%-resume-drill-audit)
+
+### Section 10: Deployment Runbooks, Dev-to-DevOps Procedures, Open-Source Toolchain & Strangler Fig Migrations
+- [Q67: Developer-to-DevOps Deployment Operating Model: Procedures for Existing vs Net-New Features](#q67-developer-to-devops-deployment-operating-model-procedures-for-existing-vs-net-new-features)
+- [Q68: Maintaining Living Deployment Books (Runbooks) for Existing & New Feature Implementations](#q68-maintaining-living-deployment-books-runbooks-for-existing-new-feature-implementations)
+- [Q69: Open-Source Libraries & Dev-to-Deploy Toolchain Powering Smooth Lifecycle Maintenance](#q69-open-source-libraries-dev-to-deploy-toolchain-powering-smooth-lifecycle-maintenance)
+- [Q70: Strangler Fig Migration Deployment Playbook: Edge Proxy, CDC Bridge, Shadow Parity & Cutover](#q70-strangler-fig-migration-deployment-playbook-edge-proxy-cdc-bridge-shadow-parity-cutover)
+- [Q71: Day-2 Deployment Maintenance: Drift Detection, Automated Canary Rollbacks & CVE Hygiene](#q71-day-2-deployment-maintenance-drift-detection-automated-canary-rollbacks-cve-hygiene)
 
 ---
 
@@ -3157,5 +3165,281 @@ Cloud + DataLakes + IIT Blockchain/IoT
 **What I'd Do Differently / Architect Reflection:** Print or keep that 7-row Resume Cross-Reference Table open on a second monitor during phone/video screens—no matter which obscure bullet an interviewer points to (whether Synova z/OS, MySQL/PostgreSQL batch flags, IIT Chennai Blockchain, or getConsenso Go/Kotlin stubs), you have a crisp, metric-backed 90-second story ready immediately.
 
 **Likely Follow-Up Probe:** Quick check on MySQL vs PostgreSQL batching since both come up in Java interviews: What JDBC URL flag enables multi-row batch insert rewriting? -> For **PostgreSQL**, it is `reWriteBatchedInserts=true`; for **MySQL Connector/J**, it is `rewriteBatchedStatements=true`—mentioning that exact distinction shows genuine hands-on mastery!
+
+---
+
+## Q67: Developer-to-DevOps Deployment Operating Model: Procedures for Existing vs Net-New Features
+
+**Section:** `Section 10: Deployment Runbooks, Dev-to-DevOps Procedures, Open-Source Toolchain & Strangler Fig Migrations`  
+**JD Alignment:** `Release Risk Mitigation | Controlled Cutover Planning | Cross-Team Dev -> DevOps Delivery`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Smooth deployments don't start when DevOps clicks 'Deploy' on Friday—they are engineered the moment a developer opens a branch. Across my OpenShift, Kubernetes/EKS, and SaaS platforms, I establish a strict **three-way contract separating Developer, DevOps, and Solution Architect responsibilities** across both existing-feature updates and net-new feature launches. **Developers** own local parity and backward compatibility: verifying code locally with **Testcontainers** and **WireMock**, passing **Spectral/oasdiff** OpenAPI contract checks, shipping **Expand-Contract Flyway** migrations (additive schema first, never destructive drops in the same release), wiring **Unleash/OpenFeature** flags for risky logic, and opening a PR with an updated Deployment Book delta. **DevOps / Platform Engineers** own the immutable pipeline and runtime safety: **GitHub Actions (OIDC)** builds the container image *once*, generates a **CycloneDX SBOM**, scans via **Harbor/Trivy**, signs with **Cosign**, updates GitOps manifests, and promotes digests across Dev -> Staging -> Prod via **ArgoCD & Argo Rollouts** (Canary/Blue-Green) with Secrets Manager/Vault sync. **As Solution Architect**, I govern the Runway *before* coding starts (provisioning new Kafka topics, Vault paths, and OpenShift Routes/Ingress early for net-new features) and lead Go/No-Go readiness reviews ensuring existing SLOs and rollbacks stay deterministic."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Handoffs between feature developers and DevOps often broke during releases when net-new Kafka topics, DB migrations, env vars, or ingress rules weren't documented or backward-compatible. |
+| **Task** | Standardize an end-to-end Developer -> DevOps -> Architect deployment operating model differentiating incremental updates from net-new feature launches. |
+| **Action** | Separated clear ownership across GitOps PRs, immutable Harbor/Trivy CI artifacts, Expand-Contract DB hygiene, Argo Rollouts canaries, and pre-sprint Architecture Runway checklists. |
+| **Result** | Turned deployments into repeatable, reversible self-service promotions with zero missing-config release failures across environments. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Manual deployment tickets ('Ops please SSH/apply these 12 YAML edits and run SQL file X')*: causes drift between Staging and Prod and painful 2 AM outages. (2) *Giving every feature dev direct `kubectl apply` prod write access*: violates SOC 2 separation of duties and risks unreviewed outages.
+- **How We Arrived at the Solution:** Adopted **GitOps Pull-Based Promotion (GitHub Actions -> Harbor/ECR -> ArgoCD)**: CI builds immutable digests once; Git PRs declare desired environment state; DevOps manages platform/Argo operators; Devs control feature flags + Expand-Contract DB scripts; Architect verifies NFRs & Runway.
+- **Interactive Pushback Test:** *"How does the deployment workflow differ for an existing feature tweak vs a net-new microservice?"* An **existing feature** reuses established Runway (same Ingress, Vault path, Kafka topic) and ships safely via Expand DB migration + Canary + feature toggle; a **net-new microservice** requires Runway provisioning (Helm/Terraform PR, IAM/IRSA role, DNS/Route, SLO dashboard, alert runbook) *at least one sprint before* code promotes to Staging.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Dev["Developer Ownership
+• Testcontainers + WireMock
+• OpenAPI Diff + Expand DB
+• Feature Flag + Deployment Book PR"] -->|GitHub PR Merged| CI["GitHub Actions (OIDC)
+• Build Image Once + SBOM
+• Harbor/Trivy Scan + Cosign"]
+    CI -->|Push Digest + GitOps Tag| CD["DevOps / GitOps (ArgoCD)
+• Vault Secrets Sync
+• Argo Rollouts Canary (5%->25%->100%)"]
+    Arch["Solution Architect Governance
+• Pre-Sprint Runway (Topics/IAM/Routes)
+• Readiness Gate & Rollback Sign-Off"] -.-> Dev & CD
+```
+
+### Architecture Blueprint / Pattern Artifact
+| Role | Existing Feature Update Procedure | Net-New Feature / Service Procedure |
+|---|---|---|
+| **Developer** | Code + Unit/Testcontainers -> Expand Flyway SQL -> Wrap behind Unleash/AppConfig flag -> Update Deploy Book delta | Author ADR + OpenAPI spec -> Add Helm/Kustomize base + OTel metrics + PRR checklist -> Dark-launch behind flag |
+| **DevOps / SRE** | Approve GitOps PR -> Watch Argo Rollouts Prometheus canary metrics -> Keep fast rollback window warm | Provision Terraform/Runway (DB, Kafka topic ACL, Vault role, OpenShift Route/ALB) -> Wire Grafana SLO alerts |
+| **Solution Architect** | Verify zero breaking contract/schema drift; review SLO/latency impact on high-risk paths | Sign off Runway readiness 1 sprint early; chair Gate 3 Operational Readiness & Cutover Walkthrough |
+
+**What I'd Do Differently / Architect Reflection:** Never rebuild Docker images separately per environment (`dev`, `qa`, `prod`). Compile and scan **one immutable SHA256 digest** once in CI, and inject environment differences strictly through externalized Kubernetes ConfigMaps, Secrets Manager/Vault, and feature flags.
+
+**Likely Follow-Up Probe:** How do you enforce separation of duties for SOC 2 when developers update Kubernetes deployment manifests in GitOps? -> Use `CODEOWNERS` in the GitOps repo: developers can open PRs bumping app image tags or replica counts, while DevOps/SRE approvals are mandatory on RBAC, Ingress, NetworkPolicy, and Vault secret mappings.
+
+---
+
+## Q68: Maintaining Living Deployment Books (Runbooks) for Existing & New Feature Implementations
+
+**Section:** `Section 10: Deployment Runbooks, Dev-to-DevOps Procedures, Open-Source Toolchain & Strangler Fig Migrations`  
+**JD Alignment:** `Clear Documentation & Operational Readiness | Controlled Cutover Sequencing | Production Checklists`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Most teams fail at 'Deployment Books' because they write a massive 40-page Word document once during launch, bury it in SharePoint, and never update it when Sprint 14 changes a Redis key prefix or adds a Quartz cron job. My rule as an architect is **Living Deployment Books stored as Versioned Markdown inside the Git repository (`docs/deploy-book.md`)**, updated in the exact same Pull Request as code or schema changes. Whenever a PR modifies Flyway migrations, environment variables, Kafka topics, or BODS/Quartz schedules, CI reminds or requires updating the Deployment Book delta. Every Deployment Book contains two distinct playbooks: a **Standard Existing-Feature Release Track** (pre-flight checks, zero-downtime Expand SQL verification, Canary metrics to watch, 1-command feature-flag kill switch, and Argo rollback SHA), and a **Net-New Feature / Cutover Track** (Runway prerequisites, Quartz/BODS batch pause window if required, synthetic smoke test curl/Playwright checks, 48-hour hypercare dashboard links, and explicit **Point-of-No-Return vs Reversible Rollback triggers**). In our OpenShift Job Scheduler and Ticketing launches, having exact copy-pasteable health checks and rollback triggers right in Git cut deployment anxiety and reduced release coordination overhead dramatically."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Outdated SharePoint release guides caused confusion during multi-service rollouts—missing new environment variables, failing to pause overlapping batch jobs, and lacking clear rollback thresholds. |
+| **Task** | Institute clear, always-current Deployment Books governing both routine existing-feature releases and complex net-new cutovers. |
+| **Action** | Standardized Git-resident `deploy-book.md` templates tied to PR reviews, capturing exact pre-checks, Dev/DevOps step order, synthetic smoke checks, feature-flag kill switches, and abort SLO thresholds. |
+| **Result** | Eliminated tribal-knowledge deployment hiccups and gave DevOps, DBAs, and developers one shared executable checklist during releases. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Static Confluence/Word runbooks updated quarterly*: instantly stale after two hotfixes. (2) *Pure tribal knowledge in Slack threads*: fails completely when the primary engineer is on leave or across Chennai/US time zones.
+- **How We Arrived at the Solution:** Co-located the Deployment Book in Git right beside `Helm/` and `db/migration/`, structured into deterministic **Pre-Flight -> Ordered Cutover Steps -> Verification Probes -> Automated/Manual Abort Plan** so any on-call engineer across time zones executes safely.
+- **Interactive Pushback Test:** *"What makes a Deployment Book actionable for an Existing Feature vs a New Feature—give a concrete example."* For an **existing feature** (e.g., adding our Resilience4j Kafka fallback to the Scheduler), the book specifies: verify `scheduler.job.commands.v1` topic exists first -> deploy consumer-ready downstream pods *before* producer pods -> enable fallback flag on 1 low-risk tenant -> verify zero DLQ spikes -> roll out globally.
+
+### Architectural Diagram
+```mermaid
+flowchart TD
+    PR["Feature PR (Code + Flyway + Helm)"] --> Book["Updated docs/deploy-book.md in Same PR"]
+    Book --> Type{"Release Track?"}
+    Type -->|Existing Feature Update| E["1. Expand SQL Dry-Run
+2. Canary 10% + Watch P99/5xx
+3. Toggle Unleash Flag ON
+Rollback: Toggle Flag OFF / Argo Undo"]
+    Type -->|New Feature / Cutover| N["1. Verify Runway (Topics/Vault/BODS Pause)
+2. Deploy Dark + Smoke Probe
+3. Phased Cohort Ramp + 48h Hypercare
+Rollback: Gateway Flag -> Legacy Route"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```markdown
+# Living Deployment Book Template (`docs/deploy-book.md` — Versioned in Git)
+## Release Metadata
+- **Service / Feature:** `order-allocation-service` (v2.14.0) | **Track:** Existing Feature / New Capability
+- **Owners:** Dev Lead (`@alice`) | DevOps (`@bob`) | Architect Sign-off (`@bala`)
+
+## 1. Pre-Flight Prerequisites (Must Be Green 24h Prior)
+- [ ] **Architecture Runway:** Kafka topic `orders.allocation.v1` + DLQ provisioned; Vault secret `/prod/orders/db` rotated.
+- [ ] **Batch / BODS Coordination:** Confirm no overlapping BODS/Quartz lock window (`02:00-02:30 UTC`).
+- [ ] **DB Migration Parity:** Flyway `V2026_12_02__add_allocation_idx.sql` uses `CREATE INDEX CONCURRENTLY` (backward compatible!).
+
+## 2. Ordered Cutover Sequence
+| Step | Owner | Action / Verification | Expected Result | Abort / Rollback Trigger |
+|---|---|---|---|---|
+| 1 | DevOps | `kubectl argo rollouts set image ... :v2.14.0` (10% Canary) | Pods Ready; `/actuator/health/readiness` HTTP 200 | CrashLoop or Readiness fail > 2 min -> `argo rollouts abort` |
+| 2 | Dev | Enable Unleash flag `enable-smart-dc-allocation` for Pilot DC #04 | Traces appear in Grafana Tempo; 0 HTTP 5xx | P99 > 400ms or 5xx > 0.5% -> Toggle flag OFF (< 5s!) |
+| 3 | SRE | Promote Canary 10% -> 50% -> 100% over 30 mins | Kafka consumer lag = 0; SLO burn normal | Any error budget spike -> `argo rollouts undo` |
+
+## 3. Immediate Post-Deploy Verification & Hypercare Exit
+- **Synthetic Smoke:** `curl -sf https://api.internal/v1/allocations/health` + Playwright smoke tag `@release-smoke`.
+- **Hypercare Window:** 48h watch on Grafana Dashboard `Orders-Tier1-SLO` before Contract cleanup (`DROP` old column in v2.15).
+```
+
+**What I'd Do Differently / Architect Reflection:** Notice Step 1 of rolling out **event-driven features**: always deploy and verify the **new Kafka consumer** *before* turning on the **producer** emitting new events—or deploy behind a feature flag—so new events don't pile into a dead-letter queue while consumers are still on old container versions.
+
+**Likely Follow-Up Probe:** When updating an existing relational table safely across releases, what goes into Deployment Book v1 vs Deployment Book v2? -> **v1 Deploy Book:** runs *Expand* script (add nullable column/concurrent index, app dual-writes). **v2 Deploy Book (next sprint after safe rollback window):** removes legacy dual-write code and runs *Contract* script dropping old column.
+
+---
+
+## Q69: Open-Source Libraries & Dev-to-Deploy Toolchain Powering Smooth Lifecycle Maintenance
+
+**Section:** `Section 10: Deployment Runbooks, Dev-to-DevOps Procedures, Open-Source Toolchain & Strangler Fig Migrations`  
+**JD Alignment:** `Reusable Accelerators & Tooling Standardization | CI/CD Automation | Predictable Delivery`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "An architect maximizes engineering productivity by selecting **battle-tested, non-proprietary open-source tooling** that stitches local developer coding cleanly all the way to automated Kubernetes production maintenance—avoiding fragile custom bash scripts or expensive vendor lock-in. Let me walk through the six-stage open-source chain I standardize across Java, React, and data platforms: First, **Local Dev & Test Parity**: **Testcontainers** spins up real PostgreSQL, Redis, and Kafka containers inside JUnit 5/Vitest CI tests, paired with **WireMock** for external ERP/payment fault simulation—catching SQL and serialization bugs before code leaves a laptop. Second, **Contract & Structural Fitness**: **Stoplight Spectral** + **oasdiff** validate OpenAPI specs; **ArchUnit** enforces Java hexagonal layer boundaries; **ESLint** enforces React TypeScript feature rules. Third, **Zero-Downtime DB & CDC**: **Flyway** (or Liquibase) enforces Expand-Contract schema tracking, while **Debezium** streams Postgres/ERP WAL logs cleanly into Kafka. Fourth, **Supply Chain Security**: **CycloneDX** generates SBOMs, **Gitleaks** catches secrets, **Trivy + Project Harbor** scan images, and **Sigstore Cosign** cryptographically signs releases. Fifth, **Progressive GitOps Delivery & Resiliency**: **ArgoCD + Argo Rollouts**, **Unleash / OpenFeature** feature flags, **Envoy Proxy**, and **Resilience4j**. Sixth, **Telemetry & Verification**: **OpenTelemetry**, **Micrometer**, **Prometheus, Grafana, Loki, Tempo**, **JMeter/k6**, and **Lighthouse CI**."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Disconnected proprietary dev/QA/ops tools created 'works on my machine' surprises, manual QA bottlenecks, and blind gaps between commit and production telemetry. |
+| **Task** | Assemble a cohesive, enterprise-ready open-source toolchain governing the full software lifecycle from local IDE to Day-2 production maintenance. |
+| **Action** | Standardized Testcontainers + WireMock locally; Spectral/ArchUnit/Flyway/CycloneDX/Trivy/Harbor in GitHub Actions; ArgoCD/Argo Rollouts/Resilience4j/OpenTelemetry/LGTM stack in OpenShift/EKS. |
+| **Result** | Eliminated environment drift bugs, automated contract and security checks pre-merge, and standardized telemetry across Java, Node.js, and React services. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *H2 in-memory database pretending to be production Postgres in unit tests*: misses Postgres JSONB, `SKIP LOCKED`, RLS policies, and `ON CONFLICT` bugs until staging fails. (2) *Expensive monolithic proprietary deployment suites*: locks teams into brittle GUI pipelines rather than versioned Git workflows.
+- **How We Arrived at the Solution:** Picked Cloud Native Computing Foundation (CNCF) and widely adopted Apache/MIT open-source standards (**Testcontainers, Flyway, Debezium, Trivy, Cosign, ArgoCD/Rollouts, OpenTelemetry, Prometheus/Grafana**) that run identically across developer laptops, on-prem OpenShift, and AWS EKS.
+- **Interactive Pushback Test:** *"How do you avoid Testcontainers making local Maven/Gradle builds painfully slow?"* Enable Testcontainers **singleton container reuse** across test classes (one Postgres + one Kafka container per test suite run instead of restarting per class) and keep pure domain logic tests fast without containers.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    S1["1. Local Dev
+Testcontainers + WireMock"] --> S2["2. Quality & Contract
+Spectral + oasdiff + ArchUnit + ESLint"]
+    S2 --> S3["3. Supply Chain
+Flyway + CycloneDX SBOM + Trivy + Cosign"]
+    S3 --> S4["4. GitOps & Migration
+ArgoCD + Argo Rollouts + Envoy + Debezium + Unleash"]
+    S4 --> S5["5. Telemetry & Load
+OpenTelemetry + Prometheus/Loki/Grafana + JMeter + Lighthouse"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+| Lifecycle Stage | Open-Source Library / Tool | Exact Problem Solved |
+|---|---|---|
+| **Local / Integration Testing** | **Testcontainers**, **WireMock**, **JUnit 5**, **Vitest**, **Playwright** | Eliminates H2-vs-Postgres drift; simulates ERP timeouts safely |
+| **Contracts & Boundaries** | **Spectral**, **oasdiff**, **ArchUnit**, **OpenAPI Generator** | Prevents breaking API changes & layered architecture rot at PR time |
+| **DB Evolution & Sync** | **Flyway / Liquibase**, **Debezium**, **Quartz** | Versioned Expand-Contract SQL; real-time WAL CDC without polling load |
+| **Security & Artifacts** | **CycloneDX**, **Gitleaks**, **Trivy**, **Harbor**, **Cosign**, **Kyverno** | Automated SBOMs, CVE gates, image signing & non-root admission control |
+| **Rollout & Resiliency** | **ArgoCD**, **Argo Rollouts**, **Envoy**, **Unleash**, **Resilience4j** | GitOps sync, automated Prometheus canaries, Strangler routing, circuit breakers |
+| **Observability & Perf** | **OpenTelemetry**, **Micrometer**, **Prometheus/Grafana/Loki/Tempo**, **k6/JMeter** | Correlated sync/async traces, SLO burn alerts, 1.5x peak load verification |
+
+**What I'd Do Differently / Architect Reflection:** Pair open-source adoption with an internal **Golden Starter / BOM (Bill of Materials)**—pin compatible versions of Spring Boot, Resilience4j, OpenTelemetry, and Testcontainers centrally so squads never waste afternoons debugging transitive dependency clashes.
+
+**Likely Follow-Up Probe:** Why **Unleash / OpenFeature** over simple boolean env vars in Kubernetes ConfigMaps for feature flags? -> Toggling a ConfigMap env var requires restarting pods (slow, risks disruption), whereas OpenFeature/Unleash toggles capabilities dynamically in milliseconds per user/tenant/distribution-center cohort *without* redeploying!
+
+---
+
+## Q70: Strangler Fig Migration Deployment Playbook: Edge Proxy, CDC Bridge, Shadow Parity & Cutover
+
+**Section:** `Section 10: Deployment Runbooks, Dev-to-DevOps Procedures, Open-Source Toolchain & Strangler Fig Migrations`  
+**JD Alignment:** `Leading Modernization Programs | Decomposition, Migration Sequencing & Controlled Cutover Planning`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Migrating a live enterprise monolith—whether a core ticketing engine or HD Supply's order/warehouse fulfillment system—using the **Strangler Fig pattern** succeeds or fails on **how deployments and data sync are staged across transition phases**. You never cut over code and data in one blind leap. I execute Strangler Fig migrations through a strict **four-wave Deployment Book** built on open-source **Envoy Proxy (or Spring Cloud Gateway), Debezium CDC, Apache Kafka, and Unleash**. **Wave 1 — Place the Strangler Façade:** Deploy Envoy/Gateway in front of the monolith routing 100% traffic to Legacy unchanged while enabling distributed OpenTelemetry tracing to baseline current P99 latencies. **Wave 2 — CDC Sync & Dark Deployment:** Deploy **Debezium** tailing the legacy DB transaction log into Kafka, feeding an **Anti-Corruption Layer** that populates the new Java microservice's owned PostgreSQL database continuously in one direction (Legacy remains System of Record). Deploy the new microservice *dark* (`0%` external traffic). **Wave 3 — Shadow Read Parity & Cohort Cutover:** Turn on **Envoy Shadow/Mirroring** for read endpoints so new pods process copies of live read traffic asynchronously while an automated parity comparator verifies 100% JSON equivalence. Next, shift writes cleanly by cohort—internal test users -> Pilot DC #04 -> 25% -> 100%—reversing sync direction cleanly if needed. **Wave 4 — Soak & Retire:** Update downstream BODS/Spark feeds to read new canonical events, soak 2–4 weeks with instant gateway revert ready, and delete the legacy code module cleanly."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Modernizing active monolithic flows (like ticketing checkout and enterprise scheduling/integration workflows) could not tolerate weekend downtime or silent calculation discrepancies against legacy behavior. |
+| **Task** | Design an operational deployment and data-migration playbook executing Strangler Fig transitions safely in live production. |
+| **Action** | Staged four controlled waves: Envoy Gateway routing façade -> Debezium CDC one-way sync + ACL -> Dark launch & async Shadow traffic parity diffing -> Pilot-cohort Unleash/Envoy cutover -> BODS/downstream repoint & monolith retirement. |
+| **Result** | Carved out high-value bounded contexts cleanly with zero unplanned outages, catching edge-case business parity mismatches during shadow runs before real customer writes cut over. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Direct shared-database cutover where legacy and new microservice mutate the exact same rows simultaneously*: locks tables and ruins service autonomy. (2) *Switching 100% customer writes before running shadow read parity*: exposes users to subtle legacy rounding/tax edge-case regressions.
+- **How We Arrived at the Solution:** Treated every Strangler Fig carve-out as a sequence of **independently deployable, instantly reversible waves**—separating Edge Routing (Envoy), Data Synchronization (Debezium + ACL), Behavior Parity Verification (Shadow Diff), and Authoritative Write Ownership Switch.
+- **Interactive Pushback Test:** *"The moment you switch Authoritative Writes for Pilot DC #04 from Legacy Monolith to New Microservice, what if an untouched Legacy Screen still needs to read DC #04's latest orders?"* During the transition soak window, emit domain events from the New Microservice back through a lightweight **Reverse-Sync Adapter** updating the Legacy projection *one-way* for DC #04—never bi-directional on the same attribute—so untouched legacy screens keep working seamlessly until they too are strangled.
+
+### Architectural Diagram
+```mermaid
+flowchart TD
+    Client["Users / Warehouses"] --> Envoy["Wave 1: Envoy / Spring Cloud Gateway
+(Weighted Routing + Shadow Mirroring)"]
+    Envoy -->|Wave 1-2: 100% Writes| Leg["Legacy Monolith + Legacy DB"]
+    Leg -->|Wave 2: Debezium WAL CDC| Kafka((Kafka + ACL))
+    Kafka --> NewSvc["Wave 2-3: New Spring Boot Microservice
++ Owned Postgres DB"]
+    Envoy -.->|"Wave 3: Async Shadow Mirror + JSON Diff"| NewSvc
+    Envoy -->|"Wave 3-4: Canary/Cohort Flip (DC #04 -> 100%)"| NewSvc
+    NewSvc -.->|"Transition Only: 1-Way Projection Backfill"| Leg
+```
+
+### Architecture Blueprint / Pattern Artifact
+| Strangler Fig Wave | Code & Infra Deployed | Data Sync State | Rollback Time |
+|---|---|---|---|
+| **Wave 1: Edge Façade** | Envoy / Spring Cloud Gateway + OTel | 100% Legacy DB (Untouched) | < 1 min (DNS / Route bypass) |
+| **Wave 2: CDC & Dark App** | Debezium Connect + New Service (`0%` traffic) | Legacy -> Kafka -> New DB (1-way warm-up) | Zero user impact (App is dark) |
+| **Wave 3: Shadow & Cohort** | Envoy Shadow Reads + Pilot DC Write Flip | Reverse-sync only for migrated DC cohort | < 5 sec (Unleash / Envoy route back to Legacy) |
+| **Wave 4: Soak & Retire** | Repoint BODS/Spark feeds -> Archive Legacy | New DB is sole System of Record | N/A after 14–30 day soak sign-off |
+
+**What I'd Do Differently / Architect Reflection:** Never overlook **id verification & sequence alignment** during Strangler migrations: if legacy orders use auto-increment `BIGINT` (`100452`) and your new microservice switches to UUIDs, ensure the Anti-Corruption Layer maintains a mapping index or deterministic surrogate key so existing customer support links and invoices never break.
+
+**Likely Follow-Up Probe:** How do you automate JSON parity comparisons during Wave 3 Shadow Traffic when timestamps or UUIDs differ slightly? -> Configure a Shadow Diff Comparator (like open-source **Diffy** or a custom Kafka diff worker) with explicit ignore-field filters (`generatedAt`, `requestId`) while asserting strict equality on financial totals, SKU counts, tax, and status codes.
+
+---
+
+## Q71: Day-2 Deployment Maintenance: Drift Detection, Automated Canary Rollbacks & CVE Hygiene
+
+**Section:** `Section 10: Deployment Runbooks, Dev-to-DevOps Procedures, Open-Source Toolchain & Strangler Fig Migrations`  
+**JD Alignment:** `Maintain Operational Outcomes | Preventative Controls | Continuous Delivery Governance`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Deployment isn't finished when pods turn green—an enterprise architecture degrades rapidly if **Day-2 maintenance** turns manual. I keep existing and newly launched services healthy over years using three automated maintenance loops shared across Dev, DevOps, and Architecture. First, **Zero-Drift Governance**: **ArgoCD** reconciles Kubernetes/OpenShift state continuously—flagging `OutOfSync` manual hotfixes immediately—while scheduled **Terraform / OpenTofu** CI plans catch cloud IAM, security-group, or RDS console drift every night before it accumulates. Second, **Autonomous Canary Protection & Clean Rollbacks**: **Argo Rollouts** executes an `AnalysisTemplate` polling Prometheus error rates and P99 latencies every 60 seconds during deploys; if metrics regress, rollback happens automatically in under 60 seconds—and because our Flyway Expand-Contract rules banned destructive SQL changes in the same release, the prior app container boots cleanly every single time. Third, **Continuous Dependency & CVE Maintenance**: **Renovate Bot** opens small automated weekly PRs for Java/npm/Starter upgrades, **Harbor/Trivy** rescans live running digests nightly for newly published CVEs, and we run quarterly **Chaos & Rollback Game Days** proving recovery procedures actually work under stress."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Production clusters over months often suffer ad-hoc manual `kubectl` console edits (config drift), slow human reaction to canary regressions, and accumulating critical CVEs in untouched legacy images. |
+| **Task** | Institutionalize automated Day-2 deployment hygiene preventing drift, speeding rollbacks, and keeping dependency CVEs clean across dozens of services. |
+| **Action** | Enforced ArgoCD drift self-healing, scheduled Terraform drift checks, Argo Rollouts Prometheus auto-abort templates paired with Expand-Contract SQL, Renovate PR bots, and Harbor nightly CVE rescans. |
+| **Result** | Eliminated configuration drift discrepancies across environments, kept rollback times under 60 seconds, and stayed continuously patched against newly disclosed CVEs. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Quarterly 'patching sprints' fixing 200 stale dependency upgrades at once*: causes massive merge regressions and gets postponed by business deadlines. (2) *Relying on engineers staring at Grafana screens for 2 hours after every deploy*: error-prone and doesn't scale across 20 daily deploys.
+- **How We Arrived at the Solution:** Automated continuous reconciliation (ArgoCD + Terraform drift jobs), continuous incremental patching (Renovate + weekly Harbor digest checks), and programmatic Prometheus-driven canary rollback gates.
+- **Interactive Pushback Test:** *"What if a critical zero-day CVE (like Log4Shell) drops at 4 PM across 35 microservices?"* Because every service maintains a CycloneDX SBOM indexed in CI/Harbor, we identify all affected services in under 2 minutes, bump the version once in our central `hds-platform-core-starter` BOM, trigger Renovate/GitHub Actions rebuilds, and roll out automatically via Argo Rollouts.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Drift["Drift Guard
+ArgoCD Self-Heal + Nightly Terraform Plan"] --> Day2["Healthy Steady-State Production"]
+    Canary["Argo Rollouts Analysis
+(Poll Prometheus P99 & 5xx Every 60s)"] -->|Regression Detected| AutoUndo["Sub-60s Auto Rollback
+(Expand DB Still Compatible)"]
+    CVE["CVE & Patch Hygiene
+Renovate Weekly PRs + Harbor Digest Rescan + SBOM Lookup"] --> Day2
+```
+
+### Architecture Blueprint / Pattern Artifact
+```yaml
+# Argo Rollouts AnalysisTemplate: Automated Prometheus Canary Guardrail
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata: { name: service-slo-canary-gate }
+spec:
+  metrics:
+    - name: http-5xx-error-rate
+      interval: 1m
+      failureLimit: 2
+      successCondition: result[0] <= 0.005 # Abort automatically if 5xx exceeds 0.5%!
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring:9090
+          query: |
+            sum(rate(http_server_requests_seconds_count{status=~"5..",app="{{args.service}}"}[2m]))
+            / sum(rate(http_server_requests_seconds_count{app="{{args.service}}"}[2m]))
+```
+
+**What I'd Do Differently / Architect Reflection:** Schedule a 2-hour quarterly **'Rollback & Chaos Game Day'** in staging (or controlled prod canaries): intentionally inject a latency bug or broken downstream endpoint during business hours to verify Argo Rollouts aborts cleanly, alerts route to the right Slack/PagerDuty channel, and Deployment Book steps actually match reality.
+
+**Likely Follow-Up Probe:** What happens if an ArgoCD `OutOfSync` happens *during* an emergency P0 outage when an SRE temporarily scales replicas manually? -> Allow scoped temporary pause of Argo auto-sync with an expiration annotation/incident ticket so emergency mitigation never fights automation, then reconcile the permanent change cleanly back into Git within 24 hours.
 
 ---
