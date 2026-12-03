@@ -1,9 +1,8 @@
-# HD Supply (The Home Depot Subsidiary) — Architect – Full Stack (Chennai GTC): 71 Master Interview Questions & Interactive 100% Resume + Deployment Guide
+# HD Supply & Full-Stack Enterprise Solution Architect: 93 Master Interview Questions (100% Resume + Frontend/Node/Auth/System Design + Deployment Ops)
 
 > **Candidate:** Balasubramanian Shanmugham (Bala) — 16+ Years Enterprise IT | B.Tech EEE (Pondicherry Univ, 2000–2004) | Certs: SCJP 5.0, Agentic AI Solution Architect (BeSA), Advanced Cloud Computing, AI & ML (DataLakes), Blockchain & IoT (IIT Chennai)
-> **Target Role:** Architect – Full Stack (Global Technology Center / GTC, Chennai)
-> **Core Scope:** 100% Resume Coverage (IBM JTC/Synova -> Detica/Digital Harbor -> Morgan Stanley/Genpact -> Bahwan CyberTek -> getConsenso / ZeroMem / OpenHands / Prod RAG / Studio) + 100% HD Supply JD (Strategy, Java, React/Next.js, SAP BODS/ETL, NFRs, Security, TOGAF 9, Multi-Agentic AI, Agentic RAG, FinOps Math, Sample Events, **Living Deployment Books, Dev-to-DevOps SOPs, Open-Source Stack & Strangler Fig Cutover Playbooks**)
-> **Format per Question:** 1–2 Min Spoken Response • STAR Story • **Why & How We Decided (Alternatives Rejected + Interactive Pushback Q&A)** • **Architectural Diagram (71/71 Mermaid Blueprints)** • Code/Runbook/Event/Capacity Artifact • Reflection & Follow-Up
+> **Target Scope:** 100% Resume Coverage (IBM JTC/Synova -> Detica/Digital Harbor -> Morgan Stanley/Genpact -> Bahwan CyberTek -> getConsenso / ZeroMem / OpenHands / Prod RAG / Studio) + HD Supply GTC JD + **Today's 39-Question Full-Stack React/Node/OAuth2/Multi-Tenant SaaS Drill (Section 11, Q72–Q93)**
+> **Format per Question:** 1–2 Min Spoken Response • STAR Story • **Why & How We Decided (Alternatives Rejected + Interactive Pushback Q&A)** • **Architectural Diagram (93/93 Mermaid Blueprints)** • Code/Runbook/Event/Capacity Artifact • Reflection & Follow-Up
 
 ---
 
@@ -23,7 +22,7 @@
 
 ---
 
-## JD, Resume & Deployment Operations Coverage Matrix
+## Master Coverage Matrix (JD + 100% Resume + Deployment Ops + Today's 39 Full-Stack/Auth/SD Drill)
 
 | Pillar / Domain | Covered Questions |
 |---|---|
@@ -37,10 +36,11 @@
 | **Resume AI Deep Dive: Sidecar, Temporal Multi-Agent, Agentic RAG, Sizing Math, Events & User Actions** | Q56 – Q62 |
 | **100% Resume Drill-Down: Pre-Sales/RFPs/SRS/DDD, OpenShift/Harbor/DevSecOps, Node/Next/Go/Kotlin/OpenHands & All Certs** | Q63 – Q66 |
 | **Deployment Runbooks, Dev-to-DevOps SOPs, Open-Source Toolchain & Strangler Fig Cutover Operations** | Q67 – Q71 |
+| **Today's 39-Q Deep Dive: React Fiber/`useMemo`/Tables/Leaks/Hydration/Theming, Node Rate-Limits/Cursor/Idempotency/Events, OAuth2/PKCE/Refresh/MFA/IDOR & Multi-Tenant SaaS/Caching/NoSQL/Schema Migration** | Q72 – Q93 *(See Q93 for 39/39 Index!)* |
 
 ---
 
-## Table of Contents (71 Master Questions)
+## Table of Contents (93 Master Questions)
 
 
 ### Section 1: Candidate Introduction, Resume Projects & Challenges Overcome
@@ -133,6 +133,30 @@
 - [Q69: Open-Source Libraries & Dev-to-Deploy Toolchain Powering Smooth Lifecycle Maintenance](#q69-open-source-libraries-dev-to-deploy-toolchain-powering-smooth-lifecycle-maintenance)
 - [Q70: Strangler Fig Migration Deployment Playbook: Edge Proxy, CDC Bridge, Shadow Parity & Cutover](#q70-strangler-fig-migration-deployment-playbook-edge-proxy-cdc-bridge-shadow-parity-cutover)
 - [Q71: Day-2 Deployment Maintenance: Drift Detection, Automated Canary Rollbacks & CVE Hygiene](#q71-day-2-deployment-maintenance-drift-detection-automated-canary-rollbacks-cve-hygiene)
+
+### Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design
+- [Q72: React Re-Render Mechanics, Virtual DOM Diffing (Fiber) & Dynamic List `key` Misuse Bugs](#q72-react-re-render-mechanics-virtual-dom-diffing-fiber-dynamic-list-key-misuse-bugs)
+- [Q73: `useMemo` & `useCallback` vs Premature Optimization (and React 19 Compiler)](#q73-usememo-usecallback-vs-premature-optimization-and-react-19-compiler)
+- [Q74: Controlled vs Uncontrolled React Components & Real Production Bugs](#q74-controlled-vs-uncontrolled-react-components-real-production-bugs)
+- [Q75: Designing a Reusable Multi-Tenant Data Table (Sorting, Pagination & Per-Tenant Column Configs)](#q75-designing-a-reusable-multi-tenant-data-table-sorting-pagination-per-tenant-column-configs)
+- [Q76: Debugging Memory Leaks in Long-Running Single-Page Applications (SPAs)](#q76-debugging-memory-leaks-in-long-running-single-page-applications-spas)
+- [Q77: SSR & Hydration in Next.js — Internals & Common Causes of Hydration Mismatches](#q77-ssr-hydration-in-nextjs-internals-common-causes-of-hydration-mismatches)
+- [Q78: Multi-Tenant React Theming & Feature Flags Without Duplicating Component Trees](#q78-multi-tenant-react-theming-feature-flags-without-duplicating-component-trees)
+- [Q79: Designing Idempotent API Endpoints for Flaky Client & Mobile/Network Retries](#q79-designing-idempotent-api-endpoints-for-flaky-client-mobilenetwork-retries)
+- [Q80: Per-Tenant Rate Limiting in Node/Express: Token Bucket vs Sliding Window Trade-Offs](#q80-per-tenant-rate-limiting-in-nodeexpress-token-bucket-vs-sliding-window-trade-offs)
+- [Q81: Paginating Massive Datasets: Offset vs Keyset / Cursor Pagination at Scale](#q81-paginating-massive-datasets-offset-vs-keyset-cursor-pagination-at-scale)
+- [Q82: High-Throughput Usage Events Ingestion API Contract (Batching, Backpressure & Kafka)](#q82-high-throughput-usage-events-ingestion-api-contract-batching-backpressure-kafka)
+- [Q83: Hybrid API Layer Bridging Node/Express & Legacy Java/Spring During Migration](#q83-hybrid-api-layer-bridging-nodeexpress-legacy-javaspring-during-migration)
+- [Q84: OAuth2 / OIDC Under the Hood: Token Exchange Location, `id_token` vs `access_token` & JWT Claims](#q84-oauth2-oidc-under-the-hood-token-exchange-location-id_token-vs-access_token-jwt-claims)
+- [Q85: Token Expiration, Refresh Token Rotation & Silent Refresh Without Disrupting Users Mid-Session](#q85-token-expiration-refresh-token-rotation-silent-refresh-without-disrupting-users-mid-session)
+- [Q86: Adding Multi-Factor Authentication (MFA / TOTP / WebAuthn) with Minimal Disruption](#q86-adding-multi-factor-authentication-mfa-totp-webauthn-with-minimal-disruption)
+- [Q87: Real Authorization Bugs (Nested Resource IDOR) & How to Catch Them in Reviews & Tests](#q87-real-authorization-bugs-nested-resource-idor-how-to-catch-them-in-reviews-tests)
+- [Q88: Scaling Multi-Tenant SaaS from 10 to 10,000 Tenants (Pooled -> Bridge -> Silo Architecture)](#q88-scaling-multi-tenant-saas-from-10-to-10000-tenants-pooled-bridge-silo-architecture)
+- [Q89: Multi-Tier Caching (CDN -> Redis L2 -> App L1) & Cross-Tenant Cache Invalidation](#q89-multi-tier-caching-cdn-redis-l2-app-l1-cross-tenant-cache-invalidation)
+- [Q90: SQL vs NoSQL Trade-Offs: Concrete Project Examples from My Production History](#q90-sql-vs-nosql-trade-offs-concrete-project-examples-from-my-production-history)
+- [Q91: Zero-Downtime Evolution: Shared-Schema Postgres -> Schema-per-Tenant for Enterprise Customers](#q91-zero-downtime-evolution-shared-schema-postgres-schema-per-tenant-for-enterprise-customers)
+- [Q92: Handling Search Race Conditions (`AbortController`) & Code-Splitting Heavy Dashboards in React](#q92-handling-search-race-conditions-abortcontroller-code-splitting-heavy-dashboards-in-react)
+- [Q93: Master Today-Interview Map: Direct Cross-Reference to All 39 Frontend, API, Auth & System Design Questions](#q93-master-today-interview-map-direct-cross-reference-to-all-39-frontend-api-auth-system-design-questions)
 
 ---
 
@@ -3441,5 +3465,1188 @@ spec:
 **What I'd Do Differently / Architect Reflection:** Schedule a 2-hour quarterly **'Rollback & Chaos Game Day'** in staging (or controlled prod canaries): intentionally inject a latency bug or broken downstream endpoint during business hours to verify Argo Rollouts aborts cleanly, alerts route to the right Slack/PagerDuty channel, and Deployment Book steps actually match reality.
 
 **Likely Follow-Up Probe:** What happens if an ArgoCD `OutOfSync` happens *during* an emergency P0 outage when an SRE temporarily scales replicas manually? -> Allow scoped temporary pause of Argo auto-sync with an expiration annotation/incident ticket so emergency mitigation never fights automation, then reconcile the permanent change cleanly back into Git within 24 hours.
+
+---
+
+## Q72: React Re-Render Mechanics, Virtual DOM Diffing (Fiber) & Dynamic List `key` Misuse Bugs
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE1) | React Fiber Reconciliation | Real Production UI Bugs`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "When a React state update, prop change, or Context value triggers a re-render, React runs two distinct phases: the **Render Phase** and the **Commit Phase**. During the Render Phase, React calls component functions and builds a new work-in-progress Fiber tree, diffing it against the current Fiber tree using heuristics—O(n) tree comparison assuming elements of different types produce different trees and matching siblings by `key`. Nothing touches the browser DOM yet; React can pause or discard this work in Concurrent mode. Once diffing completes, the Commit Phase applies minimal DOM mutations synchronously and triggers `useLayoutEffect` then `useEffect`. Using an **array index as `key`** on dynamic lists where rows can be added, sorted, or deleted—like our **Scheduler jobs console** or **getConsenso rule tables**—breaks React's reconciliation assumption. React pairs the old DOM node and local component state at `index=0` with the *new* item now sitting at `index=0`. In real apps, that causes checked checkboxes, typed filter inputs, or warning badges from a deleted job row to ghost onto the wrong remaining job! Always use a stable immutable domain ID like `key={job.jobId}`."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | In interactive multi-row job tables and API rule editors, sorting or deleting rows shifted local selection/input state unexpectedly onto adjacent rows. |
+| **Task** | Diagnose reconciliation state corruption and establish strict React list rendering guidelines across UI squads. |
+| **Action** | Audited JSX tables using array indices (`key={idx}`), migrated all dynamic lists to stable database IDs (`key={row.id}`), and enabled `react/no-array-index-key` in ESLint CI. |
+| **Result** | Eliminated row-state ghosting across dynamic tables and caught accidental index keys automatically at PR lint time. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Manual DOM ref clearing on list sort*: brittle hack hiding broken identity mapping. (2) *Using `Math.random()` as `key`*: destroys and recreates every DOM node + resets input focus on every single re-render.
+- **How We Arrived at the Solution:** Paired stable business entity keys (`job.id`) with ESLint `react/no-array-index-key` enforcement in CI (just like our TypeScript/Next.js CI gates at Bahwan CyberTek and getConsenso).
+- **Interactive Pushback Test:** *"Does a parent re-render always mean real DOM updates happen in children?"* No—re-render means the JS component function executed and Virtual DOM diffed; if the diff matches identically, the Commit Phase writes **zero** real DOM mutations, though expensive JS work inside the child still costs CPU unless memoized or moved down.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    State["setState / Prop / Context Change"] --> Render["1. Render Phase (Interruptible)
+Build New Fiber Tree + O(n) Diff by Type & key"]
+    Render --> Commit["2. Commit Phase (Synchronous)
+Apply Minimal DOM Patches -> Effects"]
+    BadKey["Bug: key={index} + Delete Row 0"] -.->|"React Thinks Row 1 Is Still Key 0"| Bug["Stale Input/Checkbox Ghosted onto Wrong Row!"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// BUGGY: Deleting row 0 causes row 1 to inherit row 0's local unchecked/input Fiber state!
+{jobs.map((job, idx) => <JobRow key={idx} job={job} />)}
+
+// FIXED: Stable business ID preserves exact Fiber identity across sort, filter & delete
+{jobs.map((job) => <JobRow key={job.jobId} job={job} />)}
+```
+
+**What I'd Do Differently / Architect Reflection:** Also watch the reverse `key` trick: intentionally changing `key={tenantId}` or `key={selectedOrderId}` on a wizard/form panel is a clean idiomatic way to reset internal state cleanly when switching tenants instead of writing fragile `useEffect` reset logic.
+
+**Likely Follow-Up Probe:** What causes a whole subtree to re-render needlessly even when `key` is correct? -> Creating new object/function literals inline inside a root `Context.Provider value={{ user, setTheme }}` re-renders every consumer whenever the provider re-renders; memoize the provider value or split static vs dynamic contexts.
+
+---
+
+## Q73: `useMemo` & `useCallback` vs Premature Optimization (and React 19 Compiler)
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE2) | Performance Profiling | Clean React Hooks`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Sprinkling `useMemo` and `useCallback` around every variable and click handler is a classic premature optimization: it bloats code, increases closure memory retention, and actually *hurts* performance when the dependency comparison costs more than the trivial calculation itself. I reach for `useMemo` and `useCallback` in only three verified scenarios: First, **referential stability** when passing callbacks/objects into a genuinely heavy `React.memo`-wrapped child—such as the node/edge canvas inside **System Design Studio** (React Flow) or a 1,000-row virtualized **Scheduler** table—or when a value sits inside another `useEffect` dependency array. Second, **genuinely expensive synchronous calculations** measured in Chrome React Profiler (>1–2 ms, like filtering/aggregating thousands of client records). Third, **Context provider values** consumed widely across the tree. Often, **structural composition beats memoization**: pushing fast-changing input state *down* into a leaf component (`SearchInput`) or lifting stable JSX via `children` stops parent re-renders naturally with zero hook clutter—and with **React 19's Compiler**, automatic memoization removes manual hook boilerplate altogether."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Interactive diagrams in System Design Studio (React Flow) and dense job-monitor grids lagged during typing or node dragging when heavy subtrees re-rendered. |
+| **Task** | Eliminate UI frame drops cleanly without drowning teams in cargo-cult `useMemo`/`useCallback` boilerplate. |
+| **Action** | Profiled slow frames in React DevTools Profiler; isolated fast-changing input state into leaf components, wrapped expensive React Flow nodes/callbacks selectively, and avoided unmeasured micro-memoization. |
+| **Result** | Kept interactive canvas dragging and table filtering crisp at 60 FPS with clean, readable TypeScript hooks. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Mandating `useCallback` on every `<button onClick>`*: pointless allocation since native `<button>` doesn't care about function reference equality. (2) *`React.memo` on a component whose parent passes fresh inline `{ style: ... }` objects*: completely defeats memoization.
+- **How We Arrived at the Solution:** Profile first with React DevTools 'Highlight updates / Flamegraph' -> optimize structure (state colocation + `children` slot pattern) -> apply `useMemo`/`useCallback` strictly on profiled hot paths or reference-sensitive hooks/canvases.
+- **Interactive Pushback Test:** *"Show a structural trick that prevents re-renders WITHOUT `useMemo`."* Move the state into a sibling/child wrapper and pass the heavy `<ExpensiveChart />` as a `children` prop from the outer parent—because `children` reference didn't change inside the wrapper's re-render, React skips diffing `<ExpensiveChart />` automatically!
+
+### Architectural Diagram
+```mermaid
+flowchart TD
+    Perf{"Re-Render Lag Measured
+in React Profiler?"} -->|No| Clean["Keep Plain Functions & Values
+(Zero Premature Hook Overhead)"]
+    Perf -->|Yes| Fix1["1. Structural Fix First
+Colocate State / Children Slot"]
+    Fix1 -->|Still Re-Rendering Heavy Tree| Fix2["2. Targeted Memoization
+React.memo + useCallback + useMemo
+(Or React 19 Compiler)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// Structural Composition (Zero useMemo needed to protect ExpensiveNodeCanvas!)
+function CanvasShell({ children }: { children: React.ReactNode }) {
+  const [hoverCoords, setHoverCoords] = useState({ x: 0, y: 0 }); // Changes 60x/sec
+  return <div onMouseMove={...}>{hoverCoords.x}{children}</div>; // children reference is untouched!
+}
+// Reach for useMemo/useCallback ONLY for heavy profiled work or React.memo / React Flow edges:
+const visibleJobs = useMemo(() => heavyFilterAndSort(jobs, filter), [jobs, filter]);
+```
+
+**What I'd Do Differently / Architect Reflection:** Watch out for silent `useCallback` traps: if a developer writes `useCallback(fn, [entireFilterObj])` where `entireFilterObj` is recreated on every render, the `useCallback` returns a brand new function reference every single time anyway!
+
+**Likely Follow-Up Probe:** When *must* a custom hook return a `useCallback` function? -> Whenever callers of that hook might put the returned function into their own `useEffect(..., [doFetch])` dependency array—returning an unmemoized function from a shared hook triggers infinite effect loops for consumers.
+
+---
+
+## Q74: Controlled vs Uncontrolled React Components & Real Production Bugs
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE4) | React Form Architecture | Debugging Real UI Defects`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "In a **Controlled Component**, React owns the single source of truth via `value` + `onChange`—every keystroke passes through React state. In an **Uncontrolled Component**, the DOM element (`<input defaultValue=... ref={inputRef} />`) holds its own internal state and React reads it only on submit via refs (the pattern used for speed by **React Hook Form**). I hit three real production bugs with this boundary across enterprise portals and `getConsenso` forms: First, **switching a controlled input from `undefined` to a string** after an async API fetch arrived (`value={job?.cronExpr}`), throwing React's controlled-to-uncontrolled warning and freezing edits until we defaulted `value={cronExpr ?? ''}`. Second, **cursor jumping to the end of an input** when formatting phone numbers, SKUs, or uppercase codes asynchronously inside controlled `onChange` updates. Third, **stale `defaultValue` on uncontrolled modals** when clicking 'Edit' on Job A then Job B—the uncontrolled DOM kept Job A's text because React reused the same mounted `<input>` without resetting `key={jobId}`! My rule: use **Controlled** for instant validation/cross-field UI dependencies (like password strength or dependent warehouse dropdowns), and **Uncontrolled via React Hook Form + Zod** for large multi-field B2B forms."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Dynamic edit drawers in enterprise consoles suffered frozen inputs on initial async data hydration and stale text bleeding from previously opened rows. |
+| **Task** | Eliminate form state bugs and standardize high-performance form handling across React apps. |
+| **Action** | Enforced null-safe string fallbacks (`?? ''`) on controlled fields, added `key={entityId}` on edit modals, and adopted React Hook Form + Zod validation on complex multi-input screens. |
+| **Result** | Removed async hydration warnings, stopped cross-row stale form bugs, and cut re-renders per keystroke on dense forms. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Manual `useState` object holding 40 controlled form fields*: re-renders entire giant modal on every single keystroke. (2) *Raw `document.getElementById` DOM queries*: breaks React testability and SSR.
+- **How We Arrived at the Solution:** Chose **React Hook Form + Zod** (uncontrolled refs under the hood + schema validation shared with backend DTO rules) for complex forms, and explicit null-safe controlled components only where immediate formatted UI feedback is essential.
+- **Interactive Pushback Test:** *"Why does `<input type='file' />` ALWAYS have to be uncontrolled in React?"* Because browser security forbids JavaScript from programmatically setting a file input's `.value` path to prevent silently uploading arbitrary user disk files.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Form{"Form Complexity?"} -->|Complex 15+ Fields| Unc["Uncontrolled (React Hook Form + Zod)
+Zero Keystroke Re-Renders + key={entityId} Modal"]
+    Form -->|Live Dependent / Formatted UI| Ctrl["Controlled (value ?? '' + onChange)
+Single Source of Truth"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// Real Bug Fix #1: Never pass undefined to controlled value (switches uncontrolled -> controlled!)
+<input value={cronExpr ?? ""} onChange={(e) => setCronExpr(e.target.value)} />
+
+// Real Bug Fix #2: Force clean reset when reusing Edit Drawer across different entities
+<JobEditForm key={selectedJob.jobId} initialData={selectedJob} />
+```
+
+**What I'd Do Differently / Architect Reflection:** When formatting text live inside a controlled input (like inserting dashes into part numbers or currency), save and restore `e.target.selectionStart` inside `useLayoutEffect` if character length changes, otherwise the cursor jumps frustratingly to the end on every mid-string edit.
+
+**Likely Follow-Up Probe:** How do React Hook Form and Zod help full-stack API consistency? -> Zod schemas validate form fields on the client *and* can share identical validation constraints with our Node/Express/BFF endpoints, keeping frontend and backend rules dry.
+
+---
+
+## Q75: Designing a Reusable Multi-Tenant Data Table (Sorting, Pagination & Per-Tenant Column Configs)
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE6) | Component Architecture & Multi-Tenancy`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Across our **Scheduler ops grid** (~40 tenants, 1.2M runs/day) and **getConsenso**, rigid monolithic `<DataTable allFlagsAsProps />` components rapidly become unmaintainable monsters with 45 boolean props. I design enterprise data tables using a **Headless State Engine + Compound Component Composition + Server-Driven Schema Config**—built seamlessly on **TanStack Table** paired with **TanStack Query + URL state**. Here is the three-layer contract: First, **Per-Tenant Column Config Registry**: a tenant metadata endpoint returns which columns are visible, ordered, renamed, or feature-gated for `tenantId` (e.g., Tenant A hides `costCenter`, Tenant B pins `erpBatchId`), merged safely in the client against a strongly typed `ColumnRegistry` mapping `columnKey -> cellRenderer`. That way, tenant config controls layout and permissions declaratively *without* allowing arbitrary code injection. Second, **Controlled Server State**: sorting (`?sort=createdAt:desc`) and cursor pagination (`?cursor=...`) lift cleanly into URL search params driving TanStack Query (`placeholderData: keepPreviousData` preventing table flash on page turn). Third, **UI Composition**: `<DataTable>` provides accessible markup (`role='grid'`, keyboard navigation) and slots for custom `<TableToolbar>`, row actions (`@PreAuthorize` gated), and empty/error states."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Multi-tenant operations dashboards required distinct visible columns, custom labels, server sorting, and role-based action buttons across ~40 tenants without duplicating React components. |
+| **Task** | Architect a flexible, type-safe, accessible reusable DataTable supporting per-tenant customization. |
+| **Action** | Combined headless TanStack Table + declarative server-driven ColumnRegistry configs + URL-synced TanStack Query server sorting/pagination + accessible compound toolbar/row slots. |
+| **Result** | Eliminated copy-pasted tenant table variants and enabled instant per-tenant column/label toggles from configuration. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Forking `<TableTenantA />`, `<TableTenantB />`*: 40x maintenance nightmare. (2) *Prop explosion (`showColX`, `hideToolbar`, `customSortFn2`)*: untestable and brittle. (3) *Client-side sorting/filtering on 1.2M job rows*: crashes browser memory.
+- **How We Arrived at the Solution:** Decoupled **table state/behavior** (TanStack Table + URL search params + server cursor APIs) from **declarative per-tenant metadata** (JSON column config merged against a safe typed component map) and **visual presentation slots**.
+- **Interactive Pushback Test:** *"What if a tenant wants custom CSV export or conditional cell formatting (e.g., highlight failed runs in red)?"* Express formatting declaratively in the `ColumnDef` map (`badgeIntent`, `currencyFormat`) or expose a `<Table.CellRenderers>` override slot rather than `eval()`ing strings from backend JSON.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    TenantCfg["Tenant Config API
+(Visible Cols, Order, Custom Headers)"] --> Merge["Typed ColumnRegistry Merger
+(Safe Component Map)"]
+    URL["URL Search Params
+(?sort=...&cursor=...)"] --> Query["TanStack Query
+(Server Sort/Filter/Page)"]
+    Merge & Query --> Headless["Headless TanStack Table Engine"]
+    Headless --> UI["Compound Accessible UI
+(<Table.Toolbar>, <Table.Body>, <Table.Pagination>)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+interface TenantColumnConfig { key: string; label?: string; visible: boolean; order: number; }
+
+// Declarative Column Registry merges safely with server-returned TenantColumnConfig[]
+export function buildTenantColumns<T>(baseDefs: Record<string, ColumnDef<T>>, cfg: TenantColumnConfig[]) {
+  return cfg
+    .filter((c) => c.visible && baseDefs[c.key])
+    .sort((a, b) => a.order - b.order)
+    .map((c) => ({ ...baseDefs[c.key], header: c.label ?? baseDefs[c.key].header }));
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** Always support **virtualization (`@tanstack/react-virtual`)** if a tenant expands page size to 200+ dense rows with badges/buttons, keeping DOM node count tiny regardless of row count.
+
+**Likely Follow-Up Probe:** Where should user-customized column widths or collapsed groups live—server DB or `localStorage`? -> Tenant-wide mandatory defaults and policy-hidden columns live on the server; personal ergonomic tweaks (column width, sort preference) belong in `localStorage` keyed by `userId:tenantId:tableId` (never secrets!).
+
+---
+
+## Q76: Debugging Memory Leaks in Long-Running Single-Page Applications (SPAs)
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE8) | Strong Debugging Mindset | Real-Time Consoles`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "In enterprise operations consoles—like a **Scheduler monitoring console** or **Train live-tracking dashboard** kept open on NOC/warehouse screens for 12-hour shifts—even a tiny memory leak crashes the Chrome tab (`Aw, Snap!`) mid-shift. My systematic four-step SPA leak diagnosis uses Chrome DevTools cleanly: Step 1, confirm growth via **Performance Monitor / Memory timeline** (if JS heap climbs steadily in a sawtooth that never returns to baseline after forcing GC, you have a real leak). Step 2, take **Three Heap Snapshots** using the *Allocation Timeline / Three-Snapshot Technique*: Baseline (`S1`) -> navigate into suspected screen & return (`S2`) -> repeat (`S3`), then filter **`Objects allocated between S1 and S2`** or search **`Detached HTMLDivElement`** to catch ghost DOM subtrees pinned in closures! Step 3, inspect **Retainers tree**—90% of React SPA leaks trace to four culprits: unclosed **WebSocket / `EventSource` / `setInterval` timers** missing `return () => cleanup()` in `useEffect`; stale event listeners attached to `window`/`document`; unbounded **TanStack Query / global store arrays** appending live ticks without a sliding cap; or heavy third-party charting/React Flow canvases lacking `.destroy()` on unmount."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Long-running real-time operational dashboards left open continuously across shifts suffer progressive browser tab slowdown and memory bloat from uncleaned streams and unbounded log arrays. |
+| **Task** | Establish a repeatable methodology to isolate, fix, and prevent SPA memory leaks. |
+| **Action** | Applied Chrome DevTools 3-Snapshot Heap Comparison filtering `Detached` DOM nodes & retainer paths; enforced `useEffect` cleanup (`AbortController`, `ws.close()`, `clearInterval`) and bounded ring buffers on live streaming logs. |
+| **Result** | Stabilized flat browser RSS memory over multi-hour dashboard sessions. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Telling operators 'just hit F5 every 2 hours'*: unacceptable UX for NOC and warehouse dispatch monitors. (2) *Guessing leaks by reading source code randomly*: misses third-party library retainers completely.
+- **How We Arrived at the Solution:** Measured retainers empirically via Chrome DevTools Three-Snapshot comparison and replaced unbounded React state pushes (`setLogs(prev => [...prev, msg])`) with bounded sliding windows (`prev.slice(-500)`).
+- **Interactive Pushback Test:** *"Why do `setInterval` or `window.addEventListener` callbacks hold onto megabytes of React data even after a component unmounts?"* Because the active timer or global `window` listener keeps a closure reference to the unmounted component's state/DOM refs, preventing Chrome's Garbage Collector from reclaiming the entire detached Fiber subtree.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    S1["1. Heap Snapshot S1
+(Clean Home Route)"] --> Nav["2. Open Live Stream Screen -> Close"]
+    Nav --> S2["3. Force GC + Snapshot S2 & S3
+(Compare Allocation Diff)"]
+    S2 --> Ret["4. Inspect Retainers for 'Detached'
+• Unclosed WS / EventSource
+• Window Listeners / Timers
+• Unbounded Log Arrays"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// Defensive Real-Time Hook: Cleanup Socket + Bound Memory to Last 500 Events
+useEffect(() => {
+  const controller = new AbortController();
+  const es = new EventSource(`/api/v1/stream/jobs?tenant=${tenantId}`);
+  es.onmessage = (evt) => {
+    const item = JSON.parse(evt.data);
+    setLiveEvents((prev) => [...prev.slice(-499), item]); // Bounded sliding window!
+  };
+  return () => {
+    controller.abort();
+    es.close(); // Crucial: releases network stream & React closure retainer!
+  };
+}, [tenantId]);
+```
+
+**What I'd Do Differently / Architect Reflection:** Set `gcTime` (formerly `cacheTime`) thoughtfully in TanStack Query on screens viewing large paginated payloads—default 5 minutes is great, whereas caching megabyte-sized raw log payloads infinitely (`gcTime: Infinity`) quietly balloons tab RAM.
+
+**Likely Follow-Up Probe:** Can `WeakMap` / `WeakSet` help prevent caching leaks on DOM or object metadata? -> Yes—when associating auxiliary metadata with live DOM nodes or temporary objects, `WeakMap` holds weak key references so entries garbage-collect automatically the moment the DOM node unmounts.
+
+---
+
+## Q77: SSR & Hydration in Next.js — Internals & Common Causes of Hydration Mismatches
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE9) | Next.js Architecture (`getConsenso` & `System Design Studio`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "In **Next.js** (which I used in both **getConsenso** and **System Design Studio**), Server-Side Rendering generates complete HTML on Node.js so the user sees content immediately, improving LCP and SEO. **Hydration** is what happens milliseconds later in the browser: React loads the JS bundle, walks the server-rendered DOM tree, compares what React expects on the very first client pass against the existing HTML, and attaches event listeners (`onClick`, `onChange`) without tearing down and rebuilding DOM nodes. A **Hydration Mismatch error** happens whenever the HTML produced on the Node server differs from React's first render pass on the client. I've hit four root causes in practice: First, **non-deterministic values during render** like `Date.now()`, `new Date().toLocaleTimeString()`, or `Math.random()` returning server UTC time vs browser IST time. Second, **branching directly on `typeof window !== 'undefined'` or reading `localStorage`** inside initial render. Third, **invalid HTML nesting** (like putting a `<div>` inside `<p>`—the browser auto-corrects DOM structure differently from React's JSX tree). Fourth, **browser extensions** (Grammarly/password managers) injecting attributes before hydration. The clean fix: keep initial render 100% deterministic from props/cookies, defer client-only APIs inside `useEffect` (mounting placeholder skeletons until `hasMounted` is true), or mark dynamic timestamps with `suppressHydrationWarning`."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Next.js SSR pages rendering localized timestamps, theme preferences, or interactive Mermaid/React-Flow canvases triggered React hydration mismatch warnings in the console. |
+| **Task** | Achieve clean zero-warning Next.js hydration across SSR marketing/catalog pages and interactive app shells. |
+| **Action** | Isolated browser-only diagramming/localStorage reads behind `useEffect` client mounts (`dynamic(..., { ssr: false })` for React Flow), passed user locale/theme via HTTP cookies during SSR, and cleaned invalid nested HTML tags. |
+| **Result** | Eliminated hydration flicker and warnings across getConsenso (50k+ monthly visitors) and System Design Studio. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Wrapping the entire Next.js app in `ssr: false`*: throws away SSR SEO and instant First Contentful Paint. (2) *Slapping `suppressHydrationWarning` on entire parent divs*: masks broken DOM trees and leads to silent event handler attachment bugs.
+- **How We Arrived at the Solution:** Preserved full SSR/React Server Components for SEO/initial content while safely isolating strictly browser-bound canvas widgets (`React Flow`, `localStorage` drafts) via `useEffect` mount guards or Next `dynamic(..., { ssr: false })`.
+- **Interactive Pushback Test:** *"Why does reading user theme from `localStorage` cause either a Hydration Error OR a painful white-screen flash (FOUC)?"* If read during initial render, SSR disagrees with client -> Hydration Error; if deferred to `useEffect`, the light SSR flashes white before JS flips dark mode! Fix it cleanly either by reading theme from an HTTP cookie in SSR or injecting a tiny synchronous inline `<script>` before paint setting `data-theme` on `<html>`.
+
+### Architectural Diagram
+```mermaid
+sequenceDiagram
+    participant Next as Next.js Server (Node)
+    participant Browser as Browser DOM + React
+    Next-->>Browser: 1. Send Fast SSR HTML (Deterministic Props/Cookies)
+    Note over Browser: User Sees Instant Content (LCP!)
+    Browser->>Browser: 2. React Loads JS & Runs First Client Render Pass
+    alt HTML Matches Client VDOM
+        Browser->>Browser: 3. Hydrate Cleanly (Attach onClick/State Listeners)
+    else Mismatch (Date.now / window / Bad HTML)
+        Browser->>Browser: Hydration Warning + Forced Re-Render Jitter!
+    end
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// Next.js Safe Client-Only Guard for Browser-Bound Libraries (React Flow / localStorage)
+const StudioCanvas = dynamic(() => import("./StudioCanvas"), {
+  ssr: false,
+  loading: () => <CanvasSkeleton />,
+});
+
+// Deterministic Time Pattern (Avoids Server UTC vs Client IST Mismatch)
+function FormattedRunTime({ isoUtc }: { isoUtc: string }) {
+  const [localLabel, setLocalLabel] = useState(isoUtc); // Matches SSR!
+  useEffect(() => setLocalLabel(new Date(isoUtc).toLocaleString()), [isoUtc]);
+  return <time dateTime={isoUtc}>{localLabel}</time>;
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** With **Next.js App Router React Server Components (RSC)**, keep heavy markdown/syntax/OpenAPI libraries purely inside Server Components—zero bytes of those libraries ever enter the client hydration bundle!
+
+**Likely Follow-Up Probe:** What happens during Selective Hydration in React 18/19 `<Suspense>` boundaries? -> React hydrates visible/critical outer shells first and prioritizes whichever `<Suspense>` widget the user clicks on before finishing background sections, slashing Total Blocking Time (TBT).
+
+---
+
+## Q78: Multi-Tenant React Theming & Feature Flags Without Duplicating Component Trees
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE10) | Multi-Tenant SaaS UI Architecture`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Whether supporting ~40 business tenants in our Scheduler UI or brandable workspaces in **getConsenso**, duplicating React components per customer destroys maintainability instantly. I theme and configure multi-tenant React/Next.js apps cleanly using three decoupled primitives: **CSS Custom Properties (Design Tokens), a Server-Hydrated Tenant Config Context, and Declarative Feature Flags**. First, **Zero-Rebuild Visual Theming via CSS Variables**: all Tailwind classes and components reference semantic tokens (`--brand-primary`, `--surface-bg`, `--brand-accent`) rather than hardcoded hex colors. When a user logs into `acme.app.com` (resolved via subdomain or JWT `tenant_id`), the BFF/SSR injects Acme's sanitized theme tokens onto `:root` (and serves their validated CDN logo URL). Zero JS component trees change—even swapping colors live takes milliseconds with zero React re-renders. Second, **Feature Flags & Entitlements**: wrap capability checks inside a clean `<FeatureGate flag='auto-remediation'>` / `useFeatureFlag()` backed by **Unleash/OpenFeature** fetched once on boot, separating UI capability hiding cleanly from authoritative backend `@PreAuthorize` enforcement."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Multiple enterprise tenants needed custom logos, primary colors, and distinct enabled module sets inside one unified React/Next.js codebase. |
+| **Task** | Support white-label per-tenant branding and capability flags without component branching or separate per-tenant CI builds. |
+| **Action** | Mapped UI styling to semantic CSS Custom Properties paired with Tailwind tokens, loaded sanitized tenant branding + OpenFeature flags via BFF on boot/SSR, and gated modules cleanly via `<FeatureGate>`. |
+| **Result** | Onboarded new tenants via config/DB entries in minutes using one single immutable frontend build. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Separate build/container per enterprise customer (`tenant=acme npm run build`)*: turns 100 tenants into 100 CI deployments. (2) *`if (tenant === 'acme') return <AcmeHeader />` scattered across 80 components*: unmaintainable code rot.
+- **How We Arrived at the Solution:** Kept one immutable single React artifact everywhere, shifting colors/fonts into runtime CSS Variables (`:root`), assets to tenant CDN paths, and conditional UX modules to feature-flag providers.
+- **Interactive Pushback Test:** *"Wait—what if a clever user opens Chrome DevTools and flips your React `useFeatureFlag('export-csv')` state to `true`?"* Frontend feature flags are purely **UX clutter removal**, NEVER security boundaries; the backend API enforces authoritative tenant entitlements on every single HTTP request (`403 Forbidden`).
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Req["Tenant Subdomain / JWT (acme)"] --> Boot["BFF / SSR Tenant Config API
+(Brand Tokens, Logo URL, Unleash Flags)"]
+    Boot --> CSS["Inject :root CSS Variables
+(--brand-primary: #F96302)"]
+    Boot --> Flag["TenantFeatureProvider
+(<FeatureGate flag='...'>)"]
+    CSS & Flag --> SingleApp["Single Unified React Component Tree
+(Zero Code Duplication)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// 1. CSS Variables + Tailwind Token Architecture (Zero React Re-Renders on Brand Switch)
+// tailwind.config: colors: { brand: "rgb(var(--color-brand-primary) / <alpha-value>)" }
+useEffect(() => {
+  document.documentElement.style.setProperty("--color-brand-primary", tenantTheme.primaryRgb);
+}, [tenantTheme]);
+
+// 2. Clean Entitlement Guard (UX Only — Backend Enforces Authoritatively!)
+<FeatureGate flag="scheduler.ai_copilot" fallback={null}>
+  <CopilotTriageButton jobId={job.id} />
+</FeatureGate>
+```
+
+**What I'd Do Differently / Architect Reflection:** Always sanitize tenant branding inputs on save—validate hex/RGB strings strictly and allowlist logo image domains (never let a tenant upload raw CSS strings or untrusted SVG files containing `<script>` XSS tags!).
+
+**Likely Follow-Up Probe:** How do you prevent unbranded flash on SSR when Acme loads? -> Resolve hostname (`acme.portal.com`) in Next.js Middleware/Server Component, look up cached Redis tenant theme tokens server-side, and emit the exact `<style>:root{...}</style>` directly inside initial SSR HTML.
+
+---
+
+## Q79: Designing Idempotent API Endpoints for Flaky Client & Mobile/Network Retries
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Backend/API Engineering (BE3) | Payment & Booking Reliability (`Ticketing` & `Scheduler`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "On flaky mobile networks—like passengers booking train tickets on moving trains or warehouse tablets switching Wi-Fi access points—a client sends `POST /api/v1/bookings`, the server commits the charge, and the Wi-Fi drops before the HTTP 201 reaches the client. Naturally, the client retries. Without **Idempotency**, you double-charge the customer or trigger duplicate batch jobs! Here is my production four-step **Idempotency-Key** design across Spring Boot and Node/Express: First, the client generates a unique UUID v4 `Idempotency-Key` header per distinct user intent (button click, NOT generated inside the Axios retry loop!). Second, on arrival, middleware checks an **atomic state lock** in Redis (`SET idemp:{tenant}:{key} IN_PROGRESS NX EX 60`) or a unique Postgres `idempotency_keys` table constraint `(tenant_id, key)`. If a concurrent identical retry arrives while the first is still running, return `409 Conflict / Retry-After` rather than executing twice. Third, crucially, hash the incoming **request body (`sha256(payload)`)** alongside the key: if a buggy client reuses the same key with a *different* order amount, reject with `422 Unprocessable Entity`! Fourth, inside the exact same ACID transaction as the business mutation, persist the final HTTP status and response JSON into `idempotency_keys` (with 24h TTL)—so any retry later immediately replays the original cached HTTP 201 cleanly."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Mobile ticket checkouts and REST-to-Kafka scheduler failovers risked duplicate seat charges or duplicate job triggers when clients retried dropped HTTP responses. |
+| **Task** | Guarantee at-most-once side-effect execution across flaky HTTP retries and async failover replays. |
+| **Action** | Implemented deterministic `Idempotency-Key` handling with payload hash verification, atomic `IN_PROGRESS` locking, and transactional response-record persistence. |
+| **Result** | Prevented double charges across 1M daily ticketing users and eliminated duplicate job runs during REST-to-Kafka failover. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Check-then-insert without atomic lock (`SELECT` -> process -> `INSERT`)*: classic TOCTOU race condition if two rapid clicks arrive 5 ms apart. (2) *Redis-only idempotency without DB transaction binding*: if Postgres commits the payment and pod crashes before updating Redis, retries execute twice!
+- **How We Arrived at the Solution:** Bound the idempotency record inside the **local ACID DB transaction** (using Postgres `ON CONFLICT DO NOTHING` / unique index `(tenant_id, idempotency_key)`), using Redis only as an optional fast hot-cache front.
+- **Interactive Pushback Test:** *"What if the server fails cleanly with a transient `503 Database Unavailable` on attempt #1—should you cache the `503` forever under that `Idempotency-Key`?"* **No!** Cache and replay *business outcomes* (`2xx`, `4xx` validation errors), whereas transient `5xx` infrastructure failures should release/delete the `IN_PROGRESS` lock so legitimate client retries actually recover.
+
+### Architectural Diagram
+```mermaid
+flowchart TD
+    Req["POST /orders + Header: Idempotency-Key"] --> Lock{"Atomic Claim in DB/Redis
+(tenant_id + key)"}
+    Lock -->|Already Completed + Same Body Hash| Replay["Replay Stored HTTP 201 Immediately"]
+    Lock -->|Completed + Different Body Hash| Reject["Return 422 Key Reused With Different Payload"]
+    Lock -->|Currently IN_PROGRESS| Busy["Return 409 Concurrent Retry In Flight"]
+    Lock -->|First Time Claimed| Exec["Run Business Logic + Save Result Inside Same TX"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```typescript
+// Node/Express Idempotency Middleware (Atomic Claim + Payload Integrity Check)
+async function withIdempotency(req, res, next) {
+  const key = req.header("Idempotency-Key");
+  if (!key) return res.status(400).json({ title: "Idempotency-Key header required" });
+  const reqHash = sha256(JSON.stringify(req.body));
+  const record = await db.claimOrFetchIdempotency(req.tenantId, key, reqHash);
+  if (record.status === "COMPLETED") {
+    if (record.reqHash !== reqHash) return res.status(422).json({ title: "Payload mismatch" });
+    return res.status(record.httpStatus).json(record.responseBody);
+  }
+  if (record.status === "IN_PROGRESS") return res.status(409).json({ title: "Request in progress" });
+  return next(); // Executes handler & commits response inside transaction
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** Remind frontend developers: generate the `Idempotency-Key` UUID when the user opens or clicks Submit on the Checkout form—never inside an Axios retry interceptor—otherwise every retry invents a brand new key and breaks idempotency completely!
+
+**Likely Follow-Up Probe:** How do you clean up millions of old `idempotency_keys` rows cleanly without autovacuum bloat? -> Range-partition `idempotency_keys` daily or weekly by `created_at` and drop expired partitions past 24–72 hours instantaneously.
+
+---
+
+## Q80: Per-Tenant Rate Limiting in Node/Express: Token Bucket vs Sliding Window Trade-Offs
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Backend/API Engineering (BE4) | Multi-Tenant Fair Usage (`RAG` & `getConsenso` Rate Limits)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "In multi-tenant APIs—like my **Production RAG agent** enforcing per-user rate limits or **getConsenso** webhook ingestion in Node/Express—one noisy tenant sending a runaway `for` loop can starve threads and external LLM quotas for every other customer. When building distributed per-tenant rate limiting on Redis, I weigh **Token Bucket** vs **Sliding Window Counter**: I pick **Token Bucket** (executed atomically via a **Redis Lua script**) for most SaaS/AI APIs because it naturally permits legitimate **short bursts** (like a dashboard opening 12 parallel widgets on boot) while smoothing sustained average rate (`capacity=50, refill=10 req/s`), AND only stores 2 tiny numbers (`tokens`, `lastRefillTs`) per tenant in Redis. Conversely, I pick **Sliding Window Counter** (or Sliding Window Log for small strict limits) when strict contractual boundary enforcement is mandated—preventing the classic *Fixed-Window boundary burst* where a tenant fires 100 requests at `00:59` and 100 more at `01:01` (`2x` quota in 2 seconds). Every throttled response returns HTTP `429 Too Many Requests` with standard **`Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`** headers."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Shared RAG LLM endpoints and multi-tenant Node SaaS APIs risked noisy-neighbor traffic spikes exhausting connection pools and external API token quotas. |
+| **Task** | Enforce accurate, low-latency, horizontally scalable per-tenant/per-user rate limiting in Node/Express. |
+| **Action** | Implemented atomic Redis Lua Token Bucket middleware keyed by `tenantId + tier`, returning RFC-compliant `429` + `Retry-After` headers with fail-open circuit safeguards if Redis blips. |
+| **Result** | Protected backend/LLM quotas against burst floods while permitting smooth legitimate multi-widget UI loads. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *In-memory Node `express-rate-limit` Map*: useless behind 6 Kubernetes pods because each pod counts independently (`6x` actual leak). (2) *Fixed-Window Redis `INCR`*: suffers 2x boundary spikes at minute rollovers. (3) *Sliding Window Log (storing every request timestamp in a Redis `ZSET`)*: blows Redis RAM at 10,000 req/s per tenant.
+- **How We Arrived at the Solution:** Selected **Redis Atomic Lua Token Bucket** (or Sliding Window Counter weighted overlap) giving O(1) memory per tenant, zero race conditions across Node pods, and controlled burst tolerance.
+- **Interactive Pushback Test:** *"What should your Node/Express middleware do if Redis becomes temporarily unreachable for 5 seconds?"* Fail **open** for standard business traffic behind a short 100 ms timeout + fallback local in-pod safety limiter + critical SRE alert—never let a Redis hiccup take down paying customers globally (whereas for expensive GPU/LLM endpoints, fail closed or fall back to tighter per-pod budgets).
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Req["Incoming Request
+(JWT tenantId + Tier)"] --> Node["Node/Express Middleware"]
+    Node -->|"Single Atomic Lua Call (<1ms)"| Redis[("Redis Token Bucket
+{tokens, lastTs}")]
+    Redis -->|tokens >= 1| Allow["Decrement Token -> Forward + X-RateLimit Headers"]
+    Redis -->|tokens < 1| Deny["HTTP 429 Too Many Requests + Retry-After"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```lua
+-- Atomic Redis Lua Token Bucket (Executed from Node/Express ioredis in 1 Round-Trip)
+local key = KEYS[1]
+local cap, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local data = redis.call("HMGET", key, "tokens", "ts")
+local tokens = tonumber(data[1]) or cap
+local ts = tonumber(data[2]) or now
+tokens = math.min(cap, tokens + (now - ts) * rate)
+if tokens < 1 then return {0, 0} end
+redis.call("HMSET", key, "tokens", tokens - 1, "ts", now)
+redis.call("EXPIRE", key, math.ceil(cap / rate) * 2)
+return {1, math.floor(tokens - 1)}
+```
+
+**What I'd Do Differently / Architect Reflection:** Differentiate **Rate Limiting** (fairness & abuse protection at edge/Express) from **Concurrency Bulkheads** (protecting downstream DB/LLM connections from slow requests); rate-limiting at 100 req/s still crashes Node/DB if a downstream dependency hangs for 30 seconds each!
+
+**Likely Follow-Up Probe:** When an interviewer asks about Token Bucket vs Leaky Bucket? -> Token Bucket allows controlled *bursting* up to bucket capacity then enforces steady average rate (best for interactive user APIs); Leaky Bucket outputs strictly at a constant metronomic drip rate (best for smoothing outbound writes into fragile legacy ERPs).
+
+---
+
+## Q81: Paginating Massive Datasets: Offset vs Keyset / Cursor Pagination at Scale
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Backend/API Engineering (BE5) | Database Performance (`12M CRM` & `1.2M/day Scheduler`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Classic `OFFSET 100000 LIMIT 50` looks harmless in development with 200 test rows and turns into a database killer in production at 12 million records—like our **Morgan Stanley CRM** or **Scheduler audit history**. Why? Because `OFFSET 100000` still forces Postgres to scan, sort, and throw away the first 100,000 rows on every single page click—latency scales linearly **$O(N)$** as users scroll deeper—AND when new records insert concurrently while a user pages forward, **row drift** duplicates or skips items between Page 2 and Page 3! For deep feeds, activity logs, and infinite scroll, I standardize on **Keyset / Cursor-Based Pagination**. Instead of passing `?page=500`, the API encodes an opaque Base64 cursor containing the tie-broken sort key of the last returned item—for example `(created_at, id)`—and queries `WHERE (created_at, id) < ($cursorTs, $cursorId) ORDER BY created_at DESC, id DESC LIMIT 51` (fetching `limit + 1` cleanly detects `hasNextPage` without running an expensive full `SELECT COUNT(*)`!). Backed by a matching composite index `(tenant_id, created_at DESC, id DESC)`, page 10,000 runs in the exact same **< 2 ms O(log N)** B-tree seek time as page 1, with zero duplicate row drift."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Deep audit and execution-history views over millions of rows degraded sharply with `OFFSET` scans and skipped rows when live events inserted concurrently. |
+| **Task** | Maintain constant sub-10ms pagination latency across multi-million-row datasets and infinite-scroll UIs. |
+| **Action** | Replaced `OFFSET` with `(created_at, id)` composite-indexed keyset/cursor pagination and `limit + 1` lookahead (`hasNextPage`) instead of `COUNT(*)` scans. |
+| **Result** | Held constant O(log N) query times regardless of page depth and prevented concurrent-insert duplicate/skipped rows. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *`OFFSET/LIMIT` + `SELECT COUNT(*)` on millions of live audit rows*: burns sequential/index scans discarding deep offsets and wastes seconds computing exact row counts nobody needs. (2) *Using `created_at` alone as cursor without tie-breaker `id`*: silently drops rows when 50 events share the exact same millisecond timestamp!
+- **How We Arrived at the Solution:** Paired deterministic unique tie-breaker `(created_at DESC, id DESC)` with a matching Postgres tuple index `(tenant_id, created_at DESC, id DESC)` and opaque Base64URL cursors so internal column names stay hidden.
+- **Interactive Pushback Test:** *"When DO you still keep Offset pagination?"* Small bounded admin tables (<10,000 rows) where users genuinely must jump straight to 'Page 14'—or pair approximate counts (`reltuples`) with a strict max-page cap (`page <= 100`) nudging users to refine search filters instead of paging blindly.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Offset["OFFSET 100000 LIMIT 50
+Scans & Discards 100k Rows (O(N)) + Row Drift"] -.->|Replaced By| Cursor["Cursor Pagination: (created_at, id) < (ts, uuid)
+Direct B-Tree Index Seek (O(log N) < 2ms)"]
+    Cursor --> Next["Fetch LIMIT 51 -> Return 50 + nextCursor"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```sql
+-- Matches Composite Index: CREATE INDEX idx_runs_cursor ON job_runs (tenant_id, created_at DESC, id DESC);
+SELECT id, job_id, status, created_at
+FROM job_runs
+WHERE tenant_id = $1
+  AND (created_at, id) < ($2::timestamptz, $3::uuid) -- Tie-breaker prevents missing same-ms rows!
+ORDER BY created_at DESC, id DESC
+LIMIT 51; -- If 51 rows return, slice 50 and set hasNextPage = true!
+```
+
+**What I'd Do Differently / Architect Reflection:** Never expose raw SQL timestamps or internal integer IDs directly in query strings (`?after=173312000_42`); Base64URL-encode + HMAC-sign or validate cursor tokens so callers treat cursors strictly as opaque pagination handles.
+
+**Likely Follow-Up Probe:** Wait—how do you show a total badge like `'~1.2M results'` without running a slow exact `SELECT COUNT(*)` on every filter? -> Either show cached/estimated counts from Postgres stats (`EXPLAIN` / `pg_class.reltuples`) or trigger an asynchronous count query only once when filters change, not on every page-next click.
+
+---
+
+## Q82: High-Throughput Usage Events Ingestion API Contract (Batching, Backpressure & Kafka)
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Backend/API Engineering (BE7) | High-Throughput Ingestion (`Morgan Stanley 7k/s` + `getConsenso`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Designing an API that ingests continuous usage/telemetry events—mirroring my **Morgan Stanley CRM** experience sustaining 7,000 interactions/sec and **getConsenso / PostHog** API metering—requires optimizing the **edge contract** so bursts never knock over downstream storage. First, **Batch-First Contract**: instead of 1 HTTP request per tiny click event, expose `POST /api/v1/events:batch` accepting an array of up to **500 events** (or 1 MB gzipped payload limit), each stamped with client-generated `eventId` (UUID for idempotent dedup), `tenantId`, `occurredAt`, and `schemaVersion`. Second, **Async `202 Accepted` + Partial-Batch Ack**: the Express/Java ingestion gateway performs fast structural schema validation and produces asynchronously to an **Apache Kafka** topic partitioned by `tenantId` (with producer batching `linger.ms=10`, `compression.type=lz4`), returning **`202 Accepted`** immediately—or `207 Multi-Status` identifying exact malformed `eventId`s without rejecting 499 valid siblings! Third, **Multi-Layer Backpressure**: enforce request body size limits at Express/Nginx, per-tenant Token Bucket quotas (`429 + Retry-After`), and bounded in-memory producer buffers (`max.block.ms`): if Kafka broker buffers fill up during a downstream stall, return **`503 Service Unavailable + Retry-After`** cleanly rather than buffering indefinitely until Node OOMs."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Row-by-row synchronous writes during volatility spikes saturated server threads and DB round trips (Morgan Stanley CRM), while usage metering requires resilient burst absorption. |
+| **Task** | Architect a high-throughput event ingestion API contract combining batching, partial validation, backpressure, and durable Kafka buffering. |
+| **Action** | Defined batched `POST /events:batch` schema with `eventId` deduplication + partial failure reporting, decoupled writes onto compressed `lz4` Kafka topics partitioned by `tenantId`, and enforced bounded producer buffers + `429`/`503` backpressure. |
+| **Result** | Absorbed sudden traffic bursts cleanly with predictable edge memory and zero lost valid events (building on the 4x batching principle proven at 7k/s). |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Writing incoming HTTP event batches directly to Postgres synchronously inside the API route*: ties API latency to DB lock/vacuum spikes. (2) *Letting Node/Java queue incoming requests unboundedly in RAM when Kafka slows*: guarantees Pod OOMKill under sustained spikes.
+- **How We Arrived at the Solution:** Applied the Morgan Stanley adaptive batching lesson (`500 rows / bounded buffer`) **paired with Kafka in front** (my exact architectural improvement reflection): fast validation + async partitioned Kafka append at the edge, deterministic backpressure (`429`/`503 + Retry-After`), and idempotent micro-batch consumers downstream.
+- **Interactive Pushback Test:** *"Why partition Kafka usage topics by `tenantId` when one giant tenant could spike?"* Partition by `tenantId` when per-tenant ordering matters; for pure unordered usage telemetry at massive scale, partition by `tenantId + hash(eventId) % N` (or shard large tenants across $K$ virtual buckets) so one whale customer spreads evenly across all Kafka brokers.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    SDK["Client SDK / Agent
+(Adaptive Batch: 500 events OR 50ms)"] -->|"gzip JSON + 1MB Limit"| Edge["Node / Java Ingestion Edge
+(Schema Check + Tenant Rate Limit)"]
+    Edge -->|"Buffer Full -> 503 Retry-After"| Reject["Explicit Backpressure"]
+    Edge -->|"lz4 + linger.ms=10 -> 202 Accepted"| Kafka((Kafka Partitioned Log))
+    Kafka --> Workers["Micro-Batch Consumers
+(Idempotent eventId Dedup -> Postgres/ClickHouse)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```json
+// Request: POST /api/v1/usage-events:batch (Gzipped, <= 500 events)
+{
+  "batchId": "b-9912a",
+  "events": [
+    { "eventId": "0193a8b2-...", "eventType": "api.lint.executed", "occurredAt": "2026-12-03T05:00:01Z", "properties": { "repo": "orders-api", "rulesFailed": 0 } }
+  ]
+}
+// Response: 202 Accepted (or 207 Multi-Status if 1 item failed schema validation)
+{ "acceptedCount": 499, "rejected": [{ "index": 12, "eventId": "0193...", "code": "INVALID_TIMESTAMP" }] }
+```
+
+**What I'd Do Differently / Architect Reflection:** Also enforce **clock-skew sanitization** on `occurredAt`: mobile/client clocks are frequently wrong by hours or years; record `receivedAt` server-side as the authoritative partition/billing timestamp while keeping client `occurredAt` only for relative UX debugging.
+
+**Likely Follow-Up Probe:** How should client SDKs respond cleanly to HTTP `429` or `503` with `Retry-After`? -> Respect `Retry-After` header with exponential backoff + random jitter, spill unsent batches briefly to a bounded local disk/IndexedDB ring buffer, and drop oldest non-critical debug metrics if the cap fills.
+
+---
+
+## Q83: Hybrid API Layer Bridging Node/Express & Legacy Java/Spring During Migration
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Backend/API Engineering (BE10) | Strangler Fig API Consistency | Polyglot Migrations`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "During an incremental migration—such as introducing a **Node.js/Express** BFF or modernized service alongside a legacy **Java/Spring Boot** monolith—nothing breaks frontends faster than diverging JSON conventions (Node returning `camelCase` `{ data: ... }` errors while legacy Java returns `snake_case` `Whitelabel Error` HTML). I keep the hybrid API layer seamless using three mechanisms: First, **Unified Edge Gateway / Strangler Façade** (Spring Cloud Gateway, Envoy, or Kong) terminating OAuth2/JWT, rate limiting, and correlation `traceparent` headers once at the perimeter so both Node and Java services receive identical verified `X-Tenant-Id` / forwarded JWT claims. Second, **Shared Contract-First OpenAPI Specs (getConsenso pattern)**: a single versioned OpenAPI spec generates matching TypeScript Express types AND Java DTO interfaces, automatically linted by **Spectral** in CI to enforce identical pagination, ISO-8601 UTC dates, and **RFC 9457 `ProblemDetails`** error shapes regardless of whether Express or Spring handles the route. Third, an **Anti-Corruption Translation Adapter** inside the BFF/Gateway normalizing legacy Java error codes or nested SOAP/XML payloads cleanly before the React frontend ever sees them."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Strangler Fig transitions running polyglot Node/Express services alongside legacy Java/Spring backends risk divergent auth handling, mismatched error schemas, and frontend rewrite thrash. |
+| **Task** | Keep API contracts, authentication, tracing, and error semantics 100% consistent across Node and Java backends during incremental cutover. |
+| **Action** | Placed a unified Gateway/BFF handling JWT/rate-limits/OTel headers; generated both TypeScript & Java stubs from one OpenAPI 3.1 contract; normalized legacy responses to RFC 9457 JSON. |
+| **Result** | Allowed React frontends to remain completely unaware of which backend runtime served a given endpoint while migrating services incrementally. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Exposing two distinct base URLs (`api-v1.java` and `api-v2.node`) directly to React*: forces fragile routing logic and dual CORS/cookie auth into browser code. (2) *Rewriting shared validation logic manually in both TypeScript and Java without a shared schema*: drifts within 2 sprints.
+- **How We Arrived at the Solution:** Unified external routes behind one API Gateway (`api.app.com/v1/...`), kept one contract-first OpenAPI repo generating TypeScript & Java stubs (exact `getConsenso` strength), and standardized RFC 9457 error middleware in both Express and Spring `@RestControllerAdvice`.
+- **Interactive Pushback Test:** *"How do you handle a React screen needing one composite view spanning data owned by new Node service AND legacy Java service?"* Aggregate concurrently (`Promise.all` with isolated timeouts & circuit-broken graceful fallback) inside the **Node/Next.js BFF** rather than making the browser orchestrate slow waterfall requests.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    React["React / Next.js SPA"] -->|"Single Origin /api/v1/*
+Unified RFC 9457 & OpenAPI"| GW["Unified Gateway / Node BFF
+(JWT Auth, Rate Limit, OTel traceparent)"]
+    GW -->|"/api/v1/workspaces/*"| Node["New Node/Express Service
+(TS Stubs from OpenAPI)"]
+    GW -->|"/api/v1/legacy-billing/*"| ACL["ACL Response Normalizer"] --> Java["Legacy Java/Spring Service
+(Java Stubs from Same OpenAPI)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```typescript
+// Consistent RFC 9457 Error Middleware in Express (Matches Spring ProblemDetail 1:1!)
+app.use((err, req, res, _next) => {
+  const status = err.statusCode ?? 500;
+  res.status(status).type("application/problem+json").json({
+    type: err.type ?? "https://api.app.internal/errors/internal",
+    title: err.title ?? "Unexpected Error",
+    status,
+    detail: status < 500 ? err.message : "An internal error occurred.",
+    instance: req.originalUrl,
+    traceId: req.header("traceparent") ?? req.id
+  });
+});
+```
+
+**What I'd Do Differently / Architect Reflection:** Pay special attention to **JSON big numbers & precision**: Node/JavaScript loses precision on 64-bit Java `Long` IDs (`> 2^53 - 1`, `Number.MAX_SAFE_INTEGER`) and floating-point money! Standardize OpenAPI schemas to serialize 64-bit IDs as `string` and money as integer cents (`amountCents`) or decimal strings across BOTH Java and Node.
+
+**Likely Follow-Up Probe:** How do you trace a bug cleanly when a request passes through Browser -> Node BFF -> Legacy Java -> Kafka? -> Standardize W3C `traceparent` headers across Express (`@opentelemetry/auto-instrumentations-node`), Java (`opentelemetry-javaagent`), and Kafka headers so all hops appear as one waterfall in Grafana Tempo/Jaeger.
+
+---
+
+## Q84: OAuth2 / OIDC Under the Hood: Token Exchange Location, `id_token` vs `access_token` & JWT Claims
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Authentication & Authorization (AUTH1) | Real-World OIDC Implementation (`Scheduler` & `getConsenso`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Having implemented OAuth2/OIDC in both enterprise Spring Boot microservices and **getConsenso's** GitHub/SSO integrations, here is the exact wire flow: **Authorization Code Flow with PKCE** starts when the React SPA or BFF generates a random `code_verifier`, hashes it with SHA-256 into a `code_challenge`, and redirects the browser to the IdP's `/authorize` endpoint alongside `scope=openid profile email`. After the user authenticates, the browser never receives tokens in the URL (that insecure Implicit Flow is dead!). Instead, the IdP redirects back with a short-lived single-use **`authorization_code`**. Then—crucially, on a secure back-channel **server-to-server `POST /oauth/token`** from our **Node/Spring BFF** to the IdP (using `client_secret` + `code_verifier`)—the **Token Exchange** happens! The IdP returns two distinct tokens: First, **`id_token` (OIDC)**—always a JWT meant strictly for the *client/BFF* proving *who* logged in (`sub`, `email`, `nonce`, `auth_time`, `acr`). Second, **`access_token`**—meant strictly for *downstream APIs/Resource Servers*, validating `iss`, `aud` (critical so tokens meant for Service X fail on Service Y!), `exp` (5–15 min), `scope`, `tenant_id`, and `roles` via cached **JWKS** asymmetric RS256/ES256 public keys."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Teams often confuse `id_token` with `access_token` (passing `id_token` to backend APIs) or leak client secrets/JWTs inside front-channel browser redirects. |
+| **Task** | Implement spec-compliant OAuth2/OIDC across BFF portals, downstream microservices, and external OAuth integrations. |
+| **Action** | Enforced Authorization Code + PKCE with server-side BFF token exchange, strict separation of `id_token` (UI identity) vs `access_token` (`aud` + `tenant_id` verified via JWKS), and short-lived expiries. |
+| **Result** | Eliminated URL token leakage and prevented confused-token replay across microservices and multi-tenant APIs. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Implicit Grant (`response_type=token`)*: leaks `access_token` in browser URL history and proxy logs. (2) *Resource Owner Password Credentials (ROPC)*: forces React forms to handle raw passwords directly, breaking SSO/MFA.
+- **How We Arrived at the Solution:** Used Authorization Code + PKCE with BFF back-channel token exchange so `client_secret` and raw tokens remain completely off browser storage, validating `iss`, `aud`, `exp`, and `tenant_id` deterministically at API boundaries.
+- **Interactive Pushback Test:** *"What happens if a developer sends the OIDC `id_token` as the `Authorization: Bearer` header to an API endpoint?"* Reject it immediately! An `id_token`'s `aud` is the *frontend app's `client_id`*, not the backend Resource Server's audience, and carries no API authorization scopes.
+
+### Architectural Diagram
+```mermaid
+sequenceDiagram
+    participant UI as Browser / React
+    participant BFF as Node / Spring BFF
+    participant IdP as OIDC IdP (/authorize & /token)
+    participant API as Backend API (Resource Server)
+    UI->>BFF: 1. Click Login
+    BFF-->>UI: 2. Redirect IdP /authorize (code_challenge PKCE + state + nonce)
+    IdP-->>UI: 3. Redirect Callback (?code=xyz&state=...)
+    UI->>BFF: 4. Forward code + state
+    BFF->>IdP: 5. Back-Channel POST /oauth/token (code + code_verifier + client_secret)
+    IdP-->>BFF: 6. Returns id_token (For UI) + access_token + refresh_token
+    BFF->>API: 7. Bearer access_token -> Verify JWKS Sig, iss, aud, exp, tenant_id
+```
+
+### Architecture Blueprint / Pattern Artifact
+```json
+// Decoded OIDC/OAuth2 JWT Access Token Payload (Validated by Node/Java Resource Server)
+{
+  "iss": "https://auth.enterprise.internal/realms/prod",
+  "sub": "usr_88219",
+  "aud": "api://orders-platform",
+  "exp": 1733203500,
+  "iat": 1733202600,
+  "tenant_id": "ten_acme_402",
+  "roles": ["OPS_LEAD"],
+  "scope": "orders:read jobs:rerun"
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** Always validate the **`state`** parameter (CSRF binding on OAuth callback) AND **`nonce`** claim inside the `id_token` (replay protection)—never skip those two fields when wiring OIDC callbacks manually.
+
+**Likely Follow-Up Probe:** How does JWKS key rotation work without dropping valid user requests at midnight? -> The IdP publishes *both* the old and new public keys (`kid`) at `/.well-known/jwks.json`; API servers cache keys by `kid` and lazily refetch JWKS (with a rate limit against DoS) when encountering an unknown `kid`.
+
+---
+
+## Q85: Token Expiration, Refresh Token Rotation & Silent Refresh Without Disrupting Users Mid-Session
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Authentication & Authorization (AUTH5) | Seamless UX & Refresh Token Security`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Short-lived 5-to-15-minute access tokens keep blast radius tiny, but forcing warehouse operators or SaaS users to log back in every 15 minutes wrecks UX. The architectural challenge is performing **Silent Refresh** seamlessly while defending against stolen refresh tokens—AND preventing a notorious race condition when five parallel React dashboard widgets all expire at once! Here is how I architect silent refresh cleanly: First, we issue rotating **single-use Refresh Tokens** stored strictly server-side in our BFF Redis session (or encrypted `HttpOnly` cookie on `/auth/refresh` path). With **Refresh Token Rotation + Reuse Detection**, every refresh invalidates the old refresh token and mints a fresh pair; if an attacker replays an already-used token, the IdP revokes the entire token family immediately! Second, to avoid race conditions when a dashboard fires 6 parallel requests right as the token expires: **proactively refresh on the BFF** 60 seconds *before* `exp` using a **single-flight promise mutex**—so 6 concurrent incoming browser requests await **one** shared refresh call instead of firing 6 simultaneous refreshes that trigger reuse detection and accidentally log the user out!"
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Multi-widget SaaS dashboards firing concurrent API calls at token expiry risked race-condition logout loops under strict single-use Refresh Token Rotation. |
+| **Task** | Keep user sessions uninterrupted across hours of continuous work while preserving tight 10-minute access token security. |
+| **Action** | Implemented BFF proactive pre-expiry refresh backed by a Redis/in-memory single-flight lock (coalescing concurrent refresh triggers) alongside single-use Refresh Token Rotation with reuse-detection revocation. |
+| **Result** | Achieved seamless mid-session renewals with zero unexpected logouts and immediate session revocation if refresh token theft occurs. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *24-hour long-lived JWT access tokens*: cannot be revoked easily if an employee is terminated mid-day. (2) *Hidden `<iframe>` silent auth flows*: increasingly broken by browser third-party cookie blocking (Safari ITP/Chrome). (3) *Unthrottled Axios 401 retry interceptors without mutex*: fires 5 parallel `/refresh` calls, burning rotated tokens!
+- **How We Arrived at the Solution:** Moved refresh lifecycle inside the first-party BFF + single-flight refresh lock (with an Axios/Fetch single-flight fallback queue for pure client flows), combining proactive `exp - 60s` refresh with single-use rotation.
+- **Interactive Pushback Test:** *"Wait—in a 6-pod Kubernetes BFF deployment, doesn't an in-memory JS `let refreshPromise` mutex fail if two browser requests land on Pod A and Pod B simultaneously?"* Yes! That's why we back the BFF refresh lock with a short **Redis distributed lock / lease (`SETNX refresh_lock:{sessionId}`)**—or sticky session + 5-second rotation grace window at the IdP.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    C1["Widget 1, 2, 3 Parallel API Calls
+(Access Token Expiring in 30s)"] --> BFF["BFF / Interceptor Single-Flight Mutex"]
+    BFF -->|"1st Request Acquires Lock
+(2 & 3 Wait on Same Promise)"| IdP["POST /oauth/token (grant=refresh_token)"]
+    IdP -->|"New Access JWT + Rotated Refresh Token"| BFF
+    BFF -->|"Retries All 3 Calls Cleanly"| API["Downstream APIs (HTTP 200)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```typescript
+// Single-Flight Silent Refresh Interceptor (Coalesces 5 Concurrent 401s into 1 Refresh!)
+let refreshInFlight: Promise<void> | null = null;
+
+async function fetchWithSilentRefresh(url: string, init?: RequestInit): Promise<Response> {
+  let res = await fetch(url, init);
+  if (res.status !== 401) return res;
+  if (!refreshInFlight) {
+    refreshInFlight = fetch("/auth/refresh", { method: "POST" })
+      .then((r) => { if (!r.ok) throw new Error("SESSION_EXPIRED"); })
+      .finally(() => { refreshInFlight = null; });
+  }
+  await refreshInFlight; // Concurrent failed requests await the exact same refresh promise!
+  return fetch(url, init);
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** Set an **absolute session max lifetime** (say 12 hours or 7 days for SaaS) on the refresh token chain alongside sliding idle expiry, so an unattended workstation doesn't renew infinitely forever.
+
+**Likely Follow-Up Probe:** When *should* silent refresh fail immediately and force re-authentication? -> Whenever the user's account was disabled/revoked in the directory, password/MFA changed, or Reuse Detection detected a duplicate replay of a rotated refresh token.
+
+---
+
+## Q86: Adding Multi-Factor Authentication (MFA / TOTP / WebAuthn) with Minimal Disruption
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Authentication & Authorization (AUTH7) | Low-Friction Enterprise Security`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "The worst way to bolt MFA onto an existing full-stack app is tearing up application session endpoints to build custom 6-digit SMS tables in your own Postgres DB. Instead, because our apps delegate login to an **OIDC Identity Provider**, I introduce MFA cleanly in **three non-disruptive phases**: First, **IdP-Managed MFA + Step-Up Authentication (`acr_values`)**: enable **TOTP authenticator apps and WebAuthn/Passkeys** directly at the IdP (never SMS as the primary factor due to SIM-swapping), leaving existing React and backend REST endpoints untouched because the IdP handles the challenge screen inside the OIDC redirect. Second, **Risk-Based Step-Up MFA instead of All-or-Nothing**: rather than blocking every low-risk read user on Day 1, keep read logins smooth while requiring higher **`acr` (Authentication Context Class Reference, e.g., `acr=urn:hds:mfa`)** strictly on sensitive actions—like exporting tenant GDPR audits, rotating API keys in `getConsenso`, or overriding warehouse allocations. If an API checks `jwt.acr` and sees single-factor login, it returns `403 insufficient_aal` prompting the UI to trigger an inline step-up OIDC redirect! Third, **Grace-Period Self-Enrollment + Recovery Codes**: roll out a 14-day banner allowing users to bind TOTP/Passkeys and download one-time hashed recovery codes before hard enforcement."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Enterprise tenants requested MFA compliance upgrades on existing SaaS and operational portals without breaking automated workflows or disrupting daily logins overnight. |
+| **Task** | Design an incremental, minimal-disruption MFA rollout integrated cleanly with OAuth2/OIDC. |
+| **Action** | Delegated TOTP/WebAuthn enrollment to the OIDC IdP, implemented Step-Up Authentication validating `acr` claims at sensitive endpoints, and sequenced a 14-day self-enrollment grace period with hashed recovery codes. |
+| **Result** | Delivered compliant MFA protection on privileged actions while avoiding broken client integrations or support ticket spikes. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Rolling custom TOTP/SMS code generators inside Node/Java app routes*: duplicates crypto storage risks, breaks OIDC SSO consistency, and requires custom brute-force lockouts. (2) *Big-bang mandatory MFA flip on Monday morning without grace period*: locks out thousands of warehouse users calling helpdesks simultaneously.
+- **How We Arrived at the Solution:** Leveraged OIDC's built-in **`acr` / Step-Up Authentication** standard at the IdP + progressive enrollment per tenant (`tenant.mfaPolicy = OPTIONAL -> STEP_UP -> REQUIRED`), keeping non-human API clients cleanly separated on OAuth2 Client Credentials / mTLS.
+- **Interactive Pushback Test:** *"What breaks in CI/automated integrations if you blindly enforce MFA across all accounts?"* Machine-to-machine scripts and webhooks break! Always migrate automated scripts off user passwords onto scoped **OAuth2 Client Credentials or short-lived API keys** before enforcing interactive MFA.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    User["User Logged In (Single Factor acr=aal1)"] --> Sensitive["Clicks Sensitive Action
+(Rotate API Key / Override Stock)"]
+    Sensitive --> API{"API Checks JWT acr Claim"}
+    API -->|acr >= aal2| Allow["Execute Action"]
+    API -->|acr == aal1| StepUp["403 insufficient_aal
+UI Redirects to IdP ?acr_values=aal2"]
+    StepUp -->|User Enters TOTP / Passkey| NewJWT["IdP Mints Upgraded Token (acr=aal2)"] --> Allow
+```
+
+### Architecture Blueprint / Pattern Artifact
+```java
+// Spring / Node Step-Up MFA Verification on Sensitive Endpoint
+if (!"urn:mfa:aal2".equals(jwt.getClaimAsString("acr"))) {
+    return ResponseEntity.status(403)
+        .header("WWW-Authenticate", "Bearer error="insufficient_user_authentication", acr_values="urn:mfa:aal2"")
+        .build();
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** Prefer **WebAuthn/FIDO2 Passkeys or Authenticator TOTP** over SMS OTPs whenever possible—SMS suffers carrier SS7/SIM-swap attacks and international delivery latency across global GTCs.
+
+**Likely Follow-Up Probe:** How do you store backup MFA recovery codes safely if a user loses their phone? -> Hash each one-time recovery code with `bcrypt`/`Argon2id` (identical to password storage) in the IdP/vault so database read leaks never expose usable bypass codes.
+
+---
+
+## Q87: Real Authorization Bugs (Nested Resource IDOR) & How to Catch Them in Reviews & Tests
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Authentication & Authorization (AUTH9) | Preventing Cross-Tenant Leaks (`getConsenso` & `Copilot`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "The #1 real-world authorization bug in fast-moving codebases isn't forgetting `@PreAuthorize` on login—it is **Broken Object Level Authorization (BOLA / IDOR) on nested sub-resources**. Here is a real example any fast team hits: `GET /api/v1/projects/:projectId` carefully verifies `project.tenant_id === jwt.tenantId`. Two sprints later, a developer adds `GET /api/v1/comments/:commentId` or `DELETE /api/v1/specs/:specId/webhooks/:hookId` and queries `db.webhooks.findById(hookId)` *directly* by primary key without joining or filtering by `tenant_id`! Any authenticated user in Tenant B who guesses or iterates a `hookId` can read or delete Tenant A's secrets. We eliminate this permanently through **three structural layers**—never relying on human code-review memory alone: First, **Repository-Level Tenant Scoping**: every Postgres query/repository method requires `TenantContext` + **PostgreSQL Row-Level Security (RLS)** so missing `tenant_id` in a `WHERE` clause physically returns zero rows. Second, **Lint/ArchUnit CI Rule**: ban bare `findById(id)` in multi-tenant repositories unless wrapped by `@TenantScoped`. Third, **Cross-Tenant Canary Integration Test** (as in our Copilot/getConsenso test suite): automatically seed Tenant A (`secret_canary`) and query every new endpoint as Tenant B expecting `403`/`404` and **zero hits**."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | In multi-tenant APIs, new nested child endpoints (`/webhooks/:hookId`, `/chunks/:chunkId`) risk IDOR leaks if developers look up child IDs without verifying parent tenant ownership. |
+| **Task** | Make cross-tenant IDOR bugs structurally impossible to ship into production. |
+| **Action** | Enforced composite `(tenant_id, id)` queries + PostgreSQL RLS, banned unscoped `findById` in ArchUnit/ESLint repository rules, and mandated a cross-tenant canary CI suite on every PR. |
+| **Result** | Achieved 0 cross-tenant leaks across every release and caught missing tenant filters automatically in CI. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Relying purely on human code reviewers noticing missing `&& entity.tenantId === user.tenantId`*: reviewers miss nested route handlers under deadline pressure. (2) *Switching auto-increment IDs to UUIDs alone*: UUIDs prevent simple enumeration (`1, 2, 3`), NOT IDOR if a shared link, log, or referrer exposes a UUID.
+- **How We Arrived at the Solution:** Paired UUIDs + mandatory composite `(tenant_id, id)` lookups + PostgreSQL RLS defense-in-depth + automated **Tenant A creates -> Tenant B requests** integration tests running in Testcontainers on every PR.
+- **Interactive Pushback Test:** *"Should an unauthorized cross-tenant `GET /webhooks/123` return `403 Forbidden` or `404 Not Found`?"* Return **`404 Not Found`** for Tenant B probing Tenant A's resource IDs (don't even confirm to an attacker that `hookId 123` exists inside another tenant!), while logging the cross-tenant attempt privately in security telemetry.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Attacker["Tenant B Valid JWT
+Calls DELETE /webhooks/A_hook_99"] --> Guard1["1. App Repo: WHERE tenant_id = jwt.tenant_id AND id = :id"]
+    Guard1 --> Guard2["2. Postgres RLS Policy Safety Net"]
+    Guard2 --> Res["Returns 0 Rows -> HTTP 404 + Security Audit Alert"]
+    CI["CI Cross-Tenant Canary Test
+Seed Tenant A -> Query as Tenant B -> Assert 0 Leaks"] -.-> Guard1
+```
+
+### Architecture Blueprint / Pattern Artifact
+```typescript
+// Automated Cross-Tenant Canary Test (Runs in Vitest / JUnit 5 on Every PR!)
+test("Tenant B cannot read or delete Tenant A's nested webhook resource (IDOR guard)", async () => {
+  const hookA = await apiAs(tenantAToken).post(`/v1/specs/${specA.id}/webhooks`).send({ url: "https://a.test" });
+  const resGet = await apiAs(tenantBToken).get(`/v1/webhooks/${hookA.body.id}`);
+  const resDel = await apiAs(tenantBToken).delete(`/v1/webhooks/${hookA.body.id}`);
+  expect([403, 404]).toContain(resGet.status);
+  expect([403, 404]).toContain(resDel.status);
+});
+```
+
+**What I'd Do Differently / Architect Reflection:** Never accept `tenantId` from the request body (`req.body.tenantId`) or URL path when creating child records without validating it matches `req.user.jwtTenantId`—trust **only** the cryptographically verified JWT claim.
+
+**Likely Follow-Up Probe:** What about background Kafka workers or Cron jobs that lack an HTTP user request—how do they avoid crossing tenants? -> Every Kafka event and Quartz job payload carries an explicit verified `tenantId`, and workers explicitly bind `SET LOCAL app.tenant_id = :evtTenantId` per processed record before touching Postgres RLS.
+
+---
+
+## Q88: Scaling Multi-Tenant SaaS from 10 to 10,000 Tenants (Pooled -> Bridge -> Silo Architecture)
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `System Design & Architectural Trade-offs (SD1) | SaaS Tiering (`getConsenso` & `Scheduler` ~40 Tenants)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Architecting multi-tenancy wrong at Day 1 either bankrupted you with 1,000 idle RDS instances at startup or collapses under noisy neighbors at 10,000 tenants. Across **getConsenso** (850 users) and our **40-tenant OpenShift Scheduler**, I scale multi-tenant SaaS along a clear **three-tier isolation spectrum: Pooled -> Bridge -> Silo**. From **10 to 1,000 tenants**, **Pooled** is optimal: shared stateless EKS/Node compute, shared PostgreSQL tables keyed by `(tenant_id, ...)` protected by Row-Level Security (`RLS`), and tenant-prefixed Redis/S3 paths (`s3://bucket/{tenant_id}/`). You maximize hardware utilization and deploy schema migrations once. As you grow toward **1,000–10,000+ tenants**—including regulated enterprise whales—you hit three scaling limits: single DB write/IOPS saturation, noisy neighbors, and compliance isolation. You solve them without a rewrite using **Tenant Cell Sharding + Tiered Bridge/Silo routing**: a thin **Tenant Control Plane** maps `tenantId -> shard/tier`. Standard SMBs stay **Pooled across horizontal Postgres shards** (e.g., 500 tenants per DB cluster); regulated mid-market uses **Bridge** (dedicated schema or OpenSearch index on shared compute); bank-grade enterprises pay for **Silo** (dedicated DB/CMK encryption key/quotas). Meanwhile, per-tenant Token Bucket rate limits, KEDA worker isolation, and tenant-weighted Kafka keys prevent any single whale tenant from degrading the rest."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Operating multi-tenant platforms spanning ~40 enterprise tenants on the Scheduler and 850 users on getConsenso required balancing cost efficiency for small accounts with strict isolation for regulated enterprise tenants. |
+| **Task** | Design an evolvable multi-tenant SaaS architecture scaling cleanly from 10 to 10,000+ tenants. |
+| **Action** | Implemented Pooled RLS baseline with tenant-prefixed caches/storage, Bridge dedicated indexes/schemas for regulated mid-tier, Silo dedicated CMK/accounts for bank-grade tenants, and noisy-neighbor rate limits/quotas. |
+| **Result** | Kept unit cloud economics tiny for standard tenants while seamlessly meeting enterprise isolation contracts. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Provisioning a dedicated database instance for all 10,000 sign-ups*: $300k+/mo database bill and impossible Flyway schema upgrade orchestration across 10,000 instances. (2) *Keeping 100% of 10,000 tenants in one unsharded single Postgres node*: hits connection/IOPS ceiling and violates bank-grade Silo contracts.
+- **How We Arrived at the Solution:** Built **Tenant Metadata Routing (`TenantContext` -> DataSource/Shard Resolver)** cleanly from early stages so Pooled, Bridge, and Silo tenants run on the exact same application code while storage topology evolves smoothly.
+- **Interactive Pushback Test:** *"What breaks first at 10,000 tenants in Postgres even if total data size is moderate?"* Two classic traps: (1) **Catalog bloat** if you put 10,000 schemas with 50 tables each = 500,000 tables inside *one* Postgres instance (saturates `pg_class`/autovacuum memory—cap schemas per cluster at ~500–1,000 and shard horizontally across multiple DB clusters!); (2) **Connection pools** if you create per-tenant HikariCP pools instead of shared RLS / PgBouncer routing.
+
+### Architectural Diagram
+```mermaid
+flowchart TD
+    Edge["API Gateway / BFF
+(JWT tenant_id + Token Bucket Rate Limit)"] --> App["Stateless Shared App Tier
+(Spring Boot / Node EKS Pods)"]
+    App --> Router{"Tenant Routing Catalog
+(Cached in Redis)"}
+    Router -->|Standard SMBs: Pooled| Shard1["Shared Postgres Cluster Shards + RLS
+(e.g. 500 Tenants / Cluster)"]
+    Router -->|Regulated Mid-Tier: Bridge| Bridge["Dedicated Schema / Vector Index"]
+    Router -->|Enterprise Whale: Silo| Silo["Dedicated RDS + Dedicated KMS CMK"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+| Tenant Count & Tier | Isolation Model | Compute / Storage Cost Profile | Migration Complexity |
+|---|---|---|---|
+| **10 – 1,000 (Standard)** | **Pooled** (Shared tables + Postgres RLS) | Lowest unit cost (~$0.05/tenant DB) | 1 Flyway run updates all tenants |
+| **Regulated Mid-Market** | **Bridge** (Schema / OpenSearch Index per tenant) | Medium; clean logical blast-radius boundary | Automated Flyway fan-out (<500 schemas/DB) |
+| **Enterprise / Bank-Grade** | **Silo** (Dedicated DB + Dedicated KMS CMK) | High, justified by enterprise ACV contract | Terraform + tenant shard map entry |
+
+**What I'd Do Differently / Architect Reflection:** Always bake `tenant_id` into your S3 prefixes, Redis key prefixes, Prometheus/OTel trace attributes, and Kafka message keys from Day 1—retrofitting `tenant_id` onto un-scoped caches or object paths later is infinitely harder than passing it early.
+
+**Likely Follow-Up Probe:** How do you stop one enterprise tenant running an enormous CSV export or AI re-index batch from slowing interactive APIs for everyone else? -> Separate **Interactive Traffic Pools** from **Bulk/Batch Worker Pools** (priority queues/dedicated Kubernetes node groups + per-tenant concurrency limits).
+
+---
+
+## Q89: Multi-Tier Caching (CDN -> Redis L2 -> App L1) & Cross-Tenant Cache Invalidation
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `System Design & Architectural Trade-offs (SD5) | High-Read Dashboards (`Scheduler` & `Ticketing`)`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Read-heavy dashboards—like our **Scheduler console** (~80% DB reads removed, P99 **680 ms -> 210 ms**) or **Train Ticketing search** (100x read traffic with CDN clustering)—rely on multi-tier caching where **tenant isolation and invalidation** are non-negotiable. I layer caches intentionally across three horizons: First, **Edge CDN (CloudFront / Cloudflare)** strictly for immutable static React/Next.js assets (`Cache-Control: public, max-age=31536000, immutable`) and genuinely public schedule data (`Surrogate-Key` invalidation)—*never* accidentally cache tenant-authenticated PII responses at a shared CDN without strict `Vary` keys! Second, **L2 Distributed Cache (Redis Cluster)**: keys MUST embed **both `tenantId` AND schema/data version**, e.g., `t:{tenantId}:v2:job_meta:{jobId}` (10-min jittered TTL), so Tenant A can never collide with Tenant B, and instant bulk invalidation for one tenant simply bumps a `tenantCacheEpoch` version counter! Third, **L1 In-Memory Cache (Caffeine in Java / bounded `lru-cache` in Node)** for sub-millisecond hot configs (`60s` TTL), invalidated instantaneously across all Kubernetes pods via **Redis Pub/Sub invalidation events** on writes."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Frequent metadata lookups overwhelmed PostgreSQL in our OpenShift Job Scheduler while multi-pod deployments risked serving stale L1 caches or risking cross-tenant key collisions. |
+| **Task** | Architect a multi-tier caching hierarchy maximizing hit rates without stale-write bugs or tenant leaks. |
+| **Action** | Layered CDN for static/public assets, tenant+epoch-keyed Redis L2 (`10m` jittered TTL), and Caffeine/in-memory L1 paired with Redis Pub/Sub cross-pod invalidation. |
+| **Result** | Eliminated ~80% of database reads on the scheduler, dropped P99 from 680 ms to 210 ms, and preserved multi-pod tenant cache consistency. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Caching authenticated `/api/v1/dashboard` responses at CDN without `Authorization` / `Cache-Control: private`*: catastrophic cross-tenant data leak bug! (2) *Using Redis `KEYS t:acme:*` + `DEL` to purge a tenant's cache*: `KEYS` blocks single-threaded Redis completely and crashes latency for all tenants.
+- **How We Arrived at the Solution:** Paired `Cache-Control: private, no-store` for tenant APIs at CDN with **epoch-versioned Redis keys** (instant O(1) tenant-wide purge simply via `INCR t:{tenantId}:epoch`—never `KEYS *`!) and Redis Pub/Sub for L1 pod evictions.
+- **Interactive Pushback Test:** *"How do you handle a cache inconsistency if the DB write succeeds and the Redis `DEL` or Pub/Sub message fails transiently?"* Combine three guards: short jittered TTLs as an upper staleness bound, **Write-Through / Outbox-driven invalidation** (Debezium/Kafka cache-invalidator consumer), and bypassing cache (`Cache-Control` or direct DB read) immediately after critical admin mutations.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Req["Browser Request"] --> CDN["Edge CDN
+(Immutable Static Assets / Public Data Only)"]
+    CDN -->|Cache-Control: private APIs| App["Node / Spring Boot Pod
+(L1 Caffeine/LRU: Sub-ms, 60s TTL)"]
+    App -->|Miss| Redis[("L2 Redis Cluster
+Key: t:{tenantId}:e:{epoch}:{id} (10m Jitter TTL)")]
+    Write["DB Mutation Committed"] -->|Publish Key| PubSub["Redis Pub/Sub"] -.->|"Invalidate L1 Across All Pods"| App
+```
+
+### Architecture Blueprint / Pattern Artifact
+```typescript
+// O(1) Cross-Tenant Safe Cache Key with Epoch Versioning (Avoids Blocking Redis KEYS *!)
+async function getTenantDashboardCached(tenantId: string, viewId: string) {
+  const epoch = (await redis.get(`t:${tenantId}:epoch`)) ?? "1";
+  const key = `t:${tenantId}:e:${epoch}:dash:${viewId}`;
+  const cached = await redis.get(key);
+  if (cached) return JSON.parse(cached);
+  const fresh = await db.queryDashboard(tenantId, viewId);
+  await redis.set(key, JSON.stringify(fresh), "EX", 600 + randomJitter(60));
+  return fresh;
+}
+// Instant Tenant-Wide Invalidation in O(1): await redis.incr(`t:${tenantId}:epoch`);
+```
+
+**What I'd Do Differently / Architect Reflection:** Never serialize unversioned Java `Serializable` blobs into Redis—always store versioned JSON/Protobuf/MessagePack so rolling out a new pod version adding one field doesn't crash on old cached entries.
+
+**Likely Follow-Up Probe:** What if a distributed job updates 500 rows in Postgres in batch—do you fire 500 individual Redis Pub/Sub messages? -> No; for bulk batch updates, issue one `INCR t:{tenantId}:epoch` or one coalesced batch invalidation event per tenant.
+
+---
+
+## Q90: SQL vs NoSQL Trade-Offs: Concrete Project Examples from My Production History
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `System Design & Architectural Trade-offs (SD6) | Polyglot Persistence Across Resume Projects`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "I never pick NoSQL for hype or SQL out of habit—I choose based on **access patterns, relational invariants, write-throughput shape, and query flexibility**, and my resume projects illustrate both sides cleanly. I chose **PostgreSQL (SQL)** for our **Centralized Job Scheduler**, **Ticketing Booking Ledger**, **Morgan Stanley CRM**, and **ZeroMem**: whenever you need strict ACID transactions, pessimistic row locks (`FOR UPDATE` on Quartz `QRTZ_LOCKS`), unique multi-column constraints preventing double-bookings, `pgvector` hybrid joins, or ad-hoc SQL compliance filtering across dynamic business attributes, relational Postgres is unbeatable. Conversely, I chose **NoSQL / Wide-Column / Key-Value** in three places where SQL fights the workload: **Redis** for sub-millisecond ephemeral 7-minute ticketing seat holds and sliding caches; **Hadoop HBase** in our Bahwan CyberTek Spark ELT lakehouse for petabyte-scale sparse wide-column event ingestion fed by Kafka; and **DynamoDB** for multi-agent conversation/checkpoint state (`PK = tenant#session`, native 30-day TTL auto-expiry with predictable single-digit-ms key-value reads without managing vacuum or joins)."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Different projects on my resume presented drastically different workloads—strict transactional locking vs sparse massive streaming analytics vs TTL-expiring ephemeral holds/sessions. |
+| **Task** | Select the optimal persistence engine per bounded context avoiding both 'NoSQL for relational joins' and 'SQL for high-churn ephemeral holds.' |
+| **Action** | Used PostgreSQL for ACID transactional invariants (Scheduler, Bookings, ZeroMem), Redis for TTL locks/caching, HBase/Hive for Kafka-to-Spark streaming lakehouse ingest, and DynamoDB for TTL agent session state. |
+| **Result** | Achieved 99.99% transactional integrity alongside high-throughput horizontal write ingestion and predictable sub-ms key lookups. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *MongoDB/DynamoDB for complex relational booking/allocation reporting*: forces painful application-side joins and weak multi-entity ACID constraints. (2) *Updating ephemeral 7-minute seat holds or 100k events/sec inside unpartitioned transactional SQL tables*: triggers brutal B-tree vacuum churn and lock contention.
+- **How We Arrived at the Solution:** Mapped every dataset against four axes—relational integrity/joins, key-value vs ad-hoc query flexibility, TTL/churn rate, and scale—adopting polyglot persistence selectively per bounded context.
+- **Interactive Pushback Test:** *"Why did you choose PostgreSQL + `pgvector` for ZeroMem rather than a dedicated NoSQL vector store like Pinecone?"* Because ZeroMem's core value proposition is **enterprise data residency inside the customer's existing firewall**: teams already operate ACID PostgreSQL with RLS, backups, and IAM, so storing vectors alongside relational tenant/audit metadata in one transactional store eliminates dual-sync drift!
+
+### Architectural Diagram
+```mermaid
+flowchart TD
+    Workload{"Data Access & Consistency Shape?"} -->|ACID Locks, Joins, Unique Invariants, RLS| SQL["PostgreSQL
+(Scheduler, Booking Ledger, ZeroMem pgvector)"]
+    Workload -->|Sub-ms TTL Holds / Cache| KV["Redis Cluster
+(7m Seat Holds, 10m Cache, Token Buckets)"]
+    Workload -->|Predictable PK/SK Scale + Native TTL| Doc["DynamoDB
+(Agent Conversation State TTL 30d)"]
+    Workload -->|Massive Sparse Event Stream + Spark| Wide["HBase / Delta / Iceberg Lakehouse
+(Kafka -> Spark ELT Analytics)"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+| Resume Project | Store Chosen | Why That Exact Choice Won |
+|---|---|---|
+| **Scheduler & Booking Core** | **PostgreSQL** | ACID transactions, `FOR UPDATE` locks, complex relational admin queries, RLS |
+| **Ticketing Holds & L2 Cache** | **Redis** | Atomic `SET NX EX 420` 7-min TTL auto-expiry, ~80% DB read offloading |
+| **Kafka -> Spark ELT Lakehouse** | **HBase / Hive -> AWS** | High-throughput sparse event writes & partitioned Spark SQL analytics |
+| **Agent Session State** | **DynamoDB** | Single-digit ms `PK=tenant#session` scale + zero-ops 30-day TTL purge |
+
+**What I'd Do Differently / Architect Reflection:** Modern Postgres (`JSONB` + `GIN` indexes + partitioning + `pgvector`) covers ~85% of B2B SaaS needs cleanly—only introduce a separate NoSQL engine when proven write volume, sparse wide-column ingestion, or native TTL eviction genuinely exceeds Postgres economics.
+
+**Likely Follow-Up Probe:** When updating Morgan Stanley CRM (12M rows at 7k/s) in SQL, what prevented Postgres/DB write bottlenecks? -> Lock-free buffering + 500-row micro-batching + **table partitioning** kept active B-tree pages hot in RAM, achieving 4x write throughput without leaving relational audit guarantees.
+
+---
+
+## Q91: Zero-Downtime Evolution: Shared-Schema Postgres -> Schema-per-Tenant for Enterprise Customers
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `System Design & Architectural Trade-offs (SD10) | Live Tenant Graduation Without Downtime`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Suppose your SaaS runs 500 tenants happily in a **shared `public` Postgres schema** with `tenant_id` + RLS, and one massive enterprise bank signs a $500k contract demanding **dedicated schema-per-tenant (or dedicated DB) isolation**—with **zero downtime**. You never freeze that customer for a 4-hour weekend `pg_dump`. I execute this seamlessly via a **five-step CDC Backfill & Dual-Routing Migration**: First, **Provision Target Schema**: run Flyway on the new `tenant_enterprise_x` schema so identical tables and indexes stand ready empty. Second, **Backfill + Live CDC Stream**: use **PostgreSQL Logical Replication / Debezium filtered strictly on `WHERE tenant_id = 'enterprise_x'`** (or a snapshot + outbox/trigger tail) to copy historical rows in throttled chunks while continuously streaming live inserts/updates/deletes into `tenant_enterprise_x` until replication lag hits **zero**. Third, **Shadow Parity Verification**: run a background checksum comparator verifying row counts and column hashes between `public` and `tenant_enterprise_x`. Fourth, **Atomic Tenant Cutover**: our app resolves DB routing dynamically via a Redis-cached `TenantRoutingService` (setting Postgres `SET LOCAL search_path = tenant_enterprise_x` or dedicated DataSource). During a 500-ms Redis lock/drain window for `enterprise_x` only, pause writes briefly -> verify final WAL LSN caught up -> flip routing metadata from `shared` to `tenant_enterprise_x`! Fifth, **Soak & Soft-Archive**: keep `public` rows untouched for 7 days (reverse-synced if instant rollback is needed), then prune `enterprise_x` rows cleanly from `public`."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Enterprise clients outgrowing shared multi-tenant pools frequently demand stronger schema/database isolation without tolerating maintenance blackouts. |
+| **Task** | Graduate an active enterprise tenant from shared Postgres RLS tables into a dedicated schema cleanly with zero downtime. |
+| **Action** | Applied logical CDC filtered on `tenant_id`, automated checksum verification, dynamic `search_path`/DataSource routing via Redis, and sub-second atomic cutover with reverse-sync rollback. |
+| **Result** | Migrated enterprise accounts seamlessly in production without dropping customer transactions or risking corrupted cutover state. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Scheduled 4-hour weekend `pg_dump` outage*: violates 99.99% enterprise SLA and breaks background async webhooks. (2) *Dual-writing from application code without CDC backfill*: misses existing historical rows and drifts silently on partial errors.
+- **How We Arrived at the Solution:** Combined Postgres native logical replication/CDC (handling continuous live deltas during bulk copy) with a dynamic **Tenant DataSource/Schema Router** in Spring/Node middleware.
+- **Interactive Pushback Test:** *"How do you ensure PgBouncer transaction pooling doesn't leak `SET search_path = tenant_A` to the next `tenant_B` request reusing that pooled Postgres connection?"* Critical catch! NEVER use session-level `SET search_path` behind PgBouncer `pool_mode = transaction`! Always use **`SET LOCAL search_path = ...` inside an explicit transaction block** (which resets automatically at `COMMIT`/`ROLLBACK`) OR pass explicit schema/connection pools.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    Shared["1. Shared Schema (public + RLS)"] -->|"2. Throttled Snapshot + Filtered CDC
+(WHERE tenant_id='ent_x')"| Target["Dedicated Schema / DB
+(tenant_enterprise_x)"]
+    Check["3. Checksum Parity Verified
+& Replication Lag == 0"] --> Flip["4. Sub-Second Cutover Lock
+Flip Redis Tenant Router: shared -> dedicated"]
+    Flip --> App["Node / Java App Sets Transaction-Scoped
+SET LOCAL search_path / Dedicated Pool"]
+```
+
+### Architecture Blueprint / Pattern Artifact
+```typescript
+// Transaction-Safe Tenant Schema Resolution (PgBouncer Transaction-Pooling Safe!)
+async function withTenantDb<T>(tenantId: string, fn: (tx: DbClient) => Promise<T>): Promise<T> {
+  const route = await tenantRouter.resolve(tenantId); // Cached: { schema: "tenant_ent_x" | "public" }
+  return db.transaction(async (tx) => {
+    await tx.query(`SET LOCAL search_path TO ${quoteIdent(route.schema)}`);
+    await tx.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]); // true = LOCAL to TX!
+    return fn(tx);
+  });
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** Watch sequence/ID generators when moving from `public` to a dedicated schema: if primary keys are UUIDv7 (`gen_random_uuid()` or ULID) rather than schema-local `BIGSERIAL` sequences, graduating tenants across schemas or separate physical RDS servers creates **zero ID sequence collisions**.
+
+**Likely Follow-Up Probe:** What operational burden increases once you have 200 dedicated schemas? -> Flyway/Liquibase migrations must loop safely across all 200 schemas with concurrency pooling and per-schema failure isolation so one bad tenant migration doesn't leave 100 half-migrated schemas.
+
+---
+
+## Q92: Handling Search Race Conditions (`AbortController`) & Code-Splitting Heavy Dashboards in React
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Advanced Frontend Engineering (FE3 & FE5) | Fast Typing Search + Lazy Dashboard Architecture`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "When a user types rapidly in a search box—say typing `'valve'` quickly as `'va'` then `'valve'`—if the API response for `'va'` (3,000 results, taking 900 ms) arrives *after* the fast response for `'valve'` (12 results, taking 150 ms), naive `setState` overwrites `'valve'` results with stale `'va'` results! I eliminate search race conditions at two layers: first, **Debounce + `AbortController`** in `useEffect` (or natively inside **TanStack Query**, which passes `{ signal }` into `fetch` and automatically cancels superseded in-flight requests and ignores stale responses by query key). On cleanup or new keystroke, calling `controller.abort()` cancels browser socket parsing and signals backend/Node proxies cleanly. Paired with **route-level & widget-level code splitting** (`React.lazy` + `<Suspense>` on heavy admin charts, PDF viewers, and Mermaid/React Flow editors), our initial dashboard shell loads fast (<150 KB gzipped critical JS) while heavy analytical tabs stream on demand."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Type-ahead SKU/job search screens risked out-of-order stale response overwrites under variable backend latency, while heavy analytics/canvas bundles slowed initial dashboard load. |
+| **Task** | Guarantee deterministic latest-query rendering during rapid typing and keep dashboard First Load JS lean. |
+| **Action** | Paired 250ms input debouncing with `AbortController` + TanStack Query key-scoped cancellation, and split heavy charts/canvases via `React.lazy` + Suspense. |
+| **Result** | Eliminated stale search flicker under simulated variable latency and preserved crisp initial Core Web Vitals. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Debouncing input alone without `AbortController`*: reduces triggers, yet if Network Call #1 takes 1.5s and Call #2 takes 200ms after the debounce window closes, Call #1 still overwrites Call #2! (2) *Boolean `let isCancelled = true` flag without `AbortController`*: hides stale UI updates but wastes mobile bandwidth/server CPU finishing abandoned queries.
+- **How We Arrived at the Solution:** Combined **Debounce + `AbortController` (`signal`) + Query Key Versioning** (via TanStack Query) alongside route/heavy-widget `React.lazy` prefetching on hover.
+- **Interactive Pushback Test:** *"What happens inside `catch (err)` when `AbortController.abort()` fires?"* `fetch` rejects with `DOMException('AbortError')`—always guard `if (err.name === 'AbortError') return;` so aborted rapid keystrokes never flash false red error banners to the user!
+
+### Architectural Diagram
+```mermaid
+sequenceDiagram
+    participant U as Fast Typing User
+    participant Hook as useSearch (Debounce + AbortController)
+    participant API as Backend Search API
+    U->>Hook: Types "va" -> Fires Req #1 (signal1)
+    U->>Hook: Types "valve" 250ms later -> signal1.abort()!
+    Hook-->>Hook: Req #1 Cancelled Cleanly (No Stale Overwrite!)
+    Hook->>API: Fires Req #2 "valve" (signal2) -> Returns Accurate Results
+```
+
+### Architecture Blueprint / Pattern Artifact
+```tsx
+// Bulletproof Race-Free Search with TanStack Query (Auto-Passes AbortSignal + Key Isolation)
+function useJobSearch(rawTerm: string) {
+  const debounced = useDebounce(rawTerm, 250);
+  return useQuery({
+    queryKey: ["jobs", "search", debounced],
+    enabled: debounced.length >= 2,
+    queryFn: ({ signal }) =>
+      fetch(`/api/v1/jobs?q=${encodeURIComponent(debounced)}`, { signal })
+        .then((r) => r.json()), // Automatically aborts Req #1 if user types again!
+  });
+}
+```
+
+**What I'd Do Differently / Architect Reflection:** On dashboard tabs, trigger `import('./HeavyAnalyticsTab')` on **`onMouseEnter` / `onFocus`** of the navigation tab button—so by the time the user clicks 150 ms later, the lazy JS chunk is already warm in browser cache!
+
+**Likely Follow-Up Probe:** Does `controller.abort()` on the browser automatically stop heavy SQL queries already running in Node/Java? -> By default Node HTTP closes the socket, and you can listen to `req.on('close', ...)` in Express (or `Statement.cancel()` / reactive cancellation) to abort expensive downstream DB/LLM calls immediately instead of wasting server CPU.
+
+---
+
+## Q93: Master Today-Interview Map: Direct Cross-Reference to All 39 Frontend, API, Auth & System Design Questions
+
+**Section:** `Section 11: Today's Interview Drill — Advanced React, Node/Express APIs, OAuth2/MFA & Multi-Tenant System Design`  
+**JD Alignment:** `Complete 39/39 Coverage Verification Table Mapped to Resume Numbers & Deep Answers`  
+
+### 1–2 Minute Verbatim Spoken Response
+> "Going into today's interview, every strong 1–2 minute answer follows one unmistakable formula: **Direct Architectural Principle (15s) -> Step-by-Step Mechanism + Diagram Mental Model (45s) -> Concrete Trade-Off & Real Project Proof/Number (30s)**. Rather than giving textbook definitions for React rendering, REST/Node rate limits, OAuth2 PKCE cookies, or multi-tenant Postgres scaling, anchor every answer to your shipped systems: **`getConsenso`** (Node/Next.js/React, 850 users, 50k+ visits, OpenAPI stubs, GDPR tenant audit), **OpenShift Job Scheduler** (~40 tenants, 1.2M runs/day, P99 680 -> 210 ms, ~80% DB reads removed, Resilience4j dual-channel), **Train Ticketing** (1M users/day, 3,500 req/s, 4.2s -> 240ms, Redis 7-min TTL + Kafka Saga, CDN), **Morgan Stanley CRM** (12M rows, 7k/s, 4x throughput, partitioning), and **ZeroMem/Prod RAG/Copilot** (MTTR 47->12 min, $0.006/query)."
+
+### STAR Breakdown
+| STAR | Details |
+|---|---|
+| **Situation** | Live full-stack architect interviews cover rapid-fire breadth across React internals, Node/Express APIs, OAuth2/JWT security, and multi-tenant SaaS scaling in one sitting. |
+| **Task** | Map all 39 likely today-interview questions cleanly to exact question IDs and canonical resume anchor numbers. |
+| **Action** | Cross-indexed all 10 Frontend, 10 Backend/API, 9 Auth/Security, and 10 System Design questions across Q1–Q92 with dedicated deep dives for every gap. |
+| **Result** | 100% coverage across all 39 interview topics with ready code snippets, Mermaid diagrams, and verified project numbers. |
+
+### Why & How We Decided on This Approach (Interactive Decision Walkthrough)
+- **Options Evaluated & Rejected:** (1) *Reciting Wikipedia definitions ('useMemo caches a value')*: signals senior dev at best, not Solution Architect. (2) *Leaving metrics vague ('it made things much faster')*: misses easy proof points.
+- **How We Arrived at the Solution:** Paired each of the 39 prompts with its exact architectural Q# below plus the **exact resume project proof hook** to cite out loud.
+- **Interactive Pushback Test:** *"If you forget exact numbers on a stressful whiteboard question, what matters most?"* Speak in crisp orders of magnitude from your real projects ('roughly 1M daily users / ~3,500 req/s / cut P99 from over 4s to ~240ms') and clearly explain *why* the bottleneck occurred and *what* trade-off solved it.
+
+### Architectural Diagram
+```mermaid
+flowchart LR
+    FE["10 Frontend Qs
+Q72-Q78, Q92, Q28, Q32"] --> Pitch["1-2 Min Architect Formula:
+Principle -> Mechanism -> Trade-Off -> Resume Metric"]
+    BE["10 Backend/API Qs
+Q79-Q83, Q23, Q38, Q47, Q65"] --> Pitch
+    AU["9 Auth/Security Qs
+Q84-Q87, Q30, Q40, Q44, Q45"] --> Pitch
+    SD["10 System Design Qs
+Q88-Q91, Q6, Q9, Q15, Q22, Q31, Q71"] --> Pitch
+```
+
+### Architecture Blueprint / Pattern Artifact
+### Complete 39-Question Master Cheat Sheet (Today's Interview Index)
+
+| Category & Question Topic | Exact Deep-Dive Q# | Resume Anchor Hook to Cite Out Loud |
+|---|---|---|
+| **FE1:** React re-render, Virtual DOM diff, `key` misuse | **Q72** | Scheduler jobs grid / `getConsenso` dynamic rule tables |
+| **FE2:** `useMemo`/`useCallback` vs premature opt | **Q73** | `System Design Studio` React Flow canvas & structural slot pattern |
+| **FE3:** Code-splitting & lazy loading dashboards | **Q28, Q92** | Lighthouse bundle audit (`React.lazy` + hover prefetch) |
+| **FE4:** Controlled vs uncontrolled + real bugs | **Q74** | `getConsenso` async `undefined->string` & `key={jobId}` drawer reset |
+| **FE5:** Search race conditions (`AbortController`) | **Q92** | TanStack Query auto-signal + debounce on SKU/job search |
+| **FE6:** Reusable DataTable (sort, page, per-tenant cols) | **Q75** | Scheduler ~40 tenants declarative `ColumnRegistry` + TanStack Table |
+| **FE7:** Accessibility (a11y) & catching pre-ship | **Q32** | RTL `getByRole` + ESLint `jsx-a11y` + CI `axe-core` |
+| **FE8:** Debugging SPA memory leaks | **Q76** | Long-running socket/SSE ops dashboards -> 3-Snapshot Detached DOM |
+| **FE9:** SSR/Next.js hydration & what breaks it | **Q77** | `getConsenso` (50k+ visits) & `System Design Studio` Next.js SSR |
+| **FE10:** Multi-tenant theming & feature flags | **Q78** | CSS Custom Properties (`:root`) + Unleash `<FeatureGate>` |
+| **BE1:** REST vs GraphQL for multi-tenant SaaS | **Q65, Q17** | `getConsenso` contract-first OpenAPI REST vs nested query graphs |
+| **BE2:** API versioning without breaking clients | **Q23** | `getConsenso` `oasdiff` CI gate + RFC 8594 `Deprecation`/`Sunset` |
+| **BE3:** Idempotent endpoints & flaky retries | **Q79** | Ticketing checkouts & Scheduler REST->Kafka `Idempotency-Key` |
+| **BE4:** Per-tenant rate limiting in Node/Express | **Q80** | Prod RAG per-user throttling + atomic Redis Lua Token Bucket |
+| **BE5:** Pagination at scale (offset vs cursor) | **Q81** | Morgan Stanley 12M CRM & Scheduler 1.2M/day keyset `(ts, id)` |
+| **BE6:** Long-running ops (sync vs poll vs webhooks) | **Q17, Q38** | Async `202 Accepted` + signed webhooks + Quartz/Temporal jobs |
+| **BE7:** High-throughput usage events API contract | **Q82** | CRM 7k/s adaptive 500-event batch + Kafka `lz4` + `429`/`503` |
+| **BE8:** Consistent error responses (RFC 9457) | **Q23, Q83** | Shared Express + Spring `ProblemDetail` (`traceId`) contract |
+| **BE9:** Zero-downtime DB migrations (expand/contract) | **Q47, Q68** | Flyway `CREATE INDEX CONCURRENTLY` + dual-write before contract |
+| **BE10:** Hybrid Node/Express + Legacy Java API layer | **Q83, Q70** | Gateway façade + shared OpenAPI TS/Java stubs + ACL adapter |
+| **AUTH1:** OAuth2/OIDC token exchange & JWT claims | **Q84** | BFF PKCE back-channel exchange; `id_token` vs `access_token` (`aud`) |
+| **AUTH2:** Token storage (`localStorage` vs `httpOnly`) | **Q30** | BFF `HttpOnly` + `Secure` + `SameSite=Lax` cookies (zero JS JWT) |
+| **AUTH3:** RBAC vs ABAC in multi-tenant SaaS | **Q44** | Spring `@PreAuthorize` / Cedar domain + tenant policy guards |
+| **AUTH4:** Tenant isolation at auth + DB layer | **Q40, Q87** | Signed JWT `tenant_id` + Postgres **RLS** + ZeroMem boundary |
+| **AUTH5:** Token expiration & silent refresh mutex | **Q85** | Single-flight refresh lock preventing 5-widget rotation logout |
+| **AUTH6:** Service-to-service (mTLS, JWT, gateway) | **Q44, Q57** | Client Credentials / mTLS + RFC 8693 OBO Token Exchange |
+| **AUTH7:** Adding MFA cleanly (TOTP/WebAuthn step-up) | **Q86** | IdP-managed MFA + `acr_values` step-up (`insufficient_aal`) |
+| **AUTH8:** Secrets storage/rotation in Node on AWS | **Q45** | EKS/ECS IRSA Pod Identity + AWS Secrets Manager 30-day rotation |
+| **AUTH9:** Nested resource IDOR bug & CI prevention | **Q87** | Unscoped `findById` -> RLS + ArchUnit + Cross-Tenant Canary CI |
+| **SD1:** Multi-tenant SaaS 10 -> 10,000 tenants | **Q88** | Pooled (RLS) -> Bridge (Schema/Index) -> Silo (Dedicated RDS/CMK) |
+| **SD2:** Monolith vs microservices & migration path | **Q9, Q18, Q70** | `getConsenso` lean services vs Ticketing Strangler Fig migration |
+| **SD3:** Notification system (email/SMS/push) spikes | **Q15, Q22, Q38** | Kafka topic fan-out + exponential retry topics + DLQ + providers |
+| **SD4:** Kafka/Spark partitioning & hindsight | **Q6, Q33, Q36** | Kafka -> Spark ELT -> HBase/Hive -> AWS (Iceberg/S3 in hindsight) |
+| **SD5:** Multi-tier caching & cross-tenant invalidation | **Q89, Q24** | Scheduler ~80% DB reads cut (`10m` TTL) + `O(1)` Redis epoch `INCR` |
+| **SD6:** SQL vs NoSQL concrete examples | **Q90** | Postgres ACID/RLS vs Redis TTL holds vs HBase vs DynamoDB state |
+| **SD7:** Real-time UI (WS vs SSE) & horizontal scaling | **Q31** | Ticketing live Java sockets + CDN -> Managed SSE/WS + Redis Pub/Sub |
+| **SD8:** Designing for failure (CB, backoff, degrade) | **Q22, Q2** | Scheduler Resilience4j slow-call breaker switching REST -> Kafka |
+| **SD9:** K8s zero-downtime deploy & rollback (Node/React) | **Q47, Q71** | OpenShift/EKS `preStop` + `graceful` + Argo Rollouts auto-abort |
+| **SD10:** Shared-schema Postgres -> schema-per-tenant | **Q91** | Filtered logical CDC + checksum diff + `SET LOCAL search_path` flip |
+
+**What I'd Do Differently / Architect Reflection:** Before walking into the room, pick ONE story per column—Ticketing (scale + Kafka Saga), Scheduler (Resilience4j + ~80% Redis read drop + ~40 tenants), Morgan Stanley (4x @ 7k/s), and `getConsenso` (Node/Next.js/OpenAPI/850 users)—and deliver all four confidently inside 2 minutes each.
+
+**Likely Follow-Up Probe:** Final rapid sanity check: if the interviewer asks *'What is one Node/Express gotcha you watch for under high concurrency?'* -> Never run synchronous CPU work (`bcrypt` low-thread defaults, huge `JSON.parse`, complex regex backtracking) on Node's single Event Loop thread—offload heavy crypto/parsing to worker threads or Go/Java microservices so P99 event-loop lag stays under a few milliseconds!
 
 ---
