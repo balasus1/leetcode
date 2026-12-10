@@ -38,3 +38,14 @@ For any node at index $i$:
 4. **Challenge 2: Find the K Smallest Elements in an Array**: $O(n \log k)$ using Max-Heap of size $K$.
 5. **Challenge 3: Find the K Largest Elements in an Array**: $O(n \log k)$ using Min-Heap of size $K$.
 6. **Heap Interview Questions & Tradeoffs**: Heap Sort vs QuickSort vs MergeSort, Median of a Data Stream (Two Heaps).
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    Stream["Unsorted Stream (N Elements)"] -->|"Top-K Largest: Maintain MinHeap of size K"| Heap["Binary Heap Array
+parent = (i-1)/2, left = 2i+1, right = 2i+2"]
+    Heap -->|"O(log K) Push/Pop"| TopK["Top-K / K-Way Merge / Median Two Heaps"]
+```

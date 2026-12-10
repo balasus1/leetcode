@@ -37,3 +37,15 @@ $$\text{All values in Left Subtree} < \text{Node Value} < \text{All values in Ri
 15. **Mirror Binary Tree Nodes**: Swapping left and right child pointers at every level.
 16. **Delete Zero Sum Sub-Trees**: Post-order subtree evaluation and detachment.
 17. **Convert N-ary Tree to Binary Tree**: Left-Child Right-Sibling representation and inverse conversion.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart TD
+    Root["Root Node"] --> Left["Left Subtree"]
+    Root --> Right["Right Subtree"]
+    Left --> DFS["DFS: Pre/In/Post-Order (Recursion Stack)"]
+    Right --> BFS["BFS: Level-Order Queue"]
+```

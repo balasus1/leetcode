@@ -145,3 +145,15 @@ $$\text{Total operations} = n \cdot \log(\log n) \implies \mathbf{O(n \log \log 
    - **Answer**: In Java, no (unless transformed into iteration or tail-call optimized in specific runtimes), because each activation frame consumes stack memory proportional to recursion depth $O(d)$.
 3. **Question**: *"How does Amortized $O(1)$ work in `ArrayList` resizing?"*
    - **Answer**: When the array fills up at capacity $C$, a new array of size $2C$ is allocated and elements copied. Resizing costs $1 + 2 + 4 + \dots + n = 2n = O(n)$ total across $n$ insertions, yielding $\frac{O(n)}{n} = O(1)$ amortized cost per insertion.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    O1["O(1) Constant (Hash Lookup)"] --> Olog["O(log n) Binary Search"]
+    Olog --> On["O(n) Linear Two-Pointers"]
+    On --> Onlogn["O(n log n) Merge / Heap Sort"]
+    Onlogn --> On2["O(n^2) Nested Loop (Avoid > 10^4)"]
+```

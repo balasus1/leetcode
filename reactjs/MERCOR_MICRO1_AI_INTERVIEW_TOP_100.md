@@ -61,6 +61,15 @@ export function UserProfileCard({ user, onUpdate }: { user: User; onUpdate: (u: 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Mutating state or props in-place. The React Compiler assumes components are pure functions. If you mutate inputs (e.g., `user.tags.push('new')`), the compiler's change-detection heuristics break, causing UI updates to be silently skipped.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q2: How does the new `use()` Hook work in React 19, and why can it be called conditionally?
@@ -104,6 +113,16 @@ export function AppWrapper({ promise }: { promise: Promise<User> }) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Creating a new Promise directly inside the render body and passing it to `use()` (e.g., `use(fetch('/api').then(...))`). On every re-render, a new Promise instance is created, causing an infinite suspension loop. Promises passed to `use()` must be cached using `React.cache()` or TanStack Query.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -156,6 +175,14 @@ export function ProfileForm() {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `useFormStatus` inside the same component that renders the `<form>` tag. `useFormStatus` only reads the status of a **parent** form in the component tree; it must be called in a child component nested inside the form.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q4: How does `useOptimistic` provide instant feedback with automatic rollback on error?
@@ -202,6 +229,15 @@ export function LikeButton({ likeCount, onLikeServerAction }: { likeCount: numbe
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `setOptimistic` outside of an async Action or `startTransition`. `useOptimistic` requires an active transition context; calling it outside transitions will result in a runtime warning and will fail to trigger optimistic rendering.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ### Q5: How does React 19 eliminate `forwardRef`, and how do Refs work as standard props?
@@ -245,6 +281,20 @@ export function ParentForm() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Continuing to wrap components in `forwardRef` in React 19 greenfield projects. While backward-compatible, it adds unnecessary wrapper functions and will eventually be removed in future major versions.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+```
 
 ---
 
@@ -293,6 +343,17 @@ interface FiberNode {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Confusing Fiber Reconciliation with DOM Mutation. Reconciliation is pure JavaScript calculation that can be paused or discarded at any time; physical DOM mutations occur strictly in the synchronous Commit phase.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q7: What is the Double Buffering technique in React Fiber (`current` vs `workInProgress`)?
@@ -328,6 +389,17 @@ function commitRoot(root) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Direct DOM manipulation via `document.getElementById()`. Modifying the physical DOM outside React breaks the correspondence between the `current` Fiber tree and the real DOM, causing reconciliation crashes and hydration errors.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
 
 ---
 
@@ -367,6 +439,17 @@ export function LifecycleDemo() {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Executing side-effects (e.g., making HTTP requests, mutating global variables) directly inside the component render body. Because the Render phase can be interrupted or executed multiple times under Concurrent Mode, side-effects in the render body fire multiple times, causing race conditions.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q9: How does the 31-bit Bitmask Lane Model manage scheduling and priority in React 18 & 19?
@@ -403,6 +486,15 @@ function isLaneWorkPending(fiberLanes: number, targetLane: number): boolean {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Wrapping urgent input updates inside `startTransition`. Transitions assign `TransitionLane` (low priority). If you wrap an `<input value={text} onChange={...}>` in a transition, keyboard typing will lag because React deprioritizes updating the input field.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q10: How does Reconciliation diffing work ($O(N)$ heuristics), and why are stable `key` props critical?
@@ -431,6 +523,17 @@ function isLaneWorkPending(fiberLanes: number, targetLane: number): boolean {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Generating random keys on every render (e.g., `key={Math.random()}`). This forces React to unmount and recreate the physical DOM node and destroy all child state on **every single render**, destroying performance and causing input focus loss.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
 
 ---
 
@@ -467,6 +570,17 @@ interface Hook {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Returning early before all hooks have been called (e.g., `if (loading) return <Spinner />; useState(...)`). This changes the number of hooks executed across renders, immediately triggering React error #310: "Rendered fewer hooks than expected."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
 
 ---
 
@@ -505,6 +619,15 @@ export function Timer() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Disabling the ESLint `react-hooks/exhaustive-deps` rule using `// eslint-disable-next-line`. 99% of stale closure bugs in production are caused by developers suppressing ESLint dependency warnings rather than properly managing dependencies or functional updaters.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
 
 ---
 
@@ -547,6 +670,15 @@ export function useWindowWidth() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Returning a newly instantiated object or array in `getSnapshot()` on every call (e.g., `return { width: window.innerWidth }`). Because `Object.is({ width }, { width })` is always `false`, React thinks the store mutated continuously and enters an infinite re-render loop. `getSnapshot` must return cached or primitive values.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
 
 ---
 
@@ -597,6 +729,16 @@ export function LargeListSearch({ fullDataset }: { fullDataset: string[] }) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Wrapping input values with `useDeferredValue` directly on the `<input>` value itself (`<input value={deferredValue} />`). This causes the input to lag behind keyboard strokes. Always bind the input to immediate state, and pass `deferredValue` to heavy child components.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### Q15: How do you build a Production `useVirtualList` custom hook for rendering 100,000 items at 60 FPS?
@@ -645,6 +787,14 @@ export function useVirtualList({ itemCount, itemHeight, viewportHeight, overscan
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Positioning virtualized items using `style={{ top: `${offset}px` }}` instead of `transform: translateY()`. Changing `top` forces the browser to re-execute layout and repaint on every scroll frame; `transform` operates purely on the GPU compositing layer, maintaining 60 FPS.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 # Part 4: Rendering Architectures, Next.js 15, RSC & PPR (Q61 – Q80)
@@ -685,6 +835,20 @@ export default async function UsersPage() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Adding `'use server'` at the top of a component file expecting it to make the component a Server Component. In React 19 / Next.js, all components are Server Components by default! `'use server'` is strictly an export directive for **Server Actions** (callable endpoints).
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -729,6 +893,20 @@ export default function ProductPage() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Accessing dynamic functions (like `cookies()`, `headers()`, or `searchParams`) outside of a `<Suspense>` boundary on a PPR page. This forces Next.js to de-opt the entire page into dynamic rendering, breaking static shell generation.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -775,6 +953,20 @@ export function SafeClientClock() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Overusing `suppressHydrationWarning`. It suppresses the error message in the console, but it does NOT fix layout shifts or broken event listeners caused by invalid HTML nesting.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -837,6 +1029,20 @@ export function AIChatBox() {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Re-parsing heavy markdown syntax on every single streamed token without memoization. Streaming 50 tokens per second will cause high CPU utilization; memoize markdown components or throttle rendering passes if streaming long code blocks.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ### Q82: How do you eliminate Re-Render Cascades in React without memoization using Element Lifting (Children Prop)?
@@ -890,6 +1096,17 @@ export function App() {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Inlining children creation inside the stateful component (`<ScrollTracker>{() => <ExpensiveTree />}</ScrollTracker>`). Passing a render function creates a new function on every render, invalidating prop equality and defeating the bailout optimization.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q83: How do you measure Core Web Vitals (INP, LCP, CLS) in React and optimize Interaction to Next Paint (INP)?
@@ -926,6 +1143,17 @@ export function initWebVitalsMonitoring() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Executing synchronous API calls or heavy transformations inside a `click` event listener before giving user feedback. If the handler runs for 300ms, INP immediately fails Google's Core Web Vitals threshold, harming SEO rankings.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
 
 ---
 
@@ -977,6 +1205,20 @@ export function useUpdateUser() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Storing server data in Redux or global client state. This forces developers to manually write loading flags, error handlers, deduplication, retry backoffs, and cache invalidation. Use TanStack Query for server state; use Zustand strictly for client UI state.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -1052,3 +1294,13 @@ export function SettingsView() {
 ---
 
 *(All 100 questions fully curated and formatted for 1-minute high-scoring verbal delivery across Parts 1 through 5!)*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Tenant["Tenant Theme Manifest (Tokens + Flags)"] --> Root[":root CSS Variables"]
+    Headless["Headless Hook (Keyboard Nav + ARIA)"] --> Table["Reusable DataTable (Virtual Scroll)"]
+    Root --> Table
+    CI["CI Gate: axe-core + Playwright a11y"] --> Table
+```

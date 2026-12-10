@@ -37,6 +37,16 @@
 >
 > *Result: P99 latency dropped back down to **9ms**, and CPU utilization stabilized from 92% to 44% under peak load."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q2. "How do you decide between Synchronous REST/gRPC and Asynchronous Event-Driven architectures?"
@@ -52,6 +62,14 @@
 > - *We need **Temporal Decoupling**: if the Email Service is down or undergoing deployment, it should not fail the checkout checkout request.*
 > - *We need **Traffic Smoothing / Load Leveling**: Kafka buffers flash spikes so downstream workers consume at their own steady rate without collapsing database connection pools."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Architecture Vision & Domain Events"] -->|"Strangler Fig + Build vs Buy Matrix"| Design["Event-Driven Core (Kafka + Bounded Services)"]
+    Design -->|"Paved Road Templates"| Exec["Incrementally Migrate & Measure SLOs"]
+```
+
 ---
 
 ### Q3. "How do you handle the Dual-Write problem when updating a Database and publishing an Event to Kafka?"
@@ -66,6 +84,17 @@
 >
 > *This completely eliminates distributed 2-Phase Commit (2PC) overhead while guaranteeing 100% data consistency."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ---
 
 ### Q4. "How do you mitigate Cache Stampede (Thundering Herd) when a hot key expires in Redis?"
@@ -76,6 +105,19 @@
 > 1. **Probabilistic Early Expiration (XFetch Algorithm)**: *We recompute the cache value in the background before it expires based on a probability function: `Δ * β * log(rand()) > (expiry - now)`. The higher the read traffic, the earlier a background worker refreshes the cache.*
 > 2. **Singleflight / Distributed Mutex**: *If a cache miss occurs, only the first thread acquires a Redis distributed lock (`SET lock:key uuid NX PX 2000`), queries the DB, and populates the cache. All other concurrent threads wait for 50ms and read the refreshed cache.*
 > 3. **Never-Expire Background Refresh**: *For mission-critical data, keys have no TTL in Redis; an async Kafka consumer continuously updates the cache whenever the underlying entity changes."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
 
 ---
 
@@ -90,6 +132,15 @@
 >
 > *Caveat to watch: Avoiding `synchronized` blocks that cause Virtual Thread carrier pinning; replace with `ReentrantLock`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
+
 ---
 
 ### Q6. "How do you optimize Browser and Edge Network Performance for REST APIs?"
@@ -98,6 +149,14 @@
 > 1. **HTTP/2 & HTTP/3 Multiplexing**: *Enable HTTP/2 on the Load Balancer/CDN so the browser opens a single TCP/TLS connection and streams multiple concurrent API requests without head-of-line blocking.*
 > 2. **HTTP Caching & Validation**: *Implement conditional `ETag` and `If-None-Match` headers. For static metadata, return `Cache-Control: public, max-age=3600, stale-while-revalidate=60`, allowing CDNs (Cloudflare) to serve edge traffic instantly without hitting origins.*
 > 3. **Payload Compression & Serialization**: *Enable `gzip` / `brotli` compression on JSON payloads $> 1\text{ KB}$, prune unused fields using GraphQL or sparse fieldsets, and minimize CORS preflight requests by setting `Access-Control-Max-Age: 86400`."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -117,6 +176,18 @@
 > 4. *If the key exists and has `COMPLETED` status, we return the cached response payload immediately from Redis without executing downstream payments.*
 > 5. *In the database, the `idempotency_key` has a unique constraint on the `transactions` table as the ultimate safety net."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### Q8. "How do you implement Distributed Tracing across a Microservice Mesh?"
@@ -127,6 +198,21 @@
 > 2. *Through HTTP headers and Kafka message headers, this context is propagated across every hop.*
 > 3. *In Spring Boot, OpenTelemetry instrumentation automatically injects `traceId` and `spanId` into **SLF4J MDC (Mapped Diagnostic Context)**, ensuring every log line in Datadog/ELK includes the trace identifier.*
 > 4. *If an error occurs in Service D, entering the `TraceId` into Jaeger / Datadog renders the complete call waterfall with per-service latency bottlenecks and exception traces."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant SvcA as Order Service Pod
+    participant EnA as Envoy Sidecar A
+    participant EnB as Envoy Sidecar B
+    participant SvcB as Ledger Service Pod
+    SvcA->>EnA: Plain HTTP localhost:8080
+    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
+    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
+    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
+    SvcB-->>SvcA: 200 OK over mTLS tunnel
+```
 
 ---
 
@@ -148,6 +234,15 @@
 > 9. **ApplicationRunner / CommandLineRunner**: *Executes startup hook beans.*
 > 10. **ApplicationReadyEvent**: *Event published; app is ready to receive traffic."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q10. "Explain the exact lifecycle of a Spring Bean from definition to destruction."
@@ -168,6 +263,16 @@
 >    - *`DisposableBean.destroy()` runs.*
 >    - *Custom `destroyMethod()` runs."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q11. "How does `@Transactional` work under the hood, and what is the Self-Invocation Proxy Trap?"
@@ -185,6 +290,16 @@
 > 2. *Inject `ApplicationContext` or self-inject the bean (`@Lazy private OrderService self`) to call through the proxy.*
 > 3. *Use AspectJ compile-time / load-time weaving instead of Spring proxy AOP."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### Q12. "Explain `@Transactional` Propagation Types: `REQUIRED` vs `REQUIRES_NEW` vs `NESTED`."
@@ -197,6 +312,16 @@
 > 3. **`NESTED`**: *Executes within a **JDBC Savepoint** inside the existing transaction. If the nested method fails, it rolls back only to the savepoint without failing the outer transaction.*
 > 4. **`SUPPORTS` / `NOT_SUPPORTED` / `MANDATORY` / `NEVER`**: *Control whether transaction context is allowed, suspended, or mandated."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### Q13. "What is the difference between `@Qualifier` vs `@Primary` vs `@Resource` in Spring DI?"
@@ -206,6 +331,20 @@
 > - **`@Resource(name = "beanName")`**: *Java standard (JSR-250) annotation. Unlike `@Autowired` (which matches by **Type** first, then name), `@Resource` matches by **Name** first, then Type.*
 >
 > *Rule of thumb: Use `@Primary` for default implementations and `@Qualifier` for specialized implementations (e.g., `StripePaymentService` vs `PayPalPaymentService`)."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
 
 ---
 
@@ -220,6 +359,25 @@
 > 2. *If user/request-specific state is necessary, use **`ThreadLocal`** or `@RequestScope` beans (e.g., holding current tenant ID or user auth token).*
 > 3. *If mutable state is required (e.g., counters), use `AtomicLong` or `ConcurrentHashMap`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q15. "How do you handle Exception Handling and Global REST error formatting in Spring Boot?"
@@ -230,6 +388,15 @@
 > - *In `@RestControllerAdvice`, intercept exceptions, map them to standard HTTP status codes (`404`, `422`, `429`), log error details with the `TraceId`, and return a standard `ProblemDetail` JSON payload containing `type`, `title`, `status`, `detail`, `timestamp`, and `traceId`.*
 > - *This eliminates repetitive try-catch blocks across all controllers and ensures uniform API client error contracts."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q16. "What is the difference between `@Component`, `@Service`, `@Repository`, and `@Configuration`?"
@@ -239,6 +406,15 @@
 > - **`@Service`**: *Designates business logic layer. Provides semantic clarity for domain services.*
 > - **`@Repository`**: *Designates DAO / Persistence layer. It automatically activates Spring's **`PersistenceExceptionTranslationPostProcessor`**, translating vendor-specific SQL/Hibernate exceptions into Spring's unified `DataAccessException` hierarchy.*
 > - **`@Configuration`**: *Used for programmatic bean definition methods (`@Bean`). Enhanced by CGLIB proxying so direct calls between `@Bean` methods return singleton references rather than instantiating new objects."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -265,6 +441,14 @@
 > 4. **DTO Projections**:
 >    *For read-only dashboards, skip Hibernate entities entirely and select directly into a record/DTO (`SELECT new OrderDTO(o.id, o.amount) FROM Order o`), eliminating entity lifecycle and dirty checking overhead."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q18. "Explain `@OneToMany`, `@ManyToOne`, and `@ManyToMany` mapping best practices in Hibernate."
@@ -278,6 +462,16 @@
 > 3. **Use `Set` instead of `List` for multiple `@OneToMany` collections**:
 >    *Fetching two `List` collections simultaneously in Hibernate throws `MultipleBagFetchException` due to Cartesian product issues. Using `Set` avoids this.*
 > 4. **For `@ManyToMany`, explicitly define `@JoinTable` and maintain both sides helper methods** (`addUser()`, `removeUser()`)."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -295,6 +489,25 @@
 >    - *Shared across all sessions at the `EntityManagerFactory` level (backed by Redis or Ehcache).*
 >    - *Used for read-heavy, rarely modified reference data (e.g., Country codes, Subscription Plans) via `@Cacheable` and `@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q20. "How do you handle Database Locking in High-Concurrency Systems: Optimistic vs Pessimistic?"
@@ -309,6 +522,16 @@
 >    - *Executes SQL `SELECT ... FOR UPDATE`, acquiring exclusive row-level locks in the database engine.*
 >    - *Best for: **High contention on critical financial state** (e.g., ticket seat checkout, bank balance transfer) where conflict retries are expensive.*
 >    - *Rule: Always set a lock timeout (`javax.persistence.lock.timeout = 2000`) to prevent deadlocks."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
 
 ---
 
@@ -328,6 +551,16 @@
 > 2. *Avoid over-indexing: Every index slows down SQL `INSERT`, `UPDATE`, and `DELETE` operations due to B+Tree rebalancing.*
 > 3. *Use **Covering Indexes** (`INCLUDE` columns in PostgreSQL) to allow Index-Only Scans without reading the heap table."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 ---
 
 ### Q22. "How do you debug Slow Queries and analyze SQL Execution Plans in PostgreSQL/MySQL?"
@@ -341,6 +574,16 @@
 > 4. **Sort / Hash Spill to Disk**: *Indicates `work_mem` is too small, causing temporary file creation on disk $\implies$ increase `work_mem` for the query.*
 >
 > *We enable `pg_stat_statements` in PostgreSQL to continuously track top 10 slowest queries by total execution time."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -356,6 +599,15 @@
 > 5. **Phase 5 (Contract)**: *Drop old column `phone` in a final migration.*
 >
 > *Rule: Never run `ALTER TABLE ADD COLUMN ... DEFAULT 'val'` without `NOT NULL` on massive PostgreSQL tables in older versions without checking table locks."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -377,6 +629,15 @@
 >
 > **Production Guardrail**: *Never use unbounded `Executors.newFixedThreadPool()` because its default `LinkedBlockingQueue` has `Integer.MAX_VALUE` capacity, causing **OutOfMemoryError (OOM)** under burst loads. Always configure a bounded queue with `CallerRunsPolicy` or `AbortPolicy`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### Q25. "Explain the Java Memory Model (JMM), `volatile`, and the Happens-Before Relationship."
@@ -393,6 +654,15 @@
 > **Happens-Before Relationship**:
 > *A write to a volatile variable **happens-before** every subsequent read of that same volatile variable by any thread, establishing a transitive memory synchronization boundary."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### Q26. "How does `ConcurrentHashMap` achieve high-throughput concurrency in Java 8+?"
@@ -408,6 +678,17 @@
 > 4. **Lock-Free Reads (`get()`)**:
 >    - *Node `val` and `next` references are marked `volatile`, allowing completely lock-free read operations."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ### Q27. "How do you detect, debug, and prevent Deadlocks in production Java applications?"
@@ -422,6 +703,16 @@
 > 1. **Strict Global Lock Ordering**: *Always acquire locks in a predetermined global order (e.g., sort lock IDs lexicographically before acquiring).*
 > 2. **Use Timed Locks (`tryLock`)**: *Replace `synchronized` with `ReentrantLock.tryLock(500, TimeUnit.MILLISECONDS)`. If a thread cannot acquire all locks within timeout, release all acquired locks, back off randomly, and retry.*
 > 3. **Minimize Lock Scope**: *Never execute external network I/O while holding a synchronized lock."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -476,6 +767,14 @@ public class BoundedBlockingQueue<T> {
 ```
 - **Complexity**: Time $O(1)$ for `put`/`take`, Space $O(C)$ capacity.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q29. "What are Java 21 Virtual Threads (Project Loom) and how do they differ from Platform Threads?"
@@ -493,6 +792,15 @@ public class BoundedBlockingQueue<T> {
 > - *Do NOT pool virtual threads (pooling them is an anti-pattern; create them per-task via `Executors.newVirtualThreadPerTaskExecutor()`).*
 > - *Avoid Carrier Pinning by replacing legacy `synchronized` blocks with `ReentrantLock` for blocking I/O."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
+
 ---
 
 ### Q30. "What is the Fork/Join Framework and how does `CompletableFuture` work in parallel execution?"
@@ -503,6 +811,15 @@ public class BoundedBlockingQueue<T> {
 >   - `thenCompose()`: *Chains dependent async tasks (flatMap equivalent).*
 >   - `thenCombine()`: *Executes two independent async tasks concurrently and merges their results when both finish.*
 >   - `allOf()`: *Coordinates fan-out parallel requests across $N$ microservices with global timeout handling (`orTimeout(500, TimeUnit.MILLISECONDS)`)."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
 
 ---
 
@@ -524,6 +841,17 @@ public class BoundedBlockingQueue<T> {
 > 2. **OPEN**: *If failure rate exceeds threshold (e.g. $> 50\%$) or slow calls exceed latency threshold, breaker trips to **OPEN**. All incoming calls fail-fast immediately with `CallNotPermittedException` or route to fallback method without hitting downstream.*
 > 3. **HALF-OPEN**: *After `waitDurationInOpenState` (e.g. 10s), breaker enters **HALF-OPEN**, allowing a configurable number of probe requests (e.g. 10 calls). If probes succeed, it transitions back to **CLOSED**; if they fail, it returns to **OPEN**."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### Q32. "What is the Bulkhead Pattern and why is it critical in microservices?"
@@ -537,6 +865,17 @@ public class BoundedBlockingQueue<T> {
 > 2. **Semaphore Bulkhead**: *Limits the number of concurrent in-flight requests without creating new threads.*
 >
 > *Result: If Service B becomes unresponsive, only its dedicated 10 threads are saturated; all other endpoints operate normally."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 ---
 
@@ -552,6 +891,18 @@ public class BoundedBlockingQueue<T> {
 >
 > *Rule: Only retry on **idempotent operations** and **transient errors** (HTTP `503 Service Unavailable`, `504 Gateway Timeout`, network disconnects); NEVER retry on `4xx Client Errors` (`400 Bad Request`, `401 Unauthorized`, `422 Unprocessable Entity`)."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ### Q34. "What is the difference between Rate Limiting, Load Shedding, and Throttling?"
@@ -559,6 +910,16 @@ public class BoundedBlockingQueue<T> {
 > *- **Rate Limiting**: *Protects the system based on **Client Identity** (e.g. User A is capped at 100 requests/minute to prevent abuse).*
 > - **Throttling**: *Regulates the **Flow Rate** between services (e.g. Kafka consumer slows down ingestion when downstream database write queue is filling up).*
 > - **Load Shedding**: *A self-preservation defense mechanism where the server inspects its **own health signals** (CPU $> 85\%$, GC pause $> 200\text{ms}$, queue full). When overloaded, it deliberately drops non-critical requests immediately with HTTP `503` to keep core critical flows alive."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
 
 ---
 
@@ -574,6 +935,17 @@ public class BoundedBlockingQueue<T> {
 >
 > *Implementation: Configured via Resilience4j `@CircuitBreaker(name="recs", fallbackMethod="getCachedRecommendations")`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### Q36. "How do you achieve High Availability across Multiple Cloud Availability Zones (Multi-AZ)?"
@@ -583,6 +955,17 @@ public class BoundedBlockingQueue<T> {
 > 2. **Traffic Layer**: *AWS Application Load Balancer (ALB) / Route53 with cross-zone load balancing distributes traffic across healthy targets in all AZs.*
 > 3. **Database Layer**: *Primary database in AZ-A with synchronous streaming replication to standby replica in AZ-B with automated failover via Patroni / AWS RDS Multi-AZ.*
 > 4. **Storage & Messaging Layer**: *Kafka brokers and Redis clusters configured with $RF=3$, with 1 replica per AZ, ensuring Quorum consensus even if one entire data center loses power."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
+```
 
 ---
 
@@ -605,6 +988,21 @@ public class BoundedBlockingQueue<T> {
 >   3. *Encrypt the DEK using AWS KMS Master Key (KEK) and store the encrypted DEK alongside the ciphertext.*
 >   4. *Allows instant key rotation and zero plain-text PII in database backups."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant SvcA as Order Service Pod
+    participant EnA as Envoy Sidecar A
+    participant EnB as Envoy Sidecar B
+    participant SvcB as Ledger Service Pod
+    SvcA->>EnA: Plain HTTP localhost:8080
+    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
+    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
+    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
+    SvcB-->>SvcA: 200 OK over mTLS tunnel
+```
+
 ---
 
 ### Q38. "How does OAuth2 with JWT (JSON Web Tokens) work, and how do you handle Token Revocation?"
@@ -619,6 +1017,27 @@ public class BoundedBlockingQueue<T> {
 >    - **Production Revocation Strategy (JWT Blacklist in Redis)**:
 >      *When a user logs out or changes password, publish a `user_logout` event to Redis storing `jti` (JWT ID) or `user_id:revoked_timestamp` with a 15-minute TTL. The API Gateway checks Redis for revoked tokens during token validation."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
+
 ---
 
 ### Q39. "How do you protect REST APIs against OWASP Top 10 vulnerabilities (SQLi, XSS, CSRF, SSRF)?"
@@ -629,6 +1048,20 @@ public class BoundedBlockingQueue<T> {
 > 3. **Cross-Site Request Forgery (CSRF)**: *For stateless REST APIs using JWT `Bearer` headers in Authorization headers, CSRF is naturally mitigated. For cookie-based auth, enforce `SameSite=Strict` and synchronize CSRF tokens.*
 > 4. **Server-Side Request Forgery (SSRF)**: *When fetching user-supplied URLs (e.g., webhooks), validate against an IP allowlist and block access to internal private IP ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, AWS metadata `169.254.169.254`)."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ---
 
 ### Q40. "What is Role-Based Access Control (RBAC) vs Attribute-Based Access Control (ABAC) in Spring Security?"
@@ -636,6 +1069,20 @@ public class BoundedBlockingQueue<T> {
 > *- **RBAC (Role-Based)**: *Coarse-grained permissions based on user roles (e.g., `@PreAuthorize("hasRole('ADMIN')")`). Fast and simple, but inflexible when permissions depend on context.*
 > - **ABAC (Attribute-Based)**: *Fine-grained permissions evaluating Subject, Resource, Action, and Environment attributes (e.g., "A Manager can approve expenses IF expense amount $< \$5,000$ AND expense department equals Manager's department").*
 > - **Implementation**: *Evaluated in Spring Security using SpEL: `@PreAuthorize("@orderSecurity.canAccessOrder(#orderId, principal)")` backed by Open Policy Agent (OPA) for enterprise authorization policies."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
 
 ---
 
@@ -646,6 +1093,17 @@ public class BoundedBlockingQueue<T> {
 > 2. *Spring Cloud Vault / External Secrets Operator in Kubernetes injects secrets directly into memory environment variables at pod startup.*
 > 3. *Enable **Automated Secret Rotation** (e.g., rotating database credentials every 30 days without application restarts using Spring Cloud `@RefreshScope`).*
 > 4. *CI/CD pipelines enforce automated static secret scanning via **GitGuardian / TruffleHog** to block commits containing sensitive tokens."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
 
 ---
 
@@ -667,6 +1125,16 @@ public class BoundedBlockingQueue<T> {
 >    - *If error rate spikes $> 0.5\%$, automated rollback occurs immediately, impacting only 5% of users.*
 >    - *Best for: High-risk, large-scale microservice deployments."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ### Q43. "What are the 4 Golden Signals of Observability and how do you set up Alerting?"
@@ -680,6 +1148,16 @@ public class BoundedBlockingQueue<T> {
 > **Alerting Best Practice**:
 > *Alert on **Symptoms (User Impact / SLO Breaches)** via PagerDuty (e.g., Checkout Error Rate > 1%), and use **Causes (High CPU, JVM GC pauses)** for debugging dashboards."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q44. "How do you configure Kubernetes Pod Autoscaling (HPA vs VPA) and Resource Limits?"
@@ -690,6 +1168,16 @@ public class BoundedBlockingQueue<T> {
 >   - `requests`: *Guaranteed minimum resources used by K8s scheduler for pod placement.*
 >   - `limits`: *Maximum resource ceiling. If CPU exceeds limit, thread is throttled; if Memory exceeds limit, the pod is immediately **OOMKilled** (exit code 137).*
 >   - *Rule: Always set memory `requests == limits` to achieve Guaranteed QoS class."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -703,6 +1191,15 @@ public class BoundedBlockingQueue<T> {
 > 4. **Container Build & Security Scan**: *Multi-stage Dockerfile (distroless base image $< 50\text{ MB}$) scanned for vulnerabilities via **Trivy / Snyk**.*
 > 5. **GitOps Deployment**: *Push new image tag to Git repo, triggering **ArgoCD** to synchronize manifests with the target Kubernetes cluster.*
 > 6. **Automated Smoke Tests & Verification**: *Post-deployment health check probes validating live endpoints."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -727,6 +1224,15 @@ public class BoundedBlockingQueue<T> {
 > 2. *Configured database query execution timeout `statement_timeout = 2000` to prevent runaway queries from locking connection pools.*
 > 3. *Conducted a blameless post-mortem published across engineering teams."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q47. "How do you handle technical disagreements or architectural conflicts with other Senior/Principal Engineers?"
@@ -739,6 +1245,15 @@ public class BoundedBlockingQueue<T> {
 > 3. **Evaluate Trade-offs Transparently**: *The PoC demonstrated that while RabbitMQ had simpler routing, our need to replay the last 24 hours of notifications during third-party email vendor outages made Kafka's immutable log architecture decisively superior.*
 > 4. **Document Decision in ADR**: *We wrote an **Architecture Decision Record (ADR)** capturing the context, options considered, and rationale.*
 > 5. **Disagree and Commit**: *Ensured the entire team fully aligned and supported the implementation."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -754,6 +1269,15 @@ public class BoundedBlockingQueue<T> {
 > 3. **Empowerment via Design Ownership**:
 >    - *I assign mid-level engineers ownership of small system design components, guiding them through writing their first RFC/design doc, presenting in architecture review, and executing delivery."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q49. "How do you balance Technical Debt vs Shipping New Business Features under tight deadlines?"
@@ -764,6 +1288,15 @@ public class BoundedBlockingQueue<T> {
 > 2. **The 20% Budget Allocation Rule**: *I negotiate a standard **80/20 capacity allocation** in every sprint: 80% for product features, 20% dedicated to tech debt refactoring, automated testing, and performance tuning.*
 > 3. **Boy Scout Rule**: *Encourage the team to leave code cleaner than they found it on every ticket.*
 > 4. **Tech Debt Backlog Ranking**: *Maintain a prioritized tech debt backlog ranked by risk $\times$ effort, addressing items directly tied to upcoming product scaling requirements."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -779,6 +1312,17 @@ public class BoundedBlockingQueue<T> {
 >   3. *The dashboard queried ClickHouse, returning results in **$8\text{ms}$** with zero impact on the OLTP database.*
 >
 > **Outcome**: *Product got their sub-second real-time dashboard, and the core transactional database remained fast and protected."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
 
 ---
 

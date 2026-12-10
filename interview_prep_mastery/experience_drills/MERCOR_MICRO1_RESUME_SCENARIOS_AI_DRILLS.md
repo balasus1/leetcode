@@ -124,6 +124,15 @@ public class CheckoutService {
 * *Interviewer asks*: *"Why didn't you just increase HikariCP `maximumPoolSize` from 20 to 200?"*
 * *Your response*: *"Increasing pool size to 200 would have worsened the outage. PostgreSQL uses a process-per-connection model. Excessive connections cause OS context-switching overhead and disk I/O lock thrashing on the database server. Sizing pools to $(2 \times \text{cores}) + \text{spindles}$ maximizes throughput according to Little's Law."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
+
 ---
 
 ### Q2. "How did you solve the Dual-Write problem when updating your Database and publishing to Kafka?"
@@ -170,6 +179,17 @@ COMMIT;
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why CDC instead of a background polling scheduler reading `outbox` where `processed = false`?"*
 * *Your response*: *"Polling creates continuous read contention (`SELECT FOR UPDATE SKIP LOCKED`), increases DB CPU, introduces polling lag, and causes table bloat. CDC reads the sequential WAL log file directly with near-zero database CPU overhead."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
 
 ---
 
@@ -221,6 +241,19 @@ class SingleFlight {
 * *Interviewer asks*: *"What happens if the single thread holding the lock crashes or takes longer than the lock TTL?"*
 * *Your response*: *"We use an atomic Lua script for lock release that verifies the ownership UUID before deletion, and we run a background heartbeat thread to extend lock TTL if database processing takes longer than anticipated."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q4. "Compare the concurrency models you've used: Java Virtual Threads vs Spring WebFlux vs Node.js vs Python Asyncio."
@@ -255,6 +288,15 @@ spring:
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"What is Virtual Thread Pinning and how do you prevent it?"*
 * *Your response*: *"Carrier pinning occurs when a virtual thread executes blocking I/O inside a `synchronized` block or native JNI call. The JVM cannot unmount the virtual thread, pinning the underlying carrier OS thread. To remediate, we replace `synchronized` with `java.util.concurrent.locks.ReentrantLock`."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
 
 ---
 
@@ -298,6 +340,15 @@ GROUP BY tenant_id, window_start;
 * *Interviewer asks*: *"Why didn't you just create a Read Replica of PostgreSQL for the analytics queries?"*
 * *Your response*: *"PostgreSQL is a row-oriented database. Even on a read replica, scanning 50 million rows to calculate sums requires scanning gigabytes of disk pages. Columnar databases like ClickHouse read only the single target numeric column with vectorized SIMD compression, completing the aggregation 100x faster."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q6. "Walk me through a high-severity production outage you led and your RCA / remediation."
@@ -336,6 +387,15 @@ SELECT pg_reload_conf();
 * *Interviewer asks*: *"How did you ensure the rollback itself didn't corrupt partially processed transactions?"*
 * *Your response*: *"Our deployments follow the Expand-Contract database migration pattern. All database schema changes are strictly backward-compatible with previous code versions, allowing application code rollbacks to execute with zero database rollback required."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q7. "How did you architect Field-Level PII Encryption and API Security in your services?"
@@ -373,6 +433,17 @@ public static byte[] encryptField(byte[] plaintext, SecretKey dek, byte[] iv) th
 * *Interviewer asks*: *"Why AES-GCM instead of AES-CBC?"*
 * *Your response*: *"AES-CBC is vulnerable to padding oracle attacks and does not provide built-in authentication. AES-GCM is an Authenticated Encryption with Associated Data (AEAD) cipher that computes an authentication tag, guaranteeing that any tampering with ciphertext or metadata throws an immediate decryption error."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
+
 ---
 
 ### Q8. "How did you design and deploy an Enterprise RAG pipeline with streaming UI?"
@@ -407,6 +478,16 @@ def rrf_merge(dense_doc_ids: list[str], sparse_doc_ids: list[str], k: int = 60) 
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"How did you prevent PII leakage to the external LLM provider?"*
 * *Your response*: *"We deployed Microsoft Presidio in the API gateway. Prompts are scanned for PII (names, SSNs, emails) and replaced with cryptographic surrogate tokens before calling the LLM. When the response streams back, a reverse mapper de-tokenizes the surrogates."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -448,6 +529,17 @@ export function DashboardContainer({ children }: { children: React.ReactNode }) 
 * *Interviewer asks*: *"Why not just wrap every component in `React.memo`?"*
 * *Your response*: *"Overusing `React.memo` is an anti-pattern. Memoization has a memory and CPU cost: React must shallow-compare every prop on every render. If props include inlined objects or callback functions, the comparison returns `false` anyway, wasting CPU on useless checks. Structural element lifting is cleaner and zero-cost."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q10. "How do you handle architectural disagreements with other Principal Engineers?"
@@ -480,6 +572,15 @@ export function DashboardContainer({ children }: { children: React.ReactNode }) 
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"What do you do if the other engineer refuses to commit after the ADR is approved?"*
 * *Your response*: *"I have a 1-on-1 to understand their remaining concerns. If their concern is a legitimate risk we overlooked, we define a fallback rollback plan. If it's personal preference, I reinforce our shared team commitment to the agreed evaluation criteria and our collective responsibility for business delivery."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -529,6 +630,16 @@ public void transferBalance(Long fromAccId, Long toAccId, BigDecimal amount) {
 * *Interviewer asks*: *"How do you handle distributed deadlocks spanning two different microservices calling each other?"*
 * *Your response*: *"Synchronous cross-service locking is an anti-pattern. We eliminate distributed locks entirely by converting cross-service workflows into an asynchronous **Saga Pattern with Orchestration (Temporal / Cadence)**. If a step fails, the orchestrator triggers compensating transactions (e.g. `RefundPayment`), guaranteeing eventual consistency without holding distributed locks."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q12. "How did you design an Idempotent API for financial transactions and checkout processing to survive network retries?"
@@ -571,6 +682,18 @@ end
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"What happens if the service crashes while the key is in `IN_PROGRESS` state?"*
 * *Your response*: *"Because the Redis key has a 120-second TTL, the key automatically expires if a crash occurs. Furthermore, when the client retries after the timeout, our database transaction rollback ensures no partial state was committed, allowing the retried request to safely proceed without manual intervention."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
 
 ---
 
@@ -620,6 +743,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 * *Interviewer asks*: *"Why don't you just set `fetch = FetchType.EAGER` on all relationships so you never have N+1 queries?"*
 * *Your response*: *"Setting `FetchType.EAGER` is considered one of the worst anti-patterns in JPA. It eagerly joins or fetches related tables on EVERY query—even when those relations are not needed. If you have 5 eager relationships, loading a single entity triggers massive outer joins, causing memory bloat and severe Cartesian product slowdowns. Always default to `LAZY` and fetch explicitly via `JOIN FETCH` or `@EntityGraph`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q14. "Walk me through how you executed zero-downtime database schema migrations for high-traffic tables in CI/CD."
@@ -656,6 +788,19 @@ WHERE id >= 100001 AND id < 105001
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why is `OFFSET 50000` bad for batch backfills?"*
 * *Your response*: *"`OFFSET` requires the database engine to scan and discard 50,000 rows from the disk/buffer cache on every query. By the time you reach row 5,000,000, each batch query takes seconds, causing severe disk I/O thrashing. Keyset pagination (`WHERE id > :lastId`) uses the B+Tree primary key index for instant $O(\log N)$ seeks directly to the next chunk."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    P1["1. EXPAND
+Add nullable new_col"] --> P2["2. DUAL-WRITE
+Write old + new, Backfill"]
+    P2 --> P3["3. SWITCH READS
+Verify parity"]
+    P3 --> P4["4. CONTRACT
+Drop old_col, Add NOT NULL"]
+```
 
 ---
 
@@ -706,6 +851,16 @@ public class TraceMdcFilter implements Filter {
 * *Interviewer asks*: *"How do you propagate trace context when dispatching async tasks to a custom `ThreadPoolExecutor` or Java 21 Virtual Threads?"*
 * *Your response*: *"Because standard `ThreadLocal` variables do not copy to newly spawned threads in thread pools, we use Spring's **`TaskDecorator`** or OpenTelemetry's `Context.wrap()`. The decorator snapshots the parent thread's MDC context upon task submission and restores it inside the worker thread before execution, cleaning it up in a `finally` block."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q16. "Tell me about a time you balanced technical debt versus aggressive business feature deadlines."
@@ -740,6 +895,15 @@ public class TraceMdcFilter implements Filter {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"What do you do if a VP demands that you skip the 20% allocation for one critical sprint to hit an urgent business deadline?"*
 * *Your response*: *"I agree pragmatically for that single sprint, but with transparency: I document the explicit risks and trade-offs in the release plan. Then, I negotiate the following sprint as a dedicated hardening and remediation cycle to pay back the newly acquired debt before velocity degrades."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -792,6 +956,16 @@ public class OrderService {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Will `@Transactional` roll back if a checked `IOException` or `SQLException` is thrown?"*
 * *Your response*: *"By default, NO. Spring's rollback rule defaults to unchecked exceptions (`RuntimeException` and `Error`). To ensure checked exceptions trigger a database rollback, you must explicitly configure `@Transactional(rollbackFor = Exception.class)`."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
 
 ---
 
@@ -846,6 +1020,16 @@ public class UserService {
 * *Interviewer asks*: *"What happens if a Singleton Bean injects a Prototype Bean (`@Scope('prototype')`)?"*
 * *Your response*: *"The prototype bean is instantiated ONLY ONCE during singleton startup and remains cached inside the singleton forever, defeating the prototype scope. To get a fresh prototype instance on every call, we use Spring's **`@Lookup` method injection** or inject an `ObjectProvider<MyPrototypeBean>`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### Q19. "Explain how Hibernate Dirty Checking and First-Level (L1) vs Second-Level (L2) Caching work."
@@ -892,6 +1076,16 @@ public void updateEmail(Long userId, String newEmail) {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why is dirty checking dangerous during large batch processing (e.g., updating 100,000 rows)?"*
 * *Your response*: *"In a loop of 100,000 entities, holding all entities and their snapshots in the L1 Session cache causes massive heap bloat and leads to `OutOfMemoryError: Java heap space`. For batch operations, you must periodically call `entityManager.flush()` and `entityManager.clear()` every 50 records to clear the L1 cache, or use a bulk JPQL `UPDATE` query."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -943,6 +1137,15 @@ public ExecutorService orderProcessingExecutor() {
 * *Interviewer asks*: *"What happens when `CallerRunsPolicy` kicks in?"*
 * *Your response*: *"`CallerRunsPolicy` does not discard the task or throw an exception. Instead, it forces the thread that submitted the task (e.g. Tomcat HTTP thread) to execute the task runnable itself. This immediately stalls the calling thread from accepting new HTTP connections, naturally propagating backpressure to the client load balancer."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### Q21. "Explain the Java Memory Model (JMM), `volatile`, and the Happens-Before relationship."
@@ -989,6 +1192,15 @@ public class SafeShutdownFlag {
 * *Interviewer asks*: *"What is the Happens-Before guarantee of a `synchronized` block?"*
 * *Your response*: *"Under JMM, an unlock action on a monitor lock **happens-before** every subsequent lock action on that same monitor. This guarantees that all variable writes made by Thread A before releasing the lock are fully visible to Thread B when it acquires the lock."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### Q22. "How does `ConcurrentHashMap` achieve high-throughput concurrency in Java 8+?"
@@ -1026,6 +1238,17 @@ UserSession session = sessionCache.computeIfAbsent(userId, id -> {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why didn't Java 8 use `ReentrantLock` instead of `synchronized` for bucket heads?"*
 * *Your response*: *"In Java 8, JVM intrinsic locks (`synchronized`) were heavily optimized through Biased Locking, Thin Locking (CAS spinlocks), and Lock Coarsening. `synchronized` requires zero memory overhead per node, whereas instantiating a `ReentrantLock` object for every bucket head would consume massive heap memory across millions of map entries."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
 
 ---
 
@@ -1072,6 +1295,16 @@ process.nextTick(() => console.log('2: Microtask nextTick (High-pri Microtask)')
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"If both are called inside an I/O callback (`fs.readFile`), which executes first: `setImmediate` or `setTimeout(..., 0)`?"*
 * *Your response*: *"Inside an I/O callback, `setImmediate` **ALWAYS** executes first! Because I/O callbacks run in the Poll phase, and the very next phase after Poll is the Check phase where `setImmediate` runs. `setTimeout` must wait for the loop to wrap around to the Timers phase on the next iteration."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -1125,6 +1358,16 @@ print(f"Cyclic GC collected {collected} unreachable objects")
 * *Interviewer asks*: *"How do you achieve true multi-core CPU parallelism in Python if the GIL restricts threads?"*
 * *Your response*: *"For CPU-bound tasks in Python, we avoid standard multithreading and use **`multiprocessing`** or `concurrent.futures.ProcessPoolExecutor`. Each process runs an independent Python interpreter instance with its own private memory space and distinct GIL, achieving 100% utilization across all CPU cores."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q25. "Explain React 19 Server Components (RSC) vs Client Components and how Hydration works."
@@ -1174,6 +1417,20 @@ export default async function ProductPage({ params }: { params: { id: string } }
 * *Interviewer asks*: *"Can you import a Server Component directly into a Client Component?"*
 * *Your response*: *"No. A Client Component cannot directly import a Server Component because the client bundle cannot execute server-only code. However, you can pass a Server Component into a Client Component as a **`children` prop**. The server renders the child component into the wire format and slots it into the client component without pulling server code into the client bundle."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ## ⚖️ Category 3: Architectural & Technology Comparisons
@@ -1217,6 +1474,16 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 * *Interviewer asks*: *"What happens if 100 concurrent threads hit an optimistic locking update simultaneously?"*
 * *Your response*: *"One thread succeeds and 99 threads throw `OptimisticLockException`. If all 99 threads retry simultaneously, you trigger an 'Optimistic Lock Storm' that thrashes CPU. We mitigate this by adding **exponential backoff with random jitter** to our retry policy, or switching high-contention fields to atomic database increments (`UPDATE balance = balance - :amount WHERE balance >= :amount`)."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
+
 ---
 
 ### Q27. "Compare Kafka vs RabbitMQ vs Redis Pub/Sub for distributed messaging."
@@ -1258,6 +1525,17 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 * *Interviewer asks*: *"Why not use Redis Streams instead of Kafka?"*
 * *Your response*: *"Redis Streams supports consumer groups and persistence, but all stream data must reside in RAM. Storing 7 days of 50,000 msg/sec event history in RAM is cost-prohibitive. Kafka persists terabytes to cheap NVMe disks using sequential disk I/O and Linux zero-copy `sendfile()`, providing far superior scale-to-cost economics."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
+
 ---
 
 ### Q28. "Compare REST vs gRPC vs GraphQL for microservices communication."
@@ -1296,6 +1574,15 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"What is the biggest operational risk of GraphQL in production?"*
 * *Your response*: *"The biggest risk is unbounded recursive client queries causing **Denial of Service (DoS)** on backend databases. A client can nest `user -> orders -> items -> order -> user` infinitely. In production, you must enforce **Query Cost Analysis, Depth Limiting (e.g. max depth 5)**, and use **Facebook DataLoader** to batch and memoize database lookups to prevent internal N+1 resolver explosions."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
 
 ---
 
@@ -1344,6 +1631,16 @@ spec:
 * *Interviewer asks*: *"How do you handle database migrations during a Canary deployment when both V1 and V2 pods run simultaneously?"*
 * *Your response*: *"Because V1 and V2 pods run concurrently against the same database, you can **NEVER perform breaking schema changes**! All migrations must follow the **Expand/Contract Pattern**: V1 and V2 must be backward and forward compatible. You add nullable columns first, and only drop old columns once the canary has reached 100% and V1 pods are fully terminated."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ### Q30. "Compare Server-Sent Events (SSE) vs WebSockets for real-time applications."
@@ -1380,6 +1677,19 @@ spec:
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why do engineers mistakenly use WebSockets for AI chat streaming instead of SSE?"*
 * *Your response*: *"Many engineers assume real-time implies WebSockets. However, LLM inference is fundamentally unidirectional: the client sends one prompt via HTTP POST, and the server generates tokens sequentially over 5 to 15 seconds. Using SSE avoids maintaining persistent TCP state, integrates seamlessly with existing HTTP authorization headers, and leverages HTTP/2 multiplexing without complex socket infrastructure."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 ---
 
@@ -1434,6 +1744,16 @@ public class LoadSheddingFilter implements Filter {
 * *Interviewer asks*: *"Why is Load Shedding superior to Autoscaling during a sudden 10x traffic spike?"*
 * *Your response*: *"Kubernetes HPA takes 2 to 4 minutes to spin up new nodes, pull Docker images, and initialize the Spring JVM. During that 3-minute window, the sudden 10x traffic spike will exhaust connection pools and crash existing pods before autoscaling completes. Load Shedding acts instantaneously in **microseconds**, shedding excess traffic to keep existing pods alive while autoscaling provisions new capacity."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q32. "Compare PostgreSQL (OLTP) vs ClickHouse (OLAP) vs Redis (Cache): how do you architect polyglot persistence?"
@@ -1485,6 +1805,16 @@ public class LoadSheddingFilter implements Filter {
 * *Interviewer asks*: *"Why not just run analytical queries on a PostgreSQL Read Replica?"*
 * *Your response*: *"Because PostgreSQL is fundamentally a row-oriented database. To compute an average over 50 million rows, PostgreSQL must read every single row from disk into memory buffers, including hundreds of unused columns. ClickHouse reads **only the exact column requested** from disk, compressed, and evaluates it using CPU vector registers, executing 100x to 1000x faster while using 90% less disk I/O."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
+
 ---
 
 ## 🌐 Category 4: High-Scale Infrastructure & Distributed Systems Scenarios
@@ -1529,6 +1859,15 @@ curl -X POST "https://api.cloudflare.com/client/v4/zones/{zone_id}/purge_cache" 
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"What happens if your Origin Shield server itself suffers a crash or regional outage?"*
 * *Your response*: *"Cloudflare and CloudFront handle this with automatic multi-tiered failover: if the designated origin shield does not respond within a 1-second timeout, edge PoPs bypass the shield and route directly to the primary and secondary origins, while our `stale-if-error=3600` directive instructs edges to continue serving cached content for up to 1 hour during origin downtime."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 ---
 
@@ -1579,6 +1918,15 @@ resource "aws_lb_target_group" "api_tg" {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why shouldn't you just enable Cross-Zone Load Balancing across all availability zones unconditionally?"*
 * *Your response*: *"Cross-Zone load balancing routes traffic randomly across zones, which adds 1 to 2 milliseconds of cross-AZ network hop latency to every request and generates massive AWS inter-zone data transfer costs ($0.01 per GB). In production, we enable Zone Affinity: the load balancer directs traffic strictly to pods in the same AZ unless an AZ experiences an outage, keeping latency and data transfer costs minimal."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
 
 ---
 
@@ -1633,6 +1981,16 @@ WHERE account_id = 100293 AND created_at >= '2026-03-10';
 * *Interviewer asks*: *"What happens if an `UPDATE` statement modifies `created_at` such that the record moves to a different month's partition?"*
 * *Your response*: *"In PostgreSQL 11+, PostgreSQL supports **Row Movement** (`enable_row_movement`). When an `UPDATE` crosses partition boundaries, PostgreSQL atomically performs a `DELETE` on the source partition and an `INSERT` on the target partition within the same ACID transaction. However, this creates dead tuples on the source partition, so partition key updates should be minimized."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 ---
 
 ### Q36. "How did you design and implement horizontal database sharding across 10 database clusters, and how did you resolve hot shard imbalance and cross-shard queries?"
@@ -1684,6 +2042,17 @@ public class ConsistentHashRouter {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"How do you add an 11th shard to the cluster without taking the database offline for hours?"*
 * *Your response*: *"Because we use Consistent Hashing, adding an 11th shard does NOT reshuffle all data. It migrates only $1/11\text{th}$ (approx. 9%) of keys from existing nodes. We deploy a background Change Data Capture (Debezium) worker to backfill that key range to Shard 11 in parallel, run dual-reads to verify data integrity, and flip the routing table pointer with zero downtime."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+```
 
 ---
 
@@ -1744,6 +2113,16 @@ export function executeCpuTask(data: Buffer): Promise<string> {
 * *Interviewer asks*: *"Why not just use `child_process.fork()` instead of `worker_threads`?"*
 * *Your response*: *"`child_process.fork()` creates an entirely separate OS process. Each child process runs its own full V8 runtime instance, consuming 35MB to 60MB of RAM and requiring costly OS IPC context switching. `worker_threads` run inside the SAME process, share the same V8 engine memory space, consume only ~1MB RAM per thread, and enable true zero-copy data exchange via `SharedArrayBuffer`."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q38. "How did you size and tune Kafka brokers, topics, partitions, and replication to guarantee zero data loss (`acks=all`) while processing 500k events/sec?"
@@ -1793,6 +2172,16 @@ log.flush.interval.messages=9223372036854775807 # Rely on OS page cache + replic
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"Why shouldn't you configure `log.flush.interval.messages=1` to force disk sync on every single message?"*
 * *Your response*: *"Calling `fsync()` on disk for every message forces synchronous disk spindle seeks, collapsing Kafka throughput from 500,000 msg/sec down to less than 2,000 msg/sec. Kafka's durability model relies on **memory replication across multiple independent machines (`min.insync.replicas=2`)**, combined with Linux OS page cache. Even if 1 broker loses power, the data already resides in RAM and disk on the other 2 in-sync brokers."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -1847,6 +2236,18 @@ public class ResilientOrderConsumer {
 * *Interviewer asks*: *"Why not simply increase `max.poll.interval.ms` from 5 minutes to 2 hours?"*
 * *Your response*: *"Setting `max.poll.interval.ms` to 2 hours is dangerous. If a worker pod genuinely crashes, runs out of memory, or deadlocks, Kafka will wait an entire 2 hours before recognizing that the worker is dead and reassigning its partitions. For two full hours, those partitions remain completely frozen, accumulating millions of unconsumed messages."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
+
 ---
 
 ### Q40. "How did you fine-tune rate limiting throttles and broker quotas across producers, brokers, and consumers to protect downstream services from cascading collapse?"
@@ -1890,6 +2291,16 @@ if (hikariPoolMXBean.getThreadsAwaitingConnection() > 15) {
 #### ⚠️ The Follow-Up Trap & Senior Edge Case
 * *Interviewer asks*: *"How does Kafka broker quota throttling physically slow down a producer without dropping messages?"*
 * *Your response*: *"When a client exceeds its byte-rate quota, the Kafka broker calculates the throttle delay (e.g. 250ms). Rather than rejecting the produce request, the broker holds the response and delays returning the ACK. Because `max.in.flight.requests.per.connection` is limited (e.g. 5), the producer's internal TCP socket send window fills up, mechanically forcing the client thread to wait without dropping a single byte."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
 
 ---
 

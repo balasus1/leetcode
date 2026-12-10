@@ -254,6 +254,16 @@ flowchart LR
 | **Key Mechanism** | Single-threaded Mark-Compact | Region-based, Remembered Sets (RSet) | Colored pointers (4 metadata bits) + Read load barrier |
 | **Best Scenario** | CLI tools, AWS Lambda (cold starts) | High-throughput web APIs, microservices | Ultra-low-latency finance, real-time trading, massive in-memory caches |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q7. What triggers a Full GC?
@@ -272,6 +282,16 @@ flowchart LR
 - Set `-XX:+DisableExplicitGC` to prevent library code from freezing the JVM.
 - Set `-XX:InitiatingHeapOccupancyPercent=45` (IHOP) in G1GC to start concurrent marking earlier.
 - Ensure `-XX:MetaspaceSize` is set close to `-XX:MaxMetaspaceSize` (e.g. `256m`) to avoid dynamic resizing Full GCs during application startup.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -313,6 +333,16 @@ flowchart LR
 > **How to Generate It Safely in Production**:
 > - Automated flag: `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/heap_dumps/`
 > - On-demand non-disruptive trigger: `jcmd <pid> GC.heap_dump /var/log/heap.hprof`"*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -369,6 +399,15 @@ public class EscapeAnalysisDemo {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ### Q12. What is Metaspace and how is it different from PermGen?
@@ -390,6 +429,16 @@ public class EscapeAnalysisDemo {
 | **Configuration Flags** | `-XX:PermSize`, `-XX:MaxPermSize` | `-XX:MetaspaceSize`, `-XX:MaxMetaspaceSize` |
 | **Interned Strings & Statics** | In PermGen | Moved to Main Heap |
 | **GC Behavior** | Collected during Full GC | ClassLoader unloading triggers Metaspace cleanup |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -415,6 +464,16 @@ cat /proc/sys/kernel/threads-max
 
 # 3. Trigger immediate heap dump for offline analysis
 jcmd <PID> GC.heap_dump /tmp/oom_analysis.hprof
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -459,5 +518,16 @@ flowchart TD
 >    - **Eclipse Memory Analyzer (MAT)**: Dominator tree and retained heap calculation for memory leak isolation.
 > 4. **Distributed APM Observability**:
 >    - Datadog / Dynatrace / Prometheus + Grafana with Micrometer metrics."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
 
 ---

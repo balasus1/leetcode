@@ -55,3 +55,15 @@ Arrays are contiguous memory blocks offering $O(1)$ random access by index. Arra
 27. **Subsets With Duplicates**: Handling duplicate elements by skipping identical adjacent elements.
 28. **Order-Agnostic Binary Search**: Ascending vs descending autodetection.
 29. **Bitonic Array Maximum**: Peak finding in mountain arrays via binary search.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    Arr["Array Problem"] --> P1["Sliding Window (Subarray Sum / Window)"]
+    Arr --> P2["Two Pointers (Sorted Pair / Partition)"]
+    Arr --> P3["Prefix Sum + HashMap (Subarray == K)"]
+    Arr --> P4["Cyclic Sort / Dutch Flag / Binary Search"]
+```

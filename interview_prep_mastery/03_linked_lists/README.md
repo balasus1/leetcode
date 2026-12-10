@@ -63,3 +63,14 @@ Linked lists are linear data structures where elements are non-contiguous in mem
 - Reverse every $K$-element Sub-list
 - Merge $K$ Sorted Lists (Min-Heap)
 - $K$-th Smallest Number in $M$ Sorted Lists
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    Head["Dummy -> Head -> Node1 -> Node2 -> Tail"] --> FastSlow["Fast & Slow Pointers (Cycle / Middle)"]
+    FastSlow --> Rev["3-Pointer In-Place Reverse (prev, curr, next)"]
+    Rev --> LRU["HashMap + Doubly Linked List (O(1) LRU)"]
+```

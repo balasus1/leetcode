@@ -109,6 +109,16 @@ public class OrderService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### Q18. What exceptions trigger transaction rollback?
@@ -126,6 +136,15 @@ public class OrderService {
 | `RuntimeException` (Unchecked) | `NullPointerException`, `IllegalArgumentException` | **YES (Rollback)** | `noRollbackFor = SpecificException.class` |
 | `Error` (Unchecked) | `OutOfMemoryError`, `StackOverflowError` | **YES (Rollback)** | Standard JVM behavior |
 | `Exception` (Checked) | `IOException`, `SQLException`, `CustomCheckedException` | **NO (Commits!)** | **`rollbackFor = Exception.class`** |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -179,6 +198,16 @@ flowchart TD
 | **`NEVER`** | **Throws Exception** | Runs non-transactionally | Operations that strictly conflict with DB locks (e.g., long external sync). |
 | **`NESTED`** | Creates DB **Savepoint** | Starts new Tx | Complex workflows where sub-steps can fail and retry without rolling back root. |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q21. What is transaction isolation?
@@ -189,6 +218,16 @@ flowchart TD
 > In multi-user concurrent systems, unconstrained read/write operations lead to concurrency anomalies: **Dirty Reads**, **Non-Repeatable Reads**, and **Phantom Reads**.
 >
 > Higher isolation levels prevent these anomalies by taking stronger row, table, or predicate locks (or using Multi-Version Concurrency Control - MVCC), but at the trade-off of decreased concurrent throughput and increased risk of lock contention and deadlocks."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -212,6 +251,16 @@ flowchart TD
 
 *\*Note: MySQL InnoDB prevents Phantom Reads in REPEATABLE_READ via MVCC snapshot reads and Next-Key Gap Locks.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q23. What causes dirty reads?
@@ -228,6 +277,16 @@ flowchart TD
 >
 > **Remedy**: Configure minimum isolation level **`READ_COMMITTED`**."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q24. What causes phantom reads?
@@ -240,6 +299,16 @@ flowchart TD
 > - *Phantom Read*: New rows are **inserted** into a queried range.
 >
 > **Remedy**: Use **`SERIALIZABLE`** or DB-specific **Next-Key Gap Locking**."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -290,6 +359,15 @@ sequenceDiagram
 > 3. If the nested method throws an exception, Spring catches it and rolls back **only to the savepoint** (`connection.rollback(savepoint)`), leaving the outer transaction valid and able to continue and commit.
 > 4. If the outer transaction rolls back, all nested transactions are rolled back with it."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q27. What is transaction synchronization?
@@ -321,6 +399,16 @@ public void createOrder(Order order) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### Q28. How do you debug transaction issues?
@@ -333,6 +421,16 @@ public void createOrder(Order order) {
 > 3. **Inspect ThreadLocal State Programmatically**:
 >    `TransactionSynchronizationManager.isActualTransactionActive()` and `TransactionSynchronizationManager.getCurrentTransactionName()`.
 > 4. **Database Lock & Long-Running Transaction Query**: Query `pg_stat_activity` (PostgreSQL) or `SHOW PROCESSLIST` / `sys.innodb_lock_waits` (MySQL) to find idle-in-transaction connections holding table locks."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -380,5 +478,15 @@ flowchart TD
 > **Key Limitations**:
 > - CGLIB cannot proxy `final` classes or override `final` methods.
 > - Private methods cannot be intercepted by either proxy mechanism."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
 
 ---

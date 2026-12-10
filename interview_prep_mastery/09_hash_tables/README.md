@@ -35,3 +35,13 @@ Hash Tables map keys to values using a hashing function $h(k) \pmod m$ to achiev
 8. **Challenge 8: Remove Duplicates from Linked List using Hashing**: Single-pass $O(n)$ deduplication.
 9. **Challenge 9: Union and Intersection of Lists using Hashing**: Linear time operations.
 10. **Challenge 10: Two Numbers that Add up to $N$**: Hash set complement lookup.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hashCode() -> Bucket"| Table["Open Addressing / Chained Buckets O(1) Avg"]
+    Table -->|"Two Sum / Group Anagrams / LRU"| Fast["Eliminate O(n^2) Nested Scans"]
+```

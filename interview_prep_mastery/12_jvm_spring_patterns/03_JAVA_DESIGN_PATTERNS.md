@@ -78,6 +78,25 @@ classDiagram
 | **Implementation** | Typically inheritance-based (subclasses override factory method) or switch/lookup. | Composition-based (factory object is passed to client). |
 | **Complexity** | Low to medium. | High (requires multiple abstract and concrete interfaces). |
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q33. When should you use the Builder Pattern?
@@ -91,6 +110,14 @@ classDiagram
 > 3. You need the created object to be completely **Immutable** (all `final` fields with no setter methods).
 >
 > **Why Telescoping Constructors Fail**: `new HttpRequest("POST", url, headers, null, 3000, true, null)` is unreadable, prone to parameter-ordering bugs, and difficult to maintain."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
 
 ---
 
@@ -141,6 +168,15 @@ public final class DatabaseConfig {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### Q35. How do you implement a thread-safe Singleton?
@@ -188,6 +224,25 @@ public enum EnumSingleton {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q36. What are the drawbacks of Singleton?
@@ -199,6 +254,25 @@ public enum EnumSingleton {
 > 2. **Hidden Dependencies**: Components access `Singleton.getInstance()` directly rather than declaring dependencies explicitly in their constructors, violating Inversion of Control.
 > 3. **Tight Coupling & Violation of Single Responsibility Principle (SRP)**: The class controls its own lifecycle in addition to its business responsibilities.
 > 4. **ClassLoader Issues**: If an application runs across multiple ClassLoaders (e.g. in OSGi or Tomcat webapps), each ClassLoader creates its own separate Singleton instance, breaking the singleton guarantee."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -253,6 +327,25 @@ classDiagram
 > - Reactive streams (`Flow.Publisher` / `Flow.Subscriber` in Java 9+).
 > - Domain events within an aggregate boundary."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q39. How is Observer used in event-driven systems?
@@ -264,6 +357,17 @@ classDiagram
 > 1. **Subject $\to$ Event Producer / Kafka Topic**: Publishes state-change events (e.g. `OrderPlacedEvent`).
 > 2. **Observer $\to$ Consumer Group**: Multiple independent microservices (Inventory, Notification, Fraud, Analytics) subscribe to the topic.
 > 3. **Decoupling**: The producer has zero knowledge of who is listening, enabling temporal decoupling, independent autoscaling, and zero-downtime additions of new downstream consumers."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
 
 ---
 
@@ -285,6 +389,25 @@ classDiagram
 | **Number of Objects** | Typically adapts a single legacy object. | Can be stacked in chains (Decorator on Decorator). |
 | **Java Stdlib Example** | `Arrays.asList()`, `InputStreamReader` | `new BufferedReader(new FileReader())` |
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q41. What problem does the Proxy Pattern solve?
@@ -298,6 +421,25 @@ classDiagram
 > 3. **Remote Proxy (RPC / RMI / gRPC)**: Provides a local interface representation for an object running in another JVM or remote host.
 > 4. **Smart Reference Proxy (AOP, Transactions, Caching)**: Adds cross-cutting concerns like transaction demarcation (`@Transactional`), caching (`@Cacheable`), and latency metrics without mutating target code."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q42. How is the Template Method Pattern different from Strategy?
@@ -310,6 +452,25 @@ classDiagram
 >
 > **Rule of Thumb**: *Template Method uses subclassing to vary steps of an algorithm; Strategy uses composition to swap the entire algorithm.*"*
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q43. What is Dependency Injection and which pattern does it use?
@@ -321,6 +482,25 @@ classDiagram
 > 1. **Factory Pattern / Service Locator**: The IoC container acts as a centralized factory creating and resolving bean graphs.
 > 2. **Strategy Pattern**: Injected dependencies represent strategies conforming to contracts.
 > 3. **Proxy Pattern**: Injected beans are wrapped in proxies for transactions and AOP interception."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -336,6 +516,25 @@ classDiagram
 > 5. **Observer Pattern**: `ApplicationEventPublisher`, `@EventListener`, and `ApplicationListener<E>`.
 > 6. **Adapter Pattern**: Spring MVC `HandlerAdapter` mapping disparate controller method signatures.
 > 7. **Decorator Pattern**: `HttpHeadResponseDecorator`, WebSockets session decorators."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 

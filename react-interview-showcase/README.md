@@ -4,6 +4,18 @@ A cutting-edge interactive React 19 + TypeScript showcase application designed s
 
 ---
 
+## 🗺️ Showcase Component & Pattern Architecture
+
+```mermaid
+flowchart LR
+    App["React 19 + TypeScript Showcase"] --> C1["1. CounterApp (useHistoryState Ring Buffer + AbortController + useOptimistic)"]
+    App --> C2["2. WaterApp (Two-Pointer O(N) Simulation: Container & Trapping Rain Water)"]
+    App --> C3["3. PaginatedListApp (300ms Debounce + SWR TTL Cache + Hover Prefetch)"]
+    App --> C4["4. React19Playground (useActionState + useTransition 8K Item Benchmark)"]
+```
+
+---
+
 ## 📦 What's Inside the Showcase
 
 ### 1. 🔢 Advanced Time-Travel & Async Counter Hub (`CounterApp.tsx`)

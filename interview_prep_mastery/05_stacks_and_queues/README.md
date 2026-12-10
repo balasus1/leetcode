@@ -29,3 +29,14 @@ Stacks (LIFO: Last-In-First-Out) and Queues (FIFO: First-In-First-Out) are funda
    - **Celebrity Problem**: In $O(n)$ time, pop 2 candidates, test relation, discard one.
 5. **Two Stacks in One Array**:
    - Grow Stack 1 from left ($0 \to \text{right}$) and Stack 2 from right ($N-1 \to \text{left}$) to optimize space utilization.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    Mono["Monotonic Stack (Next Greater / Histogram)"]
+    Q["ArrayDeque FIFO (BFS Level Order)"]
+    MinMax["MinStack / Sliding Window Monotonic Deque"]
+```

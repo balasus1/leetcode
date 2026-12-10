@@ -23,3 +23,15 @@ A **Trie** (derived from re**trie**val) is an efficient tree-like data structure
 4. **Challenge 3: Sort an Array of Strings using a Trie**: Lexicographical trie insertion followed by in-order collection.
 5. **Challenge 4: Word Formation from a Dictionary**: Check if a word can be formed by concatenating two other dictionary words.
 6. **Trie Interview Probing Questions**: Memory optimization with HashMaps vs Fixed Array `children[26]`, Compressed Tries (Radix Tree), Ternary Search Trees.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart TD
+    R["Root"] -->|c| C["c"]
+    C -->|a| A["a"]
+    A -->|t| T["cat (isEnd=true)"]
+    A -->|r| R2["car (isEnd=true)"]
+```

@@ -41,3 +41,14 @@ A **Graph** $G = (V, E)$ consists of a set of vertices $V$ and edges $E$. Graphs
 8. **Challenge 6: Check If Path Exists Between Two Vertices**: BFS / DFS reachability query.
 9. **Challenge 7: Check If Directed Graph is a Tree**: In-degree validation + single root + cycle check.
 10. **Challenge 8: Shortest Path Length between Two Vertices**: BFS distance level tracking.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    G["Graph (Adjacency List V + E)"] --> BFS["BFS Queue: Unweighted Shortest Path"]
+    G --> DFS["DFS + Cycle Detect: Islands / Topo Sort"]
+    G --> Dij["Dijkstra MinHeap / Union-Find DSU"]
+```

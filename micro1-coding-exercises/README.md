@@ -6,6 +6,25 @@ Every solution is completely zero-dependency (using native `node:http` and pure 
 
 ---
 
+## 🗺️ Architecture & Live Coding Flow
+
+```mermaid
+flowchart LR
+    Runner["run_all.js / TEST_ONLY=true"] -->|"Zero External Deps (node:http)"| Ex["5 Self-Contained Solutions"]
+    Ex --> Ex1["01: Feedback App (REST + SSE + Sliding Window)"]
+    Ex --> Ex2["02: Rate Limiter (Sliding Window + Token Bucket)"]
+    Ex --> Ex3["03: Polling Board (Atomic Upvotes + SSE)"]
+    Ex --> Ex4["04: LRU Cache (HashMap + DLL O(1) + TTL)"]
+    Ex --> Ex5["05: Resilient Fetch (3-State CB + Full Jitter)"]
+    Ex1 --> Pass["Ephemeral Port Self-Tests -> PASS"]
+    Ex2 --> Pass
+    Ex3 --> Pass
+    Ex4 --> Pass
+    Ex5 --> Pass
+```
+
+---
+
 ## 🧭 Exercises Overview
 
 | # | Exercise Name | Target Company / Platform | Core Concept & Patterns | Direct Solution File |

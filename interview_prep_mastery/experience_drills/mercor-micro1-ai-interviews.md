@@ -68,6 +68,15 @@
 - Evaluates if you acknowledge that microservices add operational and network complexity rather than presenting them as an automatic silver bullet.
 - Mentions concrete solutions: OpenTelemetry, Saga, connection pool exhaustion with serverless, and cold-start impacts.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q2. "How would you approach diagnosing and resolving a sporadic, high-latency issue in a production system where multiple services and databases are involved? Outline your thought process, considering both front-end and back-end perspectives."
@@ -93,6 +102,15 @@
 - Distinguishes P50 from P99/P99.9.
 - Connects frontend TTFB/RUM down to distributed trace IDs, connection pool waits, lock contention, and GC/CPU throttling.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q3. "Describe the security implications of implementing real-time features (such as WebSockets) in a full-stack application, and propose strategies to mitigate common vulnerabilities associated with these technologies."
@@ -115,6 +133,19 @@
 **💡 AI Recruiter Scoring Rubric**:
 - Explains CSWSH and how browser cookie attachment works during the HTTP Upgrade request.
 - Solves token revocation on long-lived connections and addresses resource exhaustion via proxy configuration and frame size limits.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 ---
 
@@ -140,6 +171,14 @@
 
 **💡 AI Recruiter Scoring Rubric**:
 - Mentions PACELC, clock skew problems with Last-Write-Wins, and concrete solutions like CRDTs, Vector Clocks, and read-your-own-writes session tokens.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
 
 ---
 
@@ -170,6 +209,20 @@
 - Highlights that application-level `WHERE` filters are prone to developer error.
 - Recommends PostgreSQL Row-Level Security (RLS), session variables, OIDC/SAML federated identity, and policy-as-code (OPA).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ## Part 2: Behavioral & Cultural Competence
@@ -194,6 +247,15 @@
 **💡 AI Recruiter Scoring Rubric**:
 - Uses STAR (Situation, Task, Action, Result).
 - Focuses on depersonalizing the conflict, time-boxing a benchmark/PoC, and documenting outcomes via an ADR.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -220,6 +282,19 @@
 - Demonstrates executive frameworks (Type 1 vs. Type 2 decisions).
 - Combines feature flags, canary rollouts, and time-boxed spikes to convert uncertainty into data.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
+
 ---
 
 ### Q8. "Tell me about a project where communication broke down. What would you do differently?"
@@ -242,6 +317,15 @@
 **💡 AI Recruiter Scoring Rubric**:
 - Blameless mindset.
 - Implements automated, systemic solutions (Consumer-Driven Contract testing via Pact, automated code generation, API gateway compatibility adapters).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -273,6 +357,15 @@
 - Highlights that human annotation is the bottleneck and introduces active learning/pre-labeling.
 - Mentions tooling like DVC/LakeFS and decoupled dataset versioning SLAs.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q10. "Imagine a critical sprint goal is at risk due to upstream API dependencies slipping. What’s your escalation strategy, and how do you reset expectations across teams without derailing velocity?"
@@ -300,6 +393,15 @@
 - Recommends mock servers (WireMock/Prism) to unblock work immediately rather than idling.
 - Early, proactive escalation with solutions and contingency plans rather than last-minute finger-pointing.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q11. "Describe a situation where you had to re-scope a project mid-way based on evolving stakeholder needs. How did you renegotiate timelines, reassign teams, and protect long-term business impact?"
@@ -325,6 +427,15 @@
 **💡 AI Recruiter Scoring Rubric**:
 - Uses MoSCoW prioritization or formal scope negotiation frameworks.
 - Protects team health and long-term business outcomes via staged releases (MLP/MVP).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -354,6 +465,15 @@
 **💡 AI Recruiter Scoring Rubric**:
 - Focuses on immediate triage of in-flight code, pairing engineers to avoid blind spots, enforcing a freeze on non-essentials, and transparent leadership communication.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q13. "What’s your framework for selecting project tracking tools in high-complexity environments (e.g., multi-country, regulated industries)? How do you evaluate whether a system supports velocity, accountability, and stakeholder transparency?"
@@ -379,6 +499,15 @@
 - Connects project tracking directly to automated Git/CI/CD workflows and DORA metrics.
 - Emphasizes compliance, data sovereignty, and cross-team dependency mapping.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Part 4: AI Trainer & Specialized Evaluation Prompts (micro1 Core)
@@ -402,6 +531,16 @@
 >
 > *Entanglement proves that quantum reality is fundamentally holistic rather than locally separable."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q15. "Discuss the significance and derivation of Bell’s inequalities. How do experimental violations of these inequalities inform our understanding of hidden variable theories?"
@@ -422,6 +561,14 @@
 >
 > *The inescapable conclusion is that **Local Hidden Variable theories are categorically ruled out by nature**. We must either accept that nature is fundamentally non-local (as in de Broglie-Bohm pilot-wave mechanics) or abandon counterfactual definiteness and classical realism."*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q16. "Describe the concept of spacetime curvature in General Relativity and analyze how it leads to the phenomenon commonly described as gravitational lensing."
@@ -440,6 +587,25 @@
 > - *Depending on alignment, this geometry generates multiple distorted images, elongated arcs, or a complete symmetric **Einstein Ring**.*
 >
 > *Unlike optical glass lenses, gravitational lenses have no focal point and exhibit maximum deflection closest to the central mass. Today, astrophysicists use gravitational lensing as natural cosmic telescopes and as the primary tool to map invisible distributions of dark matter across the universe."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -461,6 +627,14 @@
 > *The direct physical consequences govern **Wave Reflection and Transmission**:*
 > - *Matching these spatial and temporal boundary conditions at the interface yields Snell’s Law of refraction and enforces the coplanarity of incident, reflected, and transmitted wavevectors.*
 > - *Evaluating field amplitudes under these boundary constraints derives the **Fresnel Equations**, explaining polarization-dependent reflectivity, Brewster's angle (where p-polarized reflection drops to zero), and total internal reflection with evanescent wave decay.*"
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -484,6 +658,15 @@
 > 3. *Any arbitrary excited state is generated systematically by applying $a^\dagger$: $|n\rangle = \frac{(a^\dagger)^n}{\sqrt{n!}}|0\rangle$, giving discrete energy levels $E_n = \left(n + \frac{1}{2}\right)\hbar\omega$.*
 >
 > *This ladder algebra directly establishes the foundation for second quantization and creation/annihilation operators across quantum field theory."*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 

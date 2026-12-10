@@ -46,3 +46,14 @@ Strings in Java are immutable sequence objects backed by `byte[]` / `char[]`. St
 23. **Longest Substring with Same Letters After Replacement**: Sliding window with max repeating frequency.
 24. **Boggle (Word Search in 2D Character Board)**: Backtracking DFS + Visited matrix.
 25. **Generate All Combinations of Balanced Parentheses**: Catalan number recursive backtracking.
+
+---
+
+## 🧠 Visual Mental Model
+
+```mermaid
+flowchart LR
+    Str["String Problem"] --> Win["Sliding Window + int[128] Freq Array"]
+    Str --> Pal["Expand Around Center / Two Pointers"]
+    Str --> Prefix["Trie / Rolling Hash / KMP LPS Array"]
+```
