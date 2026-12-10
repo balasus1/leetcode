@@ -62,6 +62,27 @@
   > 
   > We parse claims—`sub`, `tenant_id`, and `roles`—into a strongly typed `JwtAuthenticationToken`. For sensitive downstream AI agent invocations, we propagate this token via HTTP headers, ensuring that LLM tool executions execute under the caller's delegated permissions rather than elevated service-account privileges."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
+
 ---
 
 ### Q2: "How do you design the Presentation Layer in React.js and TypeScript for high-performance AI applications?"
@@ -84,6 +105,14 @@
   > For network resilience, we wrap the browser's `fetch` API using `ReadableStream` and `AbortController`. If a user clicks 'Stop Generating' or navigates away, the abort controller immediately cancels the downstream HTTP stream, saving backend GPU compute. 
   > 
   > We enforce strict design system governance using modular UI components, Tailwind CSS, and memoized Markdown renderers (supporting LaTeX and code syntax highlighting) with virtualized lists to handle 1,000+ turn conversation histories smoothly."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -113,6 +142,18 @@
   > 
   > If we switch from OpenAI to self-hosted vLLM or from Pinecone to pgvector, we write a new adapter implementing the existing interface; our core business rules, audit logging, and domain workflows remain completely untouched. This ensures long-term testability and enterprise agility."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
+
 ---
 
 ### Q4: "What is your strategy for the Database Layer when architecting a platform combining relational data, high-velocity caching, and vector search?"
@@ -135,6 +176,16 @@
   > 4. **Append-Only Blob Storage (AWS S3):** Stores raw unstructured PDFs, audio files, and historical audit logs. 
   > 
   > This separation of concerns ensures that heavy vector similarity calculations never starve relational database connection pools."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
 
 ---
 
@@ -165,6 +216,16 @@
   > 
   > The critical architectural pitfall to avoid is **internal self-invocation**: calling `this.myAnnotatedMethod()` bypasses the proxy; transactional and aspect interceptors will silently not execute."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### Q6: "How do you implement the Sidecar Pattern in Kubernetes/OpenShift for microservices and AI proxies?"
@@ -191,6 +252,16 @@
   > 3. **Logging Sidecar (Vector / FluentBit):** Tails application log files from a shared ephemeral volume and ships structured JSON logs to Loki or Elasticsearch, eliminating network logging overhead from the main JVM process.
   > 
   > In Kubernetes 1.28+, we take advantage of native **Sidecar Containers** (`restartPolicy: Always` in `initContainers`), guaranteeing that proxy sidecars start *before* the Spring Boot container boots and terminate *after* application connections have drained gracefully."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -224,6 +295,16 @@
   > 
   > In Grafana, clicking any latency spike in a metric dashboard instantly opens the corresponding distributed trace in Tempo, allowing engineers to diagnose production bottlenecks in minutes."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q8: "How do you guarantee full traceability across the user journey from React frontend clicks down to LLM tool executions and database commits?"
@@ -239,6 +320,16 @@
   > When the service orchestrates an AI Agent, the correlation ID is passed into the agent's session metadata. When the agent triggers an MCP tool or writes to PostgreSQL, the database audit record stores the `correlation_id` in a dedicated column.
   > 
   > If a model produces an incorrect response or triggers an unintended tool call, we query Elasticsearch or Loki with that single `correlation_id` and immediately inspect the complete chronological audit chain: the exact prompt template, the retrieved vector chunk IDs with similarity scores, and the tool execution payload."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -267,6 +358,16 @@
   > * **Kafka Sagas (Choreography):** Best for high-volume, sub-second, event-driven pipelines (e.g., our train ticketing seat reservation processing 3,500 req/sec) where speed and loose coupling are paramount.
   > * **Temporal:** The superior choice for **Complex, Multi-Step AI Agent Workflows and Human-in-the-Loop processes**. For instance, an AI agent workflow that drafts a contract, waits 48 hours for a legal team's approval via email, runs a background fraud check, and then finalizes billing is trivial in Temporal: `Workflow.await(Duration.ofDays(2), () -> isApproved)`. Temporal maintains state effortlessly without complex database state machines."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["API Trigger"] -->|"Start Workflow"| TS["Temporal Server (Event History)"]
+    TS -->|"Poll Task Queue"| WK["Workflow Worker (Deterministic Replay)"]
+    WK -->|"Dispatch Activity + Retries"| ACT["Activity Worker (Payment / API / LLM)"]
+    ACT -->|"Crash Recovery: Replay History"| WK
+```
+
 ---
 
 ### Q10: "How does an Enterprise Technical Architect define and structure a Software Requirements Specification (SRS) for mission-critical AI systems?"
@@ -284,6 +385,17 @@
   > 4. **Security, Compliance & Governance:** Zero-trust mTLS requirements, GDPR data residency rules, role-based access control matrices, and OWASP for LLM guardrail specifications.
   > 
   > A complete SRS eliminates ambiguity, aligns cross-functional engineering pods, and forms the baseline for acceptance testing before production sign-off."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
 
 ---
 
@@ -305,6 +417,16 @@
   > 
   > ADRs turn architecture into an open, collaborative, and auditable engineering culture."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
+
 ---
 
 ### Q12: "What is a Software Bill of Materials (SBOM / BOM), why is it critical in modern DevSecOps, and how do you automate it using CycloneDX and SPDX?"
@@ -321,6 +443,15 @@
   > In our Spring Boot projects, we integrate the `cyclonedx-maven-plugin`. During every GitHub Actions CI build, the plugin analyzes all direct and transitive dependencies and generates a cryptographically hashed `bom.json` file. 
   > 
   > This SBOM is pushed to a centralized dependency tracking engine (like Dependency-Track) and scanned against the National Vulnerability Database (NVD) using **Trivy and Snyk**. If a high-severity CVE is detected in any transitive library, the CI quality gate automatically blocks the build, guaranteeing supply chain integrity before artifacts reach production."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ## Module 3: Capacity Planning, Volumetrics & Back-of-the-Envelope Estimations (Q13–Q17)
 
@@ -343,6 +474,15 @@
   > 4. **Network Bandwidth:**
   >    * Average response payload is 2 KB for standard REST, and ~1 KB for streamed tokens.
   >    * Total peak ingress/egress: $350	ext{ RPS} 	imes 2	ext{ KB} = 700	ext{ KB/sec} pprox 5.6	ext{ Mbps}$, well within standard cloud load balancer limits."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -367,6 +507,16 @@
   >    * Adding a 30% OS and buffer cache buffer: **Total RAM $pprox 100	ext{ GB}$**.
   >    * We provision a 3-node cluster of AWS `r6i.xlarge` instances (32GB RAM each) or deploy a managed Pinecone s1/p1 pod tier to guarantee sub-30ms retrieval."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q15: "How do you calculate LLM token throughput (Tokens/Sec), GPU memory bandwidth, and network concurrency under peak load?"
@@ -390,6 +540,15 @@
   >    * If we batch 50 requests together, the model reads the 35 GB weights *once* and generates 1 token for all 50 users simultaneously, multiplying throughput by $50	imes$.
   >    * This is why we deploy modern inference engines like **vLLM** supporting continuous iteration-level scheduling, comfortably delivering 2,800 tokens/sec across a cluster of 4 A100 GPUs."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q16: "How do you systematically tune connection pools (HikariCP) and thread contention to eliminate P99 tail latency in high-concurrency Spring Boot systems?"
@@ -405,6 +564,15 @@
   > 1. **Shorten Transaction Hold Windows:** We never perform external REST calls, AI model queries, or JSON parsing inside a `@Transactional` boundary. Network latency inside transactions holds physical DB connections open, rapidly exhausting the pool.
   > 2. **HikariCP Timeouts:** We tune `connectionTimeout=2000` (fail fast in 2s rather than blocking threads for 30s) and `leakDetectionThreshold=5000` (logs a stack trace if any transaction holds a connection longer than 5s).
   > 3. **Non-Blocking Virtual Threads (Java 21):** For I/O-bound microservices, we enable Java 21 Virtual Threads (`spring.threads.virtual.enabled=true`). Virtual threads yield their underlying carrier thread during blocking socket I/O, allowing a single pod to handle 10,000 concurrent socket connections with near-zero thread contention."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
 
 ---
 
@@ -426,6 +594,16 @@
   >    * If query volume is under 40,000 queries/day, commercial APIs are cheaper and require zero MLOps operational overhead.
   >    * When query volume surpasses 50,000 queries/day, self-hosting open-source models on Kubernetes yields massive cost savings ($9k fixed vs $22k+ variable). 
   >    * Furthermore, self-hosting satisfies strict GDPR data residency mandates because enterprise prompts never leave the VPC."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -458,6 +636,16 @@
   > For every single token generated, the GPU must stream all 35 to 70 gigabytes of model weights from high-bandwidth VRAM to the compute cores. This phase is **Memory-Bandwidth Bound**.
   > 
   > Understanding this distinction is why AI architects focus on **KV caching** to prevent re-computing prompt tokens, and **continuous batching** to share model-weight memory transfers across multiple concurrent users."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -492,6 +680,17 @@
   > Inspired by classical OS virtual memory paging, **PagedAttention** partitions the KV cache into fixed-size physical blocks (e.g., 16 tokens per page) stored in non-contiguous physical GPU memory. A lookup page table maps logical sequence tokens to physical blocks on the fly. 
   > This completely eliminates memory fragmentation, allows multiple requests to share prompt cache blocks (prefix caching), and increases concurrent serving throughput by **$3	imes$ to $4	imes$ on the same GPU hardware**."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Prompt (System Prefix + Query)"] --> Radix{"KV Prefix Hit?"}
+    Radix -->|"Yes"| Skip["Reuse Pre-Computed KV Blocks"]
+    Radix -->|"No"| Prefill["Prefill Phase -> Paged KV Blocks"]
+    Skip --> Decode["Decode Phase (Continuous Batching)"]
+    Prefill --> Decode
+```
+
 ---
 
 ### Q20: "Explain the architectural evolution of Attention mechanisms: Multi-Head Attention (MHA) vs Multi-Query Attention (MQA) vs Grouped-Query Attention (GQA)."
@@ -507,6 +706,16 @@
   >    The modern industry standard. GQA divides Query heads into groups (e.g., 32 Query heads divided into 8 groups of 4). Each group shares 1 Key and 1 Value head. 
   > 
   > GQA achieves an $8	imes$ reduction in KV cache memory bandwidth compared to MHA while maintaining near-identical modeling accuracy, enabling production models to serve long 32k+ contexts efficiently on enterprise hardware."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -527,6 +736,17 @@
   > For local development and edge testing, we use **Ollama**. 
   > For enterprise production on Kubernetes/OpenShift, we deploy **vLLM** wrapped in an OpenAPI-compatible server. vLLM natively supports AWQ/GPTQ, PagedAttention, and continuous batching, serving high-throughput inference behind an Envoy proxy."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Prompt (System Prefix + Query)"] --> Radix{"KV Prefix Hit?"}
+    Radix -->|"Yes"| Skip["Reuse Pre-Computed KV Blocks"]
+    Radix -->|"No"| Prefill["Prefill Phase -> Paged KV Blocks"]
+    Skip --> Decode["Decode Phase (Continuous Batching)"]
+    Prefill --> Decode
+```
+
 ---
 
 ### Q22: "How do you handle context window limits and degradation ('Lost in the Middle' problem), and how does Prompt Caching optimize costs?"
@@ -543,6 +763,16 @@
   > **Prompt Caching (Prefix Caching):**
   > In enterprise applications where the system prompt, tool definitions, and few-shot examples remain static across thousands of queries (e.g., 2,000 tokens of static instructions), modern inference engines (Anthropic, OpenAI, and vLLM) support **Prompt Caching**. 
   > The engine caches the pre-computed KV states for that common prefix. Subsequent user queries bypass the pre-fill phase for the static prefix, delivering an **80% reduction in Time-to-First-Token and up to a 90% discount on input token costs**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -564,6 +794,20 @@
   > **3. Network & Connection Resilience:**
   > To prevent reverse proxies (NGINX / AWS ALB) from prematurely closing idle sockets, Spring Boot emits a lightweight keep-alive heartbeat (`: ping\n\n`) every 15 seconds. 
   > If the user clicks 'Stop' or navigates away, an `AbortController` triggers `reader.cancel()`, immediately closing the TCP socket and signaling the Spring backend to cancel the downstream model generation."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ## Module 5: Advanced RAG, Vector Databases & Semantic Search (Q24–Q31)
 
@@ -602,6 +846,16 @@
   > Fourth, for multi-modal diagrams, we run a lightweight vision model to generate a rich text caption describing the diagram, embedding the caption alongside the image URL. 
   > This layout-aware pipeline increased question-answering accuracy on complex enterprise technical manuals from 64% to over 91%."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q25: "Can you explain the mathematical foundations and architectural trade-offs of Cosine Similarity vs Dot Product vs Euclidean Distance (L2) in vector search?"
@@ -624,6 +878,15 @@
   >    $\|A - B\| = \sqrt{\sum_{i=1}^{D} (A_i - B_i)^2}$
   >    Measures absolute coordinate distance. It is sensitive to magnitude; repeating words increases vector length, pushing documents artificially further away. It is primarily used in image feature embeddings rather than text semantics."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ### Q26: "How do you evaluate and select a Vector Database: Pinecone vs FAISS vs Weaviate vs Azure AI Search vs PostgreSQL `pgvector`?"
@@ -636,6 +899,16 @@
   > 3. **Weaviate (Self-Hosted Cloud-Native):** Our choice for large-scale enterprise deployments (> 20M vectors) requiring on-premise or private VPC data residency. It natively combines hybrid search (BM25 + Vector) and modular GraphQL APIs, running seamlessly on Kubernetes.
   > 4. **Pinecone (Managed Cloud Native):** Ideal when the organization wants zero MLOps operational overhead. Highly scalable, serverless, with fast metadata filtering and sub-30ms P99 latencies, but locks you into a proprietary cloud vendor.
   > 5. **Azure AI Search / AWS OpenSearch:** The enterprise default when existing infrastructure is deeply invested in Microsoft or AWS ecosystems, providing built-in cognitive search pipelines and enterprise compliance certifications."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -666,6 +939,18 @@
   > 
   > HNSW delivers logarithmic search complexity ($O(\log N)$), querying 10 million vectors in under 20 milliseconds. The trade-off is high RAM consumption for graph edges, which we plan for during capacity sizing."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
+
 ---
 
 ### Q28: "How do you implement Hybrid Search (BM25 + Dense Vectors) with Reciprocal Rank Fusion (RRF) to eliminate semantic search blind spots?"
@@ -683,6 +968,16 @@
   > where $k$ is a constant (typically 60) that prevents top ranks from overwhelmingly dominating.
   > 
   > Documents that rank consistently well in both searches receive top composite scores. In our production enterprise searches, Hybrid RRF raised Mean Reciprocal Rank (MRR) by 28% over pure vector search alone."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -702,6 +997,16 @@
   > 
   > The re-ranker scores the 20 passages in 40ms, filtering down to the top 3 high-confidence chunks. This delivers maximum precision, eliminates irrelevant context, and keeps total retrieval latency strictly under 75 milliseconds."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q30: "What are advanced RAG patterns like Self-RAG, Corrective RAG (CRAG), and Hypothetical Document Embeddings (HyDE)?"
@@ -717,6 +1022,16 @@
   > 
   > 3. **Self-RAG (Self-Reflective RAG):**
   >    The model dynamically decides *when* to retrieve using reflection tokens (`[Retrieve]`, `[IsRel]`, `[IsSup]`). The model generates text, verifies whether its statements are supported by the retrieved context, and critiques its own response before showing it to the user. This eliminates hallucinations in high-stakes compliance applications."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -739,6 +1054,16 @@
   > In naive post-filtering, the database retrieves the global Top-10 vectors and then discards unauthorized items. If 9 out of 10 items belong to other tenants, post-filtering returns only 1 result to the user, completely degrading recall.
   > 
   > Pre-filtering restricts the HNSW graph traversal strictly to authorized nodes, guaranteeing that unauthorized vectors are never inspected. This satisfies SOC2, HIPAA, and GDPR compliance mandates."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -785,6 +1110,16 @@
   > * **Memory:** Working memory (buffer window) and persistent memory (vector embeddings in PostgreSQL).
   > * **Tool Execution:** Deterministic API integrations wrapped in strict security boundaries."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### Q33: "How do you evaluate Agent Frameworks: LangChain vs LangGraph vs Semantic Kernel — when do you choose which?"
@@ -799,6 +1134,18 @@
   >    Native support for C#, Java, and Python. Designed from the ground up for enterprise integration with Azure OpenAI, enterprise telemetry, and strong typing. It is the premier choice for organizations deeply standardized on Microsoft enterprise stacks.
   > 
   > **My Strategy:** Use Spring AI / LangChain4j for simple Java microservice integrations; adopt **LangGraph** whenever agents require multi-step reasoning, cyclic error recovery, and stateful checkpointing."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
 
 ---
 
@@ -816,6 +1163,18 @@
   > 
   > If a node crashes, the workflow does not restart from the beginning; a new worker retrieves the latest checkpoint from PostgreSQL and resumes execution at the exact step where it failed. This also enables **Time-Travel Debugging**: engineers can rewind execution state to Step 3 and re-run with alternative prompt parameters."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
+
 ---
 
 ### Q35: "What is the Model Context Protocol (MCP), and why is it transforming enterprise tool integration for AI agents?"
@@ -831,6 +1190,14 @@
   > 3. **MCP Server:** A lightweight microservice that exposes enterprise resources (documents), tools (executable functions), and prompt templates.
   > 
   > For instance, we write a single `PostgreSQL-MCP-Server`. Any compatible AI agent framework can connect to this server, automatically discover available schemas and query tools via JSON-RPC, and execute queries safely. This decouples AI agent orchestration from internal infrastructure code."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -850,6 +1217,16 @@
   > Every time an agent creates, updates, or deletes a memory, ZeroMem computes an irreversible **SHA-256 cryptographic hash** of the mutation payload and emits this hash to centralized audit logs (e.g., Splunk or Kafka). 
   > Compliance officers can mathematically verify that an audit trail matches database state, while raw customer data never traverses outside the enterprise security boundary."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
+
 ---
 
 ### Q37: "How do you secure tool-calling endpoints and prevent privilege escalation through AI agents?"
@@ -861,6 +1238,15 @@
   > 1. **Never Use Shared Service Accounts:** The agent backend never executes tools using a global super-admin database credential. Instead, the authenticated user's cryptographically signed JWT token is propagated through the agent runtime down to the tool execution adapter.
   > 2. **Deterministic Role Verification:** When the agent emits a tool call (e.g., `delete_account(id=42)`), the underlying Spring Boot microservice enforces standard Spring Security authorization: `@PreAuthorize("hasRole('ADMIN') and #id == principal.id")`. If the user does not possess the required authority, Spring throws an `AccessDeniedException` (HTTP 403), immediately terminating the execution.
   > 3. **Strict Parameter Validation:** All tool arguments are deserialized into strongly typed Java records with Bean Validation annotations (`@NotNull`, `@Pattern`, `@Size`), preventing SQL injection and command injection attacks. The LLM suggests the parameters; our deterministic code validates and authorizes them."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
 
 ---
 
@@ -879,6 +1265,18 @@
   > 4. If approved via an authenticated endpoint, the state machine transitions to `RESUMED`, executes the tool call, and feeds the observation back into the agent loop.
   > 5. If rejected, the human supervisor provides feedback (e.g., *'Refund denied: customer outside 30-day warranty'*), and the agent formulates a polite, policy-compliant response to the user."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
+
 ## Module 7: AI Reliability, Hallucination Defense & Guardrails (Q39–Q44)
 
 ### Q39: "How do you eliminate hallucinations in enterprise RAG systems, and what are your deterministic fallback patterns?"
@@ -891,6 +1289,17 @@
   > 2. **Context-Grounded System Contracts:** We enforce an explicit system prompt contract: *'Answer strictly using facts from `<retrieved_context>`. If the answer cannot be directly derived from this context, respond with: "I do not have sufficient information in our enterprise documentation to answer this question." Never fabricate policies or facts.'*
   > 3. **Citation & Attribution Enforcement:** Prompts require the model to output exact document chunk IDs alongside generated claims (`[Source: Policy_Doc_Section_4.2]`).
   > 4. **Deterministic Fallback Gateways:** If vector retrieval returns similarity scores below a confidence threshold (e.g., maximum cosine similarity < 0.72), we bypass the LLM completely. The system immediately falls back to a deterministic path: *'No matching policy found. Would you like to create a support ticket for a human specialist?'* This prevents ungrounded generation from ever reaching users."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
 
 ---
 
@@ -923,6 +1332,15 @@
   > 
   > We curate a version-controlled benchmark dataset of 200 golden question-context-answer triples. During GitHub Actions CI builds, the evaluation harness executes across the dataset using an independent evaluator model (LLM-as-a-Judge). If Faithfulness drops below 92%, the build fails automatically, preventing hallucinating prompts from reaching production."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ### Q41: "How do you architect an in-memory Semantic Cache using Redis Vector Search to slash LLM costs and deliver sub-20ms responses?"
@@ -940,6 +1358,18 @@
   > * **Cache Miss (< 0.95):** The query routes through the full RAG and generation pipeline. Once the model responds, an asynchronous worker writes the query vector, user question, and generated answer into Redis with a configurable TTL (e.g., 7 days).
   > 
   > We enforce tenant-level key partitioning (`cache:{tenantId}:{queryHash}`) to prevent cross-tenant data leakage. In production, this semantic cache absorbs 35% of total query traffic, saving tens of thousands of dollars monthly."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
 
 ---
 
@@ -975,6 +1405,17 @@
   > We also run an automated hallucination check verifying that claims cite source chunks. 
   > This layered defense introduces less than 80ms of latency while providing ironclad enterprise safety."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ### Q43: "How do you defend enterprise AI architectures against the OWASP Top 10 for LLMs (specifically Indirect Prompt Injection, Sensitive Information Disclosure, and Insecure Output Handling)?"
@@ -988,6 +1429,20 @@
   >    Prevents the model from leaking training data or cross-tenant secrets. We enforce chunk-level metadata pre-filtering at the vector database layer, strip PII via Presidio before embedding generation, and scrub responses using output guardrails.
   > 3. **LLM02: Insecure Output Handling:**
   >    Occurs when the frontend blindly executes or renders raw LLM output, enabling Cross-Site Scripting (XSS) or SQL injection. In our React applications, we sanitize all rendered Markdown using `DOMPurify` and never use `dangerouslySetInnerHTML`. In backend tools, LLM outputs are treated as untrusted strings and bound to prepared SQL statements."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
 
 ---
 
@@ -1005,6 +1460,17 @@
   > **Resilience & Circuit Breaking:**
   > Each model endpoint is wrapped in a **Resilience4j Circuit Breaker**. If our primary cloud model provider returns HTTP 429 rate limits or experiences latency exceeding 4 seconds, the circuit trips to Open. 
   > Our automated fallback handler re-formats the prompt and routes traffic to our secondary provider (Azure OpenAI or local vLLM cluster) with zero user-facing downtime, maintaining 99.99% service availability."
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 ---
 
@@ -1052,6 +1518,14 @@
   > Tokens stream back to the React UI via Server-Sent Events (SSE) with sub-400ms Time-to-First-Token. 
   > The entire topology is containerized with Docker, orchestrated on Kubernetes/OpenShift with OpenTelemetry distributed tracing, and governed by CI/CD quality gates with automated Ragas evaluation."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q46: "How do you design a high-performance React UI for Generative AI applications supporting conversational canvas, Markdown/code syntax highlighting, and abort controllers?"
@@ -1064,6 +1538,14 @@
   > 2. **Memoized Markdown & Code Syntax Highlighting:** Parsing raw Markdown and applying syntax highlighting (using `react-markdown` with `rehype-highlight` and `remark-gfm`) on every incoming token is computationally expensive. We implement **chunked throttling**: Markdown AST parsing is debounced to run every 50 milliseconds rather than on every individual token, eliminating main-thread browser freezing.
   > 3. **AbortController & Cancellation:** Every prompt submission instantiates a browser `AbortController`. If the user clicks 'Stop' or navigates away, `abortController.abort()` immediately terminates the HTTP SSE connection, signaling the backend to halt model inference and saving GPU resources.
   > 4. **Conversational Canvas Architecture:** We design side-by-side canvas panels (like Claude Artifacts): chat interactions occur on the left, while generated code, diagrams, or documents render in an isolated, sandboxed iframe on the right."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -1080,6 +1562,16 @@
   > * For bursty, unpredictable low-volume applications (< 20,000 queries/day), we leverage serverless managed endpoints (AWS Bedrock, Azure OpenAI) to avoid paying for idle GPU hardware.
   > * For steady, high-volume workloads (> 50,000 queries/day) with strict data residency mandates, we provision dedicated GPU node groups on Kubernetes (AWS `g5.12xlarge` with NVIDIA A10G or `p4d` with A100s). 
   > We configure **Karpenter** for dynamic GPU node auto-provisioning: spinning up spot GPU instances during peak hours and scaling down to zero during idle nights, reducing cloud infrastructure spend by over 50%."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -1112,6 +1604,16 @@
   > 3. **Idempotency & Resilience:**
   >    Kafka partition keys are hashed on `document_id`, guaranteeing that mutations for a specific document are processed sequentially in exact chronological order. Consumers use idempotent upserts, ensuring zero duplicate vectors during network retries."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q49: "Scenario: 'Design an AI-Powered Customer Support & Ticketing Assistant for an Enterprise Client with strict GDPR compliance and a sub-second SLA.' How do you present the end-to-end architecture to tringapps stakeholders?"
@@ -1129,6 +1631,16 @@
   > * For conversational memory, we deploy **ZeroMem** connecting directly to the client's internal PostgreSQL database: memory never leaves the customer's VPC, and only SHA-256 audit hashes are logged externally.
   > * To honor the GDPR 'Right to be Forgotten', PII fields are encrypted at rest with tenant-specific AWS KMS keys; deletion requests execute crypto-shredding, permanently rendering historical records anonymized within seconds."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q50: "Why are you the ideal AI Architect for tringapps, and how will you lead their AI platform engineering from Day 1?"
@@ -1142,3 +1654,11 @@
   > * In modern AI, I've designed and open-sourced ZeroMem (a privacy-preserving MCP server for PostgreSQL), built production RAG document agents with automated Ragas evaluation harnesses, and orchestrated self-hosted AI coding agents with deterministic CI/CD quality gates.
   > 
   > **From Day 1 at tringapps**, I will establish architectural standards: standardizing ADR and SRS templates, building repeatable RAG and agentic scaffolding for development teams, embedding cost and latency controls from day one, and partnering with product stakeholders to turn complex AI capabilities into reliable, revenue-generating enterprise software."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```

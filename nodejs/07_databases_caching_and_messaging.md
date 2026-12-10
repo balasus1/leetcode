@@ -27,6 +27,17 @@ $$\text{Pool Size} = (\text{CPU Cores} \times 2) + \text{Effective Spindle Count
 For a database server with 8 cores and fast NVMe SSD, pool size should be around 16-20 total active connections.
 If you have 10 Kubernetes Node.js pods with `max: 20`, total connections = 200 (ensure Postgres `max_connections` is configured to 300+ or use **PgBouncer** connection pooler).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
+(Transaction Multiplexing)"]
+    Proxy -->|"40-80 Persistent DB Conns
+(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
+    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+```
+
 ---
 
 ### Q147: How do you handle Database Transactions with Isolation Levels and Rollback safely?
@@ -60,6 +71,15 @@ async function transferFunds(fromAccount, toAccount, amount) {
     client.release(); // 🛡️ CRITICAL: Always return client to pool!
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
 ```
 
 ---
@@ -110,6 +130,19 @@ async function getHotProduct(id) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q149: How do you implement Distributed Locking using Redis (Redlock Algorithm) in Node.js?
@@ -145,6 +178,16 @@ class RedisLock {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q150: What is the N+1 Query Problem in ORMs (Prisma / TypeORM / Sequelize) and how is it solved using DataLoader?
@@ -173,6 +216,14 @@ const postLoader = new DataLoader(async (userIds) => {
 const postsUser1 = postLoader.load(1); // Batch enqueued
 const postsUser2 = postLoader.load(2); // Batch enqueued
 // Exactly 1 SQL query fired!
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -210,6 +261,14 @@ worker.on('failed', (job, err) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q152: How do you stream Millions of Database Records to an HTTP Response without High Memory Usage?
@@ -242,6 +301,14 @@ async function exportLargeCsv(req, res) {
     client.release();
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -279,6 +346,15 @@ async function getCachedUser(id) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q154: What is Optimistic vs. Pessimistic Locking in database models and how is it implemented in Node.js?
@@ -306,6 +382,16 @@ async function updateProductStock(productId, quantityToDeduct) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
+
 ---
 
 ### Q155: How do you handle Read/Write Replica routing in Node.js applications?
@@ -327,6 +413,16 @@ class DatabaseRouter {
     return this.replica.query(sql, params);
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
 ```
 
 ---
@@ -363,6 +459,18 @@ async function processPaymentWithIdempotency(req, res) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### Q157: What is Database Connection Leak and how do you detect it in Node.js?
@@ -388,6 +496,15 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ### Q158: How do you integrate Apache Kafka with Node.js using `kafkajs` for High-Throughput Event Streaming?
@@ -422,6 +539,16 @@ await consumer.run({
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### Q159: What is the Outbox Pattern and why is it essential for Distributed Microservices in Node.js?
@@ -451,6 +578,17 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ### Q160: How does ElasticSearch / OpenSearch integration work with Node.js for Full-Text Search?
 **Answer:**
 Use `@elastic/elasticsearch` with bulk indexing pipelines and scroll/search_after pagination for millions of documents.
@@ -473,6 +611,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Search Query"] -->|"Prefix < 50ms"| Trie["Redis / In-Memory Trie Top-K"]
+    Q -->|"Full-Text"| Coord["OpenSearch Coordinator"]
+    Coord -->|"Scatter-Gather"| Shards["Inverted Index + Vector Shards"]
+```
+
 ### Q161: How do you handle MongoDB Replica Sets, Write Concerns (`w: "majority"`), and Read Preferences in Mongoose?
 **Answer:**
 - **Write Concern `w: "majority"`**: Write is only acknowledged after being committed to a majority of replica set members (prevents data loss during leader failover).
@@ -485,6 +632,16 @@ await mongoose.connect('mongodb://mongo-1:27017,mongo-2:27017/shop?replicaSet=rs
   writeConcern: { w: 'majority', j: true, wtimeout: 5000 },
   readPreference: 'secondaryPreferred'
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ---
@@ -512,6 +669,17 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
+
 ### Q163: How do you implement Database Connection Retry with Exponential Backoff and Jitter?
 **Answer:**
 
@@ -529,6 +697,18 @@ async function connectWithRetry(connectFn, maxRetries = 5, baseDelayMs = 500) {
     }
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
 ```
 
 ---
@@ -559,6 +739,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ### Q165: How do you implement CQRS (Command Query Responsibility Segregation) in Node.js?
 **Answer:**
 Separates write models (Commands) that mutate relational DB state from read models (Queries) optimized with Denormalized NoSQL / Elasticsearch views populated asynchronously via Change Data Capture (CDC / Debezium).
@@ -577,5 +766,15 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
 ```
 

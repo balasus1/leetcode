@@ -28,6 +28,16 @@ Retrieval-Augmented Generation, or RAG, is an architecture where an external ret
 #### Red Flags
 - ⚠️ *Claiming that fine-tuning an LLM is a valid substitute for RAG to keep internal company documentation up to date.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## B2 — Walk through the two pipelines of a RAG system.
@@ -51,6 +61,16 @@ Every production RAG system is split into two distinct, decoupled pipelines: the
 
 #### Red Flags
 - ⚠️ *Confusing the offline indexing pipeline with the runtime query pipeline or running heavy PDF parsing synchronously inside the user API thread.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -76,6 +96,16 @@ An embedding is a dense, high-dimensional vector of floating-point numbers that 
 #### Red Flags
 - ⚠️ *Describing embeddings as simple hash codes or claiming they understand keywords rather than geometric vector proximity.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## B4 — What does a vector database do that a normal DB does not?
@@ -99,6 +129,16 @@ A vector database specializes in indexing, storing, and performing Approximate N
 
 #### Red Flags
 - ⚠️ *Saying that relational databases can do vector search efficiently with normal B-Tree indexes or that vector databases always guarantee 100% exact nearest neighbors.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -124,6 +164,15 @@ Cosine similarity measures the angular difference between two vector directions 
 #### Red Flags
 - ⚠️ *Thinking cosine similarity and dot product are unrelated concepts or failing to know that on unit-normalized vectors they produce the exact same ranking.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## B6 — Why do we chunk documents?
@@ -147,6 +196,16 @@ We chunk documents because embedding models and LLMs have finite token context l
 
 #### Red Flags
 - ⚠️ *Claiming that you don't need chunking because modern LLMs have 1-million-token context windows.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -172,6 +231,16 @@ Chunk overlap is the intentional repetition of a specified percentage of tokens 
 #### Red Flags
 - ⚠️ *Setting overlap to zero in production and wondering why sentences severed mid-thought fail retrieval.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## B8 — What is top-k?
@@ -195,6 +264,15 @@ Top-k is the hyperparameter that dictates the maximum number of most similar doc
 
 #### Red Flags
 - ⚠️ *Confusing vector retrieval top-k with LLM token sampling top-k, or blindly setting top-k to 20 without considering prompt token cost.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
 
 ---
 
@@ -220,6 +298,15 @@ Document loaders are the foundational ingestion components responsible for readi
 #### Red Flags
 - ⚠️ *Assuming document loaders are trivial string readers, ignoring metadata extraction or table parsing failures.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## B10 — Why is metadata important in a vector store?
@@ -243,6 +330,16 @@ Metadata is critical in a vector store because it provides the structured contex
 
 #### Red Flags
 - ⚠️ *Viewing vector stores as isolated vector arrays and forgetting that production applications mandate strict metadata for authorization and tenant isolation.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -268,6 +365,15 @@ LangChain is an open-source orchestration framework that provides standardized a
 #### Red Flags
 - ⚠️ *Thinking LCEL is just syntactic sugar without understanding its underlying async execution and streaming runtime capabilities.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## B12 — What is Chroma, and when is it the right choice?
@@ -291,6 +397,16 @@ Chroma is a lightweight, open-source embedded vector database designed for fast 
 
 #### Red Flags
 - ⚠️ *Recommending embedded Chroma for an enterprise multi-tenant system with millions of concurrent users and compliance requirements.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -316,6 +432,15 @@ A similarity score quantifies the relative semantic closeness between a query ve
 #### Red Flags
 - ⚠️ *Assuming that a high similarity score proves the retrieved chunk contains the correct answer to the question.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## B14 — What is a hallucination in RAG, and how does retrieval reduce it?
@@ -340,6 +465,16 @@ A hallucination in RAG occurs when an LLM generates an answer that is factually 
 #### Red Flags
 - ⚠️ *Claiming that RAG completely eliminates hallucinations 100% of the time without needing prompt guardrails or evaluation metrics.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## B15 — What does a basic RAG prompt template contain?
@@ -363,6 +498,16 @@ A production RAG prompt template contains four core architectural components: a 
 
 #### Red Flags
 - ⚠️ *Concatenating retrieved chunks directly into the prompt string without clear boundaries, delimiters, or grounding constraints.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 

@@ -25,6 +25,17 @@ const req = https.request('https://api.internal-mesh.com/data', {
 }, (res) => { ... });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
+(Transaction Multiplexing)"]
+    Proxy -->|"40-80 Persistent DB Conns
+(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
+    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+```
+
 ---
 
 ### Q127: What is Socket Starvation and Ephemeral Port Exhaustion (`EADDRNOTAVAIL`)?
@@ -52,6 +63,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ### Q128: How do HTTP/1.1, HTTP/2, and HTTP/3 (QUIC) differ in Node.js architecture?
 **Answer:**
 
@@ -66,6 +86,15 @@ export function exampleHandler() {
 | Header Compression  | None              | HPACK                | QPACK      |
 | Node.js Module      | `node:http`       | `node:http2`         | `undici`   |
 +-----------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -95,6 +124,15 @@ server.on('stream', (stream, headers) => {
 });
 
 server.listen(8443);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -142,6 +180,19 @@ server.on('upgrade', (request, socket, head) => {
 server.listen(3000);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ### Q131: How do you scale WebSockets to 1,000,000+ concurrent connections across multiple Node.js nodes?
@@ -157,6 +208,19 @@ server.listen(3000);
    - Use **Redis Pub/Sub** or **Kafka** message bus to broadcast events across nodes.
 3. **Memory Footprint**:
    - Use `ws` with `perMessageDeflate: false` (compression allocates ~300KB RAM per socket, ballooning 1M sockets to 300GB RAM!).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 ---
 
@@ -179,6 +243,15 @@ const { statusCode, body } = await client.request({
 });
 
 const data = await body.json();
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
 
 ---
@@ -207,6 +280,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
+
 ### Q134: How do you build a Raw TCP Server and Client using the `node:net` module?
 **Answer:**
 
@@ -227,6 +309,16 @@ const server = net.createServer((socket) => {
 });
 
 server.listen(9000, () => console.log('TCP Server listening on port 9000'));
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
 ```
 
 ---
@@ -259,6 +351,19 @@ http.createServer((req, res) => {
 }).listen(3000);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ### Q136: How do you configure TLS/SSL Termination, ALPN, and SNI in `node:tls`?
@@ -287,6 +392,15 @@ const options = {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ---
 
 ### Q137: How do you handle DNS Resolution caching to avoid blocking lookups in high-throughput services?
@@ -305,6 +419,15 @@ dnscache({
   ttl: 300,      // 5 minutes
   cachesize: 1000
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
 
 ---
@@ -332,6 +455,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ### Q139: How do you implement Graceful Drain for TCP sockets during deployment?
 **Answer:**
 
@@ -352,6 +484,15 @@ function gracefulSocketDrain(server) {
     }
   };
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
 ```
 
 ---
@@ -387,6 +528,16 @@ class SlidingWindowRateLimiter {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q141: What is the difference between `socket.destroy()` and `socket.end()`?
@@ -412,6 +563,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ### Q142: How do you handle Cross-Origin Resource Sharing (CORS) preflight requests manually in Node.js core?
 **Answer:**
 
@@ -432,6 +593,20 @@ http.createServer((req, res) => {
   res.writeHead(200);
   res.end(JSON.stringify({ status: 'OK' }));
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
 ```
 
 ---
@@ -456,6 +631,16 @@ server.listen(SOCKET_PATH, () => {
   fs.chmodSync(SOCKET_PATH, '0777'); // Set permissions
   console.log(`Listening on Unix Domain Socket: ${SOCKET_PATH}`);
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ---
@@ -484,6 +669,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ### Q145: How do you implement a Reverse Proxy Gateway with Request Retries and Load Balancing?
 **Answer:**
 
@@ -510,4 +705,13 @@ http.createServer((req, res) => {
 
   req.pipe(proxyReq);
 }).listen(80);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
 ```

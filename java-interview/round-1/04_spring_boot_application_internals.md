@@ -83,3 +83,13 @@ public class CustomDataSourceAutoConfiguration {
 ### 2. "What changed in Spring Boot 3 regarding auto-configuration file location?"
 **Answer:**
 > "In Spring Boot 3.0, auto-configuration registration moved away from `META-INF/spring.factories` to `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` for improved modularity and native AOT (GraalVM) compilation performance."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```

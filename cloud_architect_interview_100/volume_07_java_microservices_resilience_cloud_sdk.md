@@ -62,6 +62,15 @@ public class ReactiveS3StorageService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## Question 62: HikariCP Connection Pool Sizing for Aurora PostgreSQL & AWS RDS Proxy
@@ -85,6 +94,16 @@ public class ReactiveS3StorageService {
 > - RDS Proxy maintains a multiplexed pool of persistent connections to the Aurora database.
 > - Hundreds of microservice pods connect to RDS Proxy. RDS Proxy holds application connections open while sharing a compact pool of underlying database connections using transaction-level multiplexing.
 > - **Failover Acceleration:** RDS Proxy reduces Aurora failover times from 30 seconds to **under 3 seconds** by preserving application connections and repointing the internal writer backend automatically."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -162,6 +181,19 @@ public class ResilientCacheService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ## Question 64: Cloud Resilience Patterns with Resilience4j: Circuit Breakers & Jitter
@@ -212,6 +244,17 @@ resilience4j:
           - java.util.concurrent.TimeoutException
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## Question 65: Distributed Tracing: OpenTelemetry Java Agent vs AWS X-Ray
@@ -227,6 +270,16 @@ resilience4j:
 >    - For Asynchronous Queues (SQS/Kafka): The agent automatically serializes the active `TraceId` and `SpanId` into SQS Message Attributes or Kafka Record Headers. When the consumer microservice or AWS Lambda pulls the message, it extracts the context and creates a child span, preserving parent-child lineage across asynchronous decoupling.
 > 3. **OpenTelemetry Collector DaemonSet:**
 >    Spans are shipped via gRPC over OTLP (OpenTelemetry Protocol) to a local OpenTelemetry Collector DaemonSet on each EKS node. The collector batches spans and fans out to both **AWS X-Ray** and **Datadog APM**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -249,6 +302,18 @@ resilience4j:
 >
 > **3. Manual Offset Commit Management:** We disable `enable.auto.commit` and commit offsets manually (`AckMode.MANUAL_IMMEDIATE`) only *after* the local database transaction commits."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ## Question 67: Distributed Idempotency in Financial APIs: Redis vs DynamoDB
@@ -267,6 +332,16 @@ resilience4j:
 >    - If a concurrent request arrives with the same key, DynamoDB rejects it with `ConditionalCheckFailedException`. The duplicate thread either polls for completion or immediately returns the cached response of the in-flight transaction.
 > 4. Once payment succeeds, the status is updated to `COMPLETED` along with the response payload.
 > 5. **TTL Auto-Purge:** We enable DynamoDB Time to Live (TTL), automatically expiring idempotency records after 24 hours without incurring any read or write capacity units."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
 
 ---
 
@@ -304,6 +379,17 @@ resilience4j:
 [Amazon MSK (Kafka Topic)]
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ---
 
 ## Question 69: Migrating Clustered Quartz Schedulers to Cloud-Native EventBridge
@@ -325,6 +411,18 @@ resilience4j:
 >
 > This eliminates 100% of database lock contention, reduces database connection consumption to zero, and cuts compute costs by over 70% because resources run only when jobs execute."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 ---
 
 ## Question 70: Spring Boot Application Lifecycle & Graceful Pod Eviction
@@ -345,3 +443,13 @@ resilience4j:
 >    - **Phase 4 (Flush State):** Local in-memory batch buffers are flushed to Aurora PostgreSQL or S3.
 >    - **Phase 5 (Close Resources):** Database connection pools (HikariCP) and Redis clients are closed last.
 > 3. This strict sequencing ensures dependencies remain open until all active business transactions commit cleanly."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```

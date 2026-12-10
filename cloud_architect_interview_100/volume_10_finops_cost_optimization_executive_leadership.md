@@ -51,6 +51,17 @@
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
+    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
+    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
+    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
+    Act2 --> SLO
+```
+
 ---
 
 ## Question 92: Compute Cost Optimization: Karpenter, Spot Diversification & Savings Plans
@@ -68,6 +79,17 @@
 >    - **Graceful Draining:** Karpenter listens to the AWS 2-minute Spot Interruption warning via SQS, draining pods before the VM is reclaimed.
 > 3. **Critical Stateful Master Databases (Standard Reserved Instances):**
 >    - For persistent Aurora instances, we purchase 1-year or 3-year All-Upfront RDS Reserved Instances."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
+    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
+    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
+    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
+    Act2 --> SLO
+```
 
 ---
 
@@ -87,6 +109,25 @@
 > - **Multi-Arch CI Pipeline:** We update GitHub Actions with Docker Buildx to produce multi-arch OCI images (`linux/amd64` and `linux/arm64`).
 > - **Gradual Canary Rollout:** We configure Karpenter with a NodePool supporting both `arm64` and `amd64`. We migrate 10% of stateless microservices first, benchmark P99 latencies on Prometheus, and then roll out fleet-wide."
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ## Question 94: Storage & Data Transfer Optimization: S3 Intelligent-Tiering & NAT Tax
@@ -103,6 +144,15 @@
 > **2. Eliminating Data Transfer Bandwidth Leaks:**
 > - **Gateway Endpoints:** We deploy free S3 Gateway Endpoints in every VPC, immediately eliminating the $0.045/GB NAT Gateway data processing tax.
 > - **Cross-AZ Traffic Optimization:** AWS charges $0.01/GB for traffic traversing Availability Zones. We configure Kubernetes Topology-Aware Routing (`topologySpreadConstraints` with service routing) so microservices prefer communicating with pods situated within the *same* AZ, reducing cross-AZ data transfer by up to 80%."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -123,6 +173,15 @@
 >    - `max_capacity = 64.0` ACUs (128GB RAM) for month-end payroll surges.
 > 3. **High-Availability Multi-AZ Architecture:**
 >    For mission-critical production, we deploy a Multi-AZ topology: one Serverless v2 writer instance and one Serverless v2 reader instance in diverse AZs. Both instances scale independently based on their local CPU and memory pressure, delivering enterprise 99.99% availability while reducing idle database spend by up to 60%."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -145,6 +204,15 @@
 >
 > **The ROI Summary:** The migration pays for itself within 9 to 14 months, delivering sustained annual operating savings of over 50% thereafter."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
+    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
+    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+```
+
 ---
 
 ## Question 97: Multi-Account Governance: AWS Control Tower & Account Vending
@@ -162,6 +230,16 @@
 >
 > **Account Vending Machine (AVM):**
 > We automate account creation using Terraform and Control Tower Account Factory. When a squad requests an environment, an automated pipeline provisions a new AWS account, attaches mandatory baseline SCP guardrails, configures VPC peering to Transit Gateway, establishes IAM Identity Center (SSO) permissions, and enables GuardDuty—all within 15 minutes."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
 
 ---
 
@@ -182,6 +260,20 @@
 > - **Deterministic Failover via Route 53 Application Recovery Controller (ARC):**
 >   In the event of a Mumbai disaster, ARC routing controls are toggled. A managed workflow promotes the Singapore Aurora replica to primary writer and flips global DNS to Singapore, restoring full banking operations within **under 3 minutes (RTO < 3m)** with zero risk of split-brain."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ## Question 99: AWS Well-Architected Framework Reviews: Eliminating High-Risk Issues
@@ -200,6 +292,14 @@
 > - **Reliability:** Single points of failure (e.g. single-AZ RDS databases, unmanaged EKS control planes, or missing disaster recovery runbooks).
 > - **Cost Optimization:** Unattached EBS volumes, un-tiered S3 buckets, and over-provisioned EC2 instances running at 10% CPU.
 > - **Operational Excellence:** Missing automated health checks, manual deployment procedures, and absent blameless post-mortem processes."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -222,3 +322,12 @@
 >    - Executives do not care about Kubernetes custom resource definitions or VPC peering; they care about **Revenue Protection, Time-to-Market, and Compliance Risk**.
 >    - When proposing a Graviton3 migration, I don't just explain ARM64 architecture—I present a financial business case showing $240,000 in annual bottom-line savings.
 >    - When advocating for GitOps and automated canaries, I frame it as reducing deployment cycle time from 2 weeks to 15 minutes while cutting production defect rates to zero."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

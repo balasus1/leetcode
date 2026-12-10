@@ -106,3 +106,13 @@ public class OrderService {
 ### 2. "Why use `saveAndFlush()` instead of standard `save()`?"
 **Answer:**
 > "`save()` simply registers the entity with Hibernate's persistence context (first-level cache) and defers the actual SQL `INSERT/UPDATE` until transaction commit time. `saveAndFlush()` forces Hibernate to immediately push pending changes to the database buffer, allowing subsequent queries in the same transaction to read newly generated triggers or DB-assigned defaults."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```

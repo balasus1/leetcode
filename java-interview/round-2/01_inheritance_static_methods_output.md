@@ -98,3 +98,11 @@ Child instance method
 ### 2. "Why is calling static methods on object instances considered bad practice?"
 **Answer:**
 > "Because it misleads developers into thinking dynamic polymorphism applies. Best practice is always to invoke static methods directly via class name: `Parent.printStatic()` or `Child.printStatic()`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```

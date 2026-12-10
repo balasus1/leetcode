@@ -66,6 +66,15 @@ public class SeatReservationService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Question 12: Event-Driven Kafka Saga Choreography on Payment Failure
@@ -141,6 +150,25 @@ export class BookingSagaCompensationConsumer {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## Question 13: Out-of-Order Event Arrival in Distributed Booking
@@ -160,6 +188,16 @@ export class BookingSagaCompensationConsumer {
 >    The system immediately recognizes that this entity has already been superseded and canceled. It writes the metadata but keeps the status locked at `CANCELLED`, completely preventing a delayed create event from reviving a dead booking.
 >
 > This guarantees that our state transitions form a monotonic lattice: once an entity reaches a terminal failure state, earlier delayed lifecycle events can never regress the system."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -230,6 +268,16 @@ public class TicketGenerationWorker {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
+
 ---
 
 ## Question 15: Mitigating Read-Replica Lag on Booking Confirmation
@@ -245,6 +293,16 @@ public class TicketGenerationWorker {
 > 1. **Session-Level Replication Sticky Routing (Causal Consistency)**: When a mutation commits on the primary database, the backend sets a secure cookie or response header: `X-Write-Timestamp: <timestamp>`. During subsequent read requests, the API gateway checks this timestamp. If the user performed a write within the last 5 seconds, all read queries for that user session are forcefully routed directly to the **Primary Database**, bypassing read replicas entirely.
 > 2. **Client-Side Cache Hydration via TanStack Query**: Instead of making an immediate GET request to the replica, the Next.js frontend uses TanStack Query's `setQueryData` to seed the confirmation cache directly from the mutation response payload. The user sees their confirmed ticket instantly with zero network round-trip.
 > 3. **LSN-Based Replica Lag Verification**: For critical services, the gateway checks the PostgreSQL Log Sequence Number (LSN) of the transaction. If a read replica's replay LSN lags behind the write LSN, the query waits up to 100ms for the replica to catch up or falls back to primary."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -264,6 +322,15 @@ public class TicketGenerationWorker {
 > If the key has expired in Redis, the payment is rejected before contacting the credit card gateway.
 >
 > In AWS/OpenShift environments, we synchronize all underlying host nodes using **Amazon Time Sync Service** (which utilizes atomic clocks and satellite links with Chrony) to keep physical drift bounded under 1 millisecond across all data center zones."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
 
 ---
 
@@ -324,6 +391,17 @@ public class ResilienceConfig {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## Question 18: WebSocket Real-Time Train Tracking & Backpressure
@@ -339,6 +417,19 @@ public class ResilienceConfig {
 >
 > To scale across 20 Spring Boot pods:
 > Train GPS updates are published to a partitioned Kafka topic. Each pod subscribes to the stream and broadcasts only to its locally connected WebSocket sessions. To avoid cross-node broadcast storms, clients subscribe to specific train IDs (`/topic/train/{id}`), and pods register their interest in Redis Pub/Sub, routing GPS events only to pods that currently host listeners for that specific train."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 ---
 
@@ -359,6 +450,16 @@ public class ResilienceConfig {
 > - When the downstream Payment or Notification service consumes the Kafka message, an OTel Consumer interceptor extracts the trace context from the record header and creates a child span linked to the originating producer span.
 >
 > All spans stream asynchronously to an OpenTelemetry Collector and are visualized in Jaeger or Datadog, providing a complete waterfall timeline highlighting exactly which database query or network hop caused the delay."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -410,4 +511,14 @@ export function useSeatHoldKeepAlive(trainId: string, seatId: string, token: str
     };
   }, [trainId, seatId, token]);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```

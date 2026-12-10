@@ -107,6 +107,16 @@ public class LRUCache<K, V> {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ### 2. Sliding Window: Longest Substring Without Repeating Characters
@@ -156,6 +166,14 @@ public class LongestSubstringWithoutRepeating {
         System.out.println("Result for 'pwwkew': " + lengthOfLongestSubstring("pwwkew"));     // 3 ("wke")
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -213,6 +231,18 @@ public class MergeIntervals {
         // Output: [[1, 6], [8, 10], [15, 18]]
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
 ```
 
 ---
@@ -285,6 +315,15 @@ public class QuickSelectKthLargest {
         System.out.println("2nd Largest Element: " + findKthLargest(nums, 2)); // Output: 5
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
 ```
 
 ---
@@ -360,6 +399,14 @@ public class MicroserviceCycleDetector {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### 6. Dynamic Programming: Coin Change (Minimum Coins)
@@ -406,4 +453,13 @@ public class CoinChangeMin {
         System.out.println("Min coins for amount 3 (coins=[2]): " + coinChange(new int[]{2}, 3)); // Output: -1
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
 ```

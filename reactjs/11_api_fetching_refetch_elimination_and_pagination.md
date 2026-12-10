@@ -79,6 +79,18 @@ export function useFetchDeduplicated<T>(url: string, ttlMs: number = 60000) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### Q232: How do you implement Standard Offset-Based Pagination with URL Query Sync in React 19?
@@ -151,6 +163,15 @@ export function OffsetPaginationTable() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
+
 ---
 
 ### Q233: How do you implement High-Performance Cursor-Based (Keyset) Pagination for Real-Time Streaming Feeds?
@@ -204,6 +225,15 @@ export function CursorFeedList() {
     </div>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
 ```
 
 ---
@@ -276,6 +306,14 @@ export function InfiniteUserScroll() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q235: How do you implement Prefetching on Hover for 0ms Instant Page Transitions?
@@ -309,6 +347,15 @@ export function PaginationButton({ pageNumber, children }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q236: How do you configure Window Focus and Network Reconnect Refetch rules in TanStack Query to Avoid Unwanted Re-Fetches?
@@ -333,6 +380,14 @@ export const queryClient = new QueryClient({
     }
   }
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -402,6 +457,16 @@ export function BiDirectionalChat({ initialMessageId }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Post["New Post"] --> Check{"Followers < 10K?"}
+    Check -->|"Yes: Fan-out-on-Write"| Async["Push to Follower Redis Lists"]
+    Check -->|"Celebrity: Fan-out-on-Read"| DB[("Author Timeline DB")]
+    Read["Read Feed"] --> Merge["Merge Redis List + Celebrity Posts"]
+```
+
 ---
 
 ### Q238: How do you build an Auto-Polling Real-Time Hook with Adaptive Backoff when User is Idle?
@@ -466,6 +531,18 @@ export function useAdaptivePolling(fetchFn, { activeInterval = 2000, idleInterva
 
   return data;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
 ```
 
 ---
@@ -535,6 +612,14 @@ export function VirtualInfiniteTable() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q240: What is the SWR (Stale-While-Revalidate) Cache Hydration and Mutate API in Vercel's `swr` library?
@@ -575,6 +660,20 @@ export function UserDashboard({ userId }) {
     </div>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
 ```
 
 ---
@@ -621,6 +720,14 @@ export function useOfflineQueue() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q242: How do you handle Dependent (Sequential) API queries in TanStack Query without waterfall bugs (`enabled: !!data`)?
@@ -649,6 +756,14 @@ export function UserOrganizationView({ email }) {
   if (isPending) return <p>Loading organizations...</p>;
   return <ul>{organizations?.map(o => <li key={o.id}>{o.name}</li>)}</ul>;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -683,6 +798,14 @@ export function MultiUserCards({ userIds }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q244: How do you prevent Double-Fetch on Component Mount in React 18/19 StrictMode?
@@ -704,6 +827,14 @@ export function StrictModeSafeFetch() {
     fetchData();
   }, []);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -739,6 +870,16 @@ export async function rateLimitedFetch(url, options) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q246: How do you handle Pagination State Synchronization with Browser Back/Forward buttons?
@@ -764,6 +905,15 @@ export function PaginationSync() {
     </div>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
 ```
 
 ---
@@ -807,6 +957,14 @@ export function VirtualGrid({ items, columnCount = 4 }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q248: How do you cache API responses in LocalStorage / IndexedDB with TanStack Query Persist Client?
@@ -832,6 +990,15 @@ persistQueryClient({
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q249: What is the difference between Keyset Pagination and Offset Pagination in SQL queries from React?
@@ -849,6 +1016,15 @@ async function fetchKeysetPage(lastSeenId, limit = 20) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
+
 ---
 
 ### Q250: What is the Enterprise Checklist for Resilient, Zero-Miss External API Fetching and Pagination in React 19?
@@ -864,4 +1040,13 @@ async function fetchKeysetPage(lastSeenId, limit = 20) {
 // [✓] URL query parameters synchronized with pagination state.
 // [✓] Bi-directional scrolling state preserves scroll position via useLayoutEffect.
 // [✓] Persistent offline caching with IndexedDB / LocalStorage persisters.
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
 ```

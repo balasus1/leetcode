@@ -32,6 +32,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ### Q77: How do Worker Threads communicate using `MessagePort`, `MessageChannel`, and Structured Clone Algorithm?
 **Answer:**
 `worker_threads` communicate asynchronously via message passing.
@@ -65,6 +75,16 @@ for (let i = 0; i < size * size; i++) sum += i;
 parentPort.postMessage({ sum });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q78: How do you use `SharedArrayBuffer` and `Atomics` for zero-copy lock-free thread synchronization?
@@ -96,6 +116,16 @@ const sharedArray = new Int32Array(workerData.sharedBuffer);
 // Atomically increment without race conditions
 Atomics.add(sharedArray, 0, 100);
 console.log('Worker updated shared value to:', Atomics.load(sharedArray, 0));
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -151,6 +181,15 @@ class StaticThreadPool extends EventEmitter {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### Q80: What is Transferable Objects (`transferList`) in Worker Threads?
@@ -167,6 +206,16 @@ console.log('Before transfer:', buffer.byteLength); // 104857600
 worker.postMessage({ buf: buffer }, [buffer]);
 
 console.log('After transfer (detached):', buffer.byteLength); // 0!
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
 ```
 
 ---
@@ -213,6 +262,15 @@ if (cluster.isPrimary) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 ### Q82: How do you achieve Zero-Downtime Rolling Restarts in a Node.js Cluster?
@@ -240,6 +298,15 @@ async function zeroDowntimeReload() {
     worker.on('exit', () => clearTimeout(timeout));
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ---
@@ -272,6 +339,20 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ### Q84: How do you prevent Command Injection vulnerabilities with `child_process`?
 **Answer:**
 `child_process.exec()` invokes a system shell, allowing attackers to inject arbitrary shell commands via unsanitized input.
@@ -288,6 +369,20 @@ exec(`cat ${userInput}`, (err, stdout) => { ... });
 execFile('cat', [userInput], (err, stdout) => {
   // Safe: Tries to open a literal file named "file.txt; rm -rf /"
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
 ```
 
 ---
@@ -312,6 +407,14 @@ process.on('message', (msg) => {
     process.send({ status: 'SUCCESS', result: 42000 });
   }
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -346,6 +449,15 @@ process.on('message', (msg, handle) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ---
 
 ### Q87: What are Zombie and Orphan processes in Node.js and how do you prevent them?
@@ -365,6 +477,15 @@ process.on('SIGTERM', () => {
   child.kill('SIGTERM');
   process.exit(0);
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -393,6 +514,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q89: How does the `cluster` module handle Session Affinity (Sticky Sessions) with WebSockets?
 **Answer:**
 Because WebSockets require an initial HTTP Upgrade handshake followed by continuous TCP communication on the same worker, random Round-Robin dispatch will route subsequent packets to different workers, breaking WebSocket connections.
@@ -419,6 +550,19 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ### Q90: How do you handle CPU-Bound tasks (e.g. Scrypt password hashing, PDF generation) without blocking the Event Loop?
 **Answer:**
 1. **Worker Threads**: Offload CPU task to a worker thread pool.
@@ -433,6 +577,16 @@ import crypto from 'node:crypto';
 crypto.scrypt('password123', 'saltKey', 64, (err, derivedKey) => {
   console.log('Derived key:', derivedKey.toString('hex'));
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ---
@@ -454,6 +608,15 @@ channel.onmessage = (event) => {
 
 // Worker B broadcasts:
 channel.postMessage({ key: 'user:1001' });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
 ```
 
 ---
@@ -483,6 +646,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q93: What is `os.availableParallelism()` and why does it supersede `os.cpus().length` in containerized environments (Docker/K8s)?
 **Answer:**
 `os.cpus().length` returns the physical CPU cores of the host hardware. Inside a Docker container or Kubernetes Pod with CPU limits (e.g., `cpu: 2` on a 64-core machine):
@@ -495,6 +668,16 @@ import cluster from 'node:cluster';
 
 // ✅ Accurate container-aware parallelism
 const concurrency = os.availableParallelism();
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
 ```
 
 ---
@@ -512,6 +695,16 @@ worker.on('error', (err) => {
   console.error('Worker crashed safely:', err.message);
   // Spawn replacement worker
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
 ```
 
 ---
@@ -532,6 +725,14 @@ const wasmModule = await WebAssembly.instantiate(wasmBuffer, {
 
 const { fastFibonacci } = wasmModule.instance.exports;
 console.log('Result:', fastFibonacci(40));
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -560,6 +761,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ### Q97: How do you run external Python or Go scripts reliably from Node.js in production?
 **Answer:**
 For high-scale production:
@@ -585,6 +796,14 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ### Q98: How do you share environment variables safely between parent and child processes?
 **Answer:**
 
@@ -602,6 +821,15 @@ const child = spawn('node', ['worker.js'], {
   env: safeEnv, // Explicit whitelist
   stdio: 'inherit'
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -626,6 +854,15 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ### Q100: How do you build a Mutex / Spinlock using `Atomics.wait` and `Atomics.notify` in Node.js Worker Threads?
@@ -654,4 +891,13 @@ class SharedMutex {
     Atomics.notify(this.array, 0, 1); // Wake 1 waiting worker
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
 ```

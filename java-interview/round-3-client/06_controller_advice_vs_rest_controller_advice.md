@@ -98,3 +98,12 @@ public class GlobalRestExceptionHandler {
 ### 2. "What is Spring 6 / Spring Boot 3's `ProblemDetail` (RFC 7807) standard?"
 **Answer:**
 > "`ProblemDetail` is the official specification for HTTP API problem details (RFC 7807). It standardizes JSON error responses across microservices with fields like `type`, `title`, `status`, `detail`, and `instance`, replacing disparate custom error formats."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```

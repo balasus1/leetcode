@@ -34,6 +34,15 @@
   > 
   > I'm happy to share examples of how I derived milestone-based plans from production issues: when performance degrades, I diagnose end-to-end and feed findings back into architecture improvements rather than patching symptoms."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q2: "Describe your approach to leading a 10+ person engineering team and building second-line leaders."
@@ -52,6 +61,15 @@
   > To make leadership scalable, I standardize templates: ADR structure, SRS/technical spec format, runbooks, and incident postmortems. This reduces cognitive load and helps leads ramp faster.
   > 
   > My goal is to create an environment where decisions are documented, execution is consistent, and engineers feel safe to take ownership and propose improvements—ultimately enabling a future CTO-track trajectory."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -74,6 +92,14 @@
   > 
   > Scaling to millions is not a one-time redesign; it's continuous feedback from telemetry to architecture to code changes. I try to institutionalize that loop so the system keeps improving."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q4: "How do you drive adaptation (AI adoption) in the engineering process?"
@@ -95,6 +121,15 @@
   > 
   > Finally, I make sure engineering ownership is shared. I don't treat AI as a separate team's job; I help engineers build competency through code reviews, ADRs, and practical examples in systems that are already deployed."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q5: "How do you handle non-technical executive stakeholders who want to rush an unfeasible AI feature into production?"
@@ -107,6 +142,15 @@
   > Then, I present a phased delivery roadmap: Phase 1 is an 'AI Copilot' where the agent generates refund recommendations that human support agents approve with one click. This delivers immediate business value, cuts manual typing by 70%, and gathers golden evaluation datasets in production. 
   > 
   > Phase 2 adds automated guardrails and deterministic API checks, allowing autonomous execution strictly for low-risk transactions under $25. By framing decisions around brand protection and risk-weighted milestones, leadership feels heard and we ship safely without reckless shortcuts."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -122,6 +166,15 @@
   > 
   > I justify this to product by showing telemetry: fixing connection pool contention and tuning Redis cache TTLs directly reduced P99 checkout latency from 4.2s to 240ms, which measurably boosted conversion rates. When product sees that paying down debt accelerates future feature delivery, alignment becomes natural."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q7: "What is your strategy for hiring, interviewing, and onboarding senior engineers and staff architects?"
@@ -134,6 +187,15 @@
   > For onboarding, I believe momentum starts in week one. I structure a '30-60-90 day' ramp plan. In week one, their goal is to deploy a small, tested change to production through our GitHub Actions CI/CD pipeline, validating their environment setup and permissions. 
   > 
   > By day 30, they own a discrete microservice component; by day 60, they write their first ADR and lead a design review; and by day 90, they mentor a junior developer and participate in on-call rotations. Clear ownership and documentation templates ensure senior hires ramp quickly and contribute sustainably."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -148,6 +210,16 @@
   > 
   > By celebrating engineers who surface vulnerabilities and treating incidents as learning opportunities, teams feel safe to innovate boldly and own their systems end-to-end."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q9: "Explain the mechanics of Cosine Similarity vs Dot Product vs Euclidean Distance in vector embeddings and how you choose among them."
@@ -160,6 +232,15 @@
   > 3. **Euclidean Distance (L2):** Measures the straight-line physical distance between two coordinate points: `sqrt(sum((A_i - B_i)^2))`. It is sensitive to magnitude; a longer chunk with duplicate terms moves further away in Euclidean space even if topic semantics are identical.
   > 
   > In production systems like our document Q&A platform, we unit-normalize all embeddings upon ingestion and use **Inner Product (Dot Product)** inside our vector database for maximum query throughput."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
 
 ---
 
@@ -174,6 +255,16 @@
   > Stage 2 is **Local Re-ranking**. We pass those 20 candidates through a lightweight, local cross-encoder model (such as BGE-Reranker running on CPU/GPU). The re-ranker evaluates deep query-document cross-attention and scores the passages, filtering the context down to the top 3 highest-confidence chunks.
   > 
   > Finally, we wrap the LLM call in a Redis semantic cache: if an identical or near-identical query was answered previously (cosine similarity $\ge 0.95$), we return the cached response in 15ms. This two-stage architecture reduced P99 query latency from 4.8 seconds to 1.2 seconds and cut LLM token costs by 60%."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ## Section 2: Generative AI, RAG & Vector Search Architectures
 
@@ -191,6 +282,16 @@
   > 
   > In domain-specific systems like legal contracts or technical manuals, we pair recursive chunking with **Metadata Injection**—prepending document title, section headers, and breadcrumbs to every chunk before embedding—so isolated text retains its hierarchical context."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q12: "What is Hybrid Search (BM25 + Dense Vector), and why is Reciprocal Rank Fusion (RRF) essential in production?"
@@ -205,6 +306,16 @@
   > The architectural challenge is merging these two disparate scoring distributions: BM25 scores are unbounded positive numbers, while cosine similarities range from 0 to 1. 
   > 
   > To combine them fairly without manual score normalization, we use **Reciprocal Rank Fusion (RRF)**. RRF ranks items based strictly on their ordinal positions in both result lists using the formula: `Score = sum(1 / (k + rank_i))`, where $k pprox 60$. An item ranking high in both BM25 and vector search receives a superior composite score, yielding a 25% improvement in Mean Reciprocal Rank (MRR) over pure vector search."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -221,6 +332,15 @@
   > 
   > Therefore, the optimal architecture is a **Two-Tier Pipeline**: Bi-encoders retrieve the top 20 candidate chunks in 20 milliseconds, and a local cross-encoder re-ranks only those 20 candidates in 40 milliseconds, filtering down to the top 3 passages. This delivers state-of-the-art accuracy with under 70ms total retrieval latency."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q14: "How do you defend enterprise RAG systems against indirect prompt injection and document-embedded jailbreaks?"
@@ -234,6 +354,16 @@
   > Second, **Pre-Retrieval Input Scanning**: We run lightweight classifier models (e.g., DeBERTa-v3 or Llama-Guard) to scan retrieved text chunks for adversarial phrases before injecting them into the prompt.
   > 
   > Third, **Tool-Execution Sandboxing**: Agents that execute external actions (e.g., database writes, emails) cannot be triggered directly by retrieved context; any sensitive action requires explicit human confirmation or deterministic validation against authenticated user sessions."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -252,6 +382,17 @@
   > 
   > We curate a benchmark suite of 200 golden question-context-answer pairs. Whenever an engineer modifies chunking strategies, embedding models, or prompts, the evaluation harness runs in GitHub Actions, failing the build if Faithfulness drops below 90%."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ### Q16: "How do you enforce chunk-level metadata filtering and multi-tenant Access Control Lists (ACLs) in vector databases?"
@@ -269,6 +410,16 @@
   > 
   > Pre-filtering restricts the Approximate Nearest Neighbor (ANN) search strictly to the subset of vectors the user is authorized to read *before* calculating similarity scores. Post-filtering—filtering after vector search—is an anti-pattern because if top matches are unauthorized, post-filtering discards them, returning empty results. Pre-filtering guarantees 100% data residency and security compliance."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q17: "When do you choose RAG versus Fine-Tuning versus Prompt Engineering for enterprise B2C use cases?"
@@ -281,6 +432,16 @@
   > 3. **Fine-Tuning:** Necessary when you need to teach a smaller model a specialized vocabulary, complex output syntax, or a unique brand voice (e.g., medical pathology reports or SQL code generation), or when you want to distill a massive 70B model's reasoning into an efficient 8B model to cut latency.
   > 
   > In enterprise B2C systems, our golden architecture pairs **RAG for dynamic facts** with a **fine-tuned small model for deterministic JSON output generation**, maximizing accuracy while minimizing inference cost."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -300,6 +461,20 @@
   > 
   > Behind the scenes, the backend keeps connection timeouts open using lightweight ping frames (`: keepalive\n\n`) and accumulates the complete response in memory to record telemetry and audit logs once the stream completes."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ### Q19: "How do you manage and reduce LLM inference costs when scaling to hundreds of thousands of daily active users?"
@@ -314,6 +489,15 @@
   > 4. **Tiered Rate Limiting:** We implement Token Bucket rate limiters capping free-tier users at 10 queries/hour and enforce sliding-window quotas. 
   > 
   > These architectural interventions allowed us to scale user traffic by 5x while reducing our blended cost per active user by over 60%."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
 
 ---
 
@@ -333,6 +517,16 @@
   > 
   > We also partition the cache by tenant and access tier to prevent data leakage. In production, this semantic caching layer absorbs 35% of total query traffic, slashing monthly API expenses significantly."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ## Section 3: LLM Cost Optimization, FinOps & Multi-Model Governance
 
 ### Q21: "Explain Model Tiering and Routing: how do you dynamically dispatch tasks between small language models (SLMs) and frontier LLMs?"
@@ -348,6 +542,16 @@
   > * Deep analytical queries—complex financial policy synthesis, multi-document cross-comparison, or code generation—are routed to Tier 2 Frontier Models.
   > 
   > We monitor route distribution in Grafana: in healthy production workloads, 70% to 80% of queries are resolved by Tier 1 models. This tiered routing lowers aggregate platform inference latency by 45% while preserving high reasoning fidelity where it truly counts."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -365,6 +569,16 @@
   > 
   > If a user exceeds their daily token budget, the gateway returns `HTTP 429 Too Many Requests` with a clear response payload explaining that their AI quota has been reached and will reset at midnight UTC."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q23: "What are prompt compression and context window optimization techniques, and how do they impact latency and cost?"
@@ -378,6 +592,15 @@
   > 3. **Extractive Summarization / LLM Lingua:** For large multi-document comparisons, we pass retrieved context through a lightweight extractive compression pipeline (like LLMLingua) that removes redundant stop words, headers, and syntactic filler while preserving key entities and semantic density.
   > 
   > By compressing average input prompts from 4,500 tokens down to 1,200 tokens, we cut TTFT by more than half and achieve an immediate 73% reduction in prompt token expenditures."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
 
 ---
 
@@ -395,6 +618,17 @@
   > 3. **Cache Invalidation Savings:** Measures the exact dollars saved each month by our Redis semantic cache.
   > 
   > We correlate these technical metrics directly with product outcomes—such as ticket resolution speed or customer retention. When product leadership asks for a model upgrade, I show them the exact unit economics: *'Upgrading from Model A to Model B raises answer accuracy by 3%, but increases CPQ by 400%, reducing product gross margins by 8%.'* This empowers executive leadership to make data-driven decisions."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
+    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
+    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
+    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
+    Act2 --> SLO
+```
 
 ---
 
@@ -416,6 +650,17 @@
   > The gateway immediately invokes an automated **Fallback Handler**, re-formatting the prompt schema and routing traffic to our secondary provider (e.g., OpenAI GPT-4o on Azure or AWS Bedrock) with zero user-facing downtime. 
   > This guarantees 99.99% availability for consumer-facing AI features regardless of third-party vendor outages."
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## Section 4: Agentic Systems, Tool Calling & Context Governance
@@ -436,6 +681,17 @@
   > 
   > The agent receives standardized JSON schemas describing available tools. When the LLM decides to take action, it emits a standardized tool call. The MCP server validates permissions, executes the query safely against internal databases, and returns formatted state back to the agent. This cleanly decouples AI reasoning from core backend system implementations."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    MCP["External MCP Server"] -->|"tools/list JSON"| Proxy["MCP Security Gateway"]
+    Proxy --> Hash{"SHA-256 Matches Pinned Manifest?"}
+    Hash -->|"Drift Detected"| Block["Block Tool + Alert SecOps"]
+    Hash -->|"Verified"| San["Strip Hidden Instructions + Least-Priv Scope"]
+    San --> Agent["LLM Agent Loop"]
+```
+
 ---
 
 ### Q27: "How does ZeroMem solve the enterprise data privacy dilemma for long-term agent memory in PostgreSQL?"
@@ -454,6 +710,16 @@
   > 
   > AI agents read and write long-term memory through standardized MCP JSON-RPC calls, allowing agents to maintain persistent context across sessions with zero risk of external data leakage."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 ---
 
 ### Q28: "How do you prevent autonomous agents from getting stuck in infinite reasoning loops or hallucinated tool-calling sequences?"
@@ -466,6 +732,17 @@
   > 2. **Semantic State & Tool Call Hash Deduplication:** We maintain a sliding history of the agent's recent tool calls. If the agent invokes the exact same tool with identical or near-identical arguments twice consecutively (`hash(tool_name + args)`), an interceptor flags a loop and injects an explicit system reflection: *'Tool execution returned no new data; formulate an alternative strategy or terminate.'*
   > 3. **Deterministic Output Schema Validation:** Tool outputs must match strongly typed Pydantic or Java schemas. If a tool output fails validation twice, the agent is halted.
   > 4. **Overall Wall-Clock Timeout:** In our Spring Boot orchestration layer, every agent workflow is wrapped in a 15-second timeout. This guarantees that agentic non-determinism never impacts system availability."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
 
 ---
 
@@ -486,6 +763,25 @@
   > 3. **Quality Gate:** Executes the test suite, enforcing an **85% code coverage threshold**. 
   > Only when all automated checks pass is a human engineer notified for peer review, accelerating scaffolding velocity by 4x while maintaining enterprise software standards."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ### Q30: "How do you manage state persistence and conversation memory across long multi-turn agent sessions?"
@@ -498,6 +794,15 @@
   > 2. **Episodic Summary Memory:** As the conversation progresses, an asynchronous background worker takes older message batches and runs an extractive summarization prompt, compressing 20 turns of dialogue into a dense 200-word state summary: *'User wants a train ticket from London to Paris on Friday morning, budget $150, prefers window seat.'*
   > 3. **Persistent Semantic Memory:** Long-term user preferences (dietary restrictions, seating preferences, frequent travelers) are extracted and saved as vector embeddings in PostgreSQL (via ZeroMem).
   > 4. **Graph State Checkpointing:** For multi-step agent workflows (e.g., LangGraph / StateMachines), every state transition is committed to a persistent relational database table after each tool execution. If a pod crashes mid-workflow, the new pod reads the checkpoint from the database and resumes from Step 3 rather than restarting the entire task."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
 
 ## Section 5: Distributed Systems, Scalability & Event-Driven Architecture
 
@@ -518,6 +823,18 @@
   > 
   > If rejected, a human rejection rationale is injected into the context, allowing the agent to formulate an alternative response. This combines autonomous speed with guaranteed human accountability."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
+
 ---
 
 ### Q32: "How do you secure tool-calling endpoints and prevent privilege escalation through AI agents?"
@@ -531,6 +848,15 @@
   > 3. **Input Parameter Sanitization:** All tool arguments undergo strict regex and type validation to prevent SQL injection or command injection attacks through generated parameters.
   > 
   > The agent is simply an orchestration engine; authorization is enforced deterministically at the microservice boundary."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
 
 ---
 
@@ -551,6 +877,25 @@
   > If payment fails or the 7-minute timer elapses, a dedicated consumer in the Inventory Service immediately executes a compensating transaction, releasing the held seat back to the general inventory pool. 
   > This decoupled design eliminated database lock contention, achieved 99.99% inventory accuracy, and reduced P99 checkout latency from 4.2 seconds to 240 milliseconds."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ### Q34: "How do you handle compensating transactions, payment drop-offs, and provisional seat releases in distributed sagas?"
@@ -566,6 +911,25 @@
   > **Path 2 (Silent Timeout / Abandoned Browser):** If a user closes their browser mid-checkout, no failure event is received from the payment gateway. To solve this, every provisional hold in Redis carries a strict 7-minute Time-To-Live (TTL). 
   > 
   > I architected a background Quartz scheduler that continuously sweeps for orphaned holds older than 7 minutes without an associated payment confirmation. The job automatically publishes a compensating release event, ensuring that abandoned seats are never permanently locked."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 ---
 
@@ -584,6 +948,18 @@
   > 
   > If a duplicate message arrives, the database throws a unique constraint violation; the consumer catches the exception, acknowledges the Kafka offset, and safely skips execution. This completely prevents duplicate financial entries or double-issued tickets."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### Q36: "How does Kafka Exactly-Once Semantics (EOS) work under the hood, and when should you avoid it?"
@@ -598,6 +974,18 @@
   > **When to Avoid It:** 
   > Kafka transactions introduce additional two-phase commit network round-trips and prevent consumers from reading messages until transactions commit, adding 20 to 50 milliseconds of latency. For standard microservices that write to external databases rather than downstream Kafka topics, using idempotent consumers with relational unique constraints is far simpler, faster, and more operationally resilient."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### Q37: "How do you design Dead Letter Queues (DLQ) and exponential backoff retry topics to isolate poison-pill messages?"
@@ -611,6 +999,18 @@
   > * **Transient Errors (Database network blips, third-party timeouts):** The message is routed through a series of delayed retry topics: `orders-retry-5s`, `orders-retry-30s`, and `orders-retry-2m`. Dedicated consumer groups process these topics with exponential backoff delays.
   > 
   > Only if all retry tiers fail is the message routed to the DLQ. We instrument Prometheus alerts monitoring DLQ message ingress rates and build a secure administrative replay API, allowing engineering support to inspect, fix, and re-inject failed messages with a single click."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
 
 ---
 
@@ -628,6 +1028,16 @@
   > 
   > This delivered a **4x improvement in batch-write throughput**, comfortably sustaining 7,000 interactions per second with zero data loss and zero production defects over a 4-year tenure."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### Q39: "How do you design a Two-Tier Caching architecture (L1 Caffeine + L2 Redis) while preventing cache stampedes?"
@@ -643,6 +1053,19 @@
   > 
   > **Cache Stampede Prevention:**
   > When a high-traffic cache key expires, thousands of concurrent requests can hit the database simultaneously. We prevent this using **Distributed Mutex Locking (Redis `SETNX`)**: only the first thread acquires the lock to query the database and refresh the cache; all other requests receive the slightly stale cached value for 2 seconds (`stale-while-revalidate`), shielding our database from traffic spikes."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
 
 ---
 
@@ -660,6 +1083,18 @@
   > Under normal conditions, jobs trigger downstream services via synchronous REST for instant acknowledgment. 
   > We instrumented Resilience4j circuit breakers: if downstream response times breach 2 seconds or failure rates exceed 50%, the circuit trips to Open. The fallback handler automatically diverts job payloads onto an asynchronous Kafka topic. Downstream services consume the tasks when they recover, guaranteeing zero job loss and keeping our scheduler 99.99% available."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 ## Section 6: Cloud-Native, Reliability, Security & EPAM Delivery
 
 ### Q41: "How do you configure Kubernetes/OpenShift pod topologies, autoscaling (HPA), and zero-downtime rolling deployments?"
@@ -672,6 +1107,16 @@
   > 2. **Autoscaling (HPA):** We deploy `HorizontalPodAutoscaler` scaling our Spring Boot deployments between 3 and 15 replicas based on dual metrics: 70% CPU threshold and custom Prometheus metrics measuring Kafka consumer lag.
   > 3. **Rolling Update Topologies:** In the Deployment specification, we set `maxSurge: 25%` and `maxUnavailable: 0%`. This guarantees that OpenShift provisions and verifies new healthy pods before any older pod is terminated.
   > 4. **Health Probe Alignment & Graceful Draining:** We configure Spring Boot Actuator endpoints for `startupProbe`, `livenessProbe`, and `readinessProbe`. The readiness probe ensures traffic is routed only after the JVM has initialized its database pools. Paired with `server.shutdown=graceful` and a 45-second `terminationGracePeriodSeconds`, in-flight requests finish cleanly before pod termination, achieving 100% zero-downtime releases."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -688,6 +1133,15 @@
   > 
   > At the persistence layer, we inspect `pg_stat_statements` and run `EXPLAIN (ANALYZE, BUFFERS)` to detect sequential table scans or lock-escalation stalls. This systematic telemetry pipeline allows us to pinpoint and resolve the exact root cause of P99 degradation."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
+
 ---
 
 ### Q43: "How do you design comprehensive observability (Logs, Metrics, Traces) using Prometheus, Grafana, and OpenTelemetry?"
@@ -700,6 +1154,16 @@
   > 3. **Distributed Tracing (Request Lifecycles):** We deploy OpenTelemetry (OTel) auto-instrumentation agents with custom spans around critical domain logic (e.g., payment gateway calls and Kafka offset commits). W3C `traceparent` headers propagate across all network boundaries. 
   > 
   > In Grafana, these three pillars are interconnected: clicking on a latency spike in a metric graph instantly links to the exact distributed trace, which in turn filters the specific log lines for that user transaction."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -716,6 +1180,16 @@
   > When tables grow past 50 million records—such as our Morgan Stanley CRM interaction tables or ticketing audit ledgers—B-tree depth increases and disk fragmentation degrades write speeds. 
   > 
   > To solve this, I implement **Declarative Table Partitioning**. We partition tables by range on `created_at` (monthly partitions) sub-partitioned by hash on account ID. This enables **Partition Pruning**, where queries querying recent data bypass historical partitions entirely, reducing I/O by over 80% and speeding up batch queries by 4x."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -734,6 +1208,16 @@
   > 
   > By profiling memory allocation in JProfiler and transitioning our booking services to ZGC, we cut maximum GC pause times from 280ms down to under 1ms, completely eliminating garbage collection as a contributor to tail latency spikes."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q46: "How do you architect a Zero-Trust security perimeter across Spring Boot microservices using OAuth2/OIDC and stateless JWTs?"
@@ -749,6 +1233,27 @@
   > Third, to prevent man-in-the-middle attacks within the cluster, we enforce **mutual TLS (mTLS)** at the OpenShift service mesh layer. Pods receive ephemeral X.509 certificates rotated daily. 
   > 
   > Fine-grained business authorization is enforced at the service layer using method-level `@PreAuthorize` with Spring Expression Language (SpEL), verifying tenant IDs and user roles before domain logic executes."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
 
 ---
 
@@ -767,6 +1272,16 @@
   > The PII fields inside the vault are encrypted at rest using a dedicated, tenant-specific or user-specific encryption key managed in AWS KMS.
   > 
   > When a customer requests deletion, we execute an automated erasure workflow: we delete the user record in the PII vault and permanently destroy the user's specific encryption key in KMS. All historical transactional records instantly become mathematically unreadable and permanently anonymized, fulfilling GDPR deletion mandates within minutes while preserving audit ledger integrity."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
 
 ---
 
@@ -788,6 +1303,14 @@
   > 
   > As I summarize it: *The scheduler runs in India, but it thinks in UTC and schedules with an explicit zone.*"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q49: "When do you choose React Hooks with Context versus Zustand or Redux Toolkit for complex real-time front ends?"
@@ -800,6 +1323,15 @@
   > 1. **React Local Hooks (`useState`, `useReducer`):** The default choice for component-isolated state: form input values, modal visibility toggles, and dropdown menus. It requires zero external dependencies and keeps state colocated with the components that own it.
   > 2. **React Context API:** Best reserved for low-frequency, global environmental state: authenticated user sessions, theme toggles, and localization preferences. The critical performance trap with Context is that any state mutation forces all consumer components in the subtree to re-render, even if they only read an unmutated property. Using Context for high-frequency data—like real-time train movement coordinates or streaming WebSocket logs—destroys UI frame rates.
   > 3. **Zustand or Redux Toolkit:** Mandatory for complex, high-frequency, application-wide domain state. In our scheduler console where chained job state transitions update in real time via WebSockets, Zustand provides selector-based subscriptions (`useStore(state => state.activeJobs)`). Only the specific UI badge displaying that job re-renders, while the rest of the dashboard remains untouched. It provides predictable, unidirectional data flow, time-travel debugging, and maintains a smooth 60 FPS under high event velocity."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
 
 ---
 
@@ -818,3 +1350,12 @@
   > * In terms of compensation, aligned with my 16+ years of experience, 8+ years as a Technical Architect, and my hands-on microservices, cloud, and distributed systems depth, my target compensation is in the **45 to 55 LPA fixed** range, open to overall structure alignment.
   > 
   > I am ready to step in, lead architecture delivery, and drive high-impact platform engineering for EPAM's clients."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

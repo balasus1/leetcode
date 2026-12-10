@@ -88,6 +88,15 @@ public class FinancialCalculationDemo {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
+
 ---
 
 ### 02. new BigDecimal("2.0") and new BigDecimal("2.00") are the same amount, but equals() says false. Why?
@@ -126,6 +135,15 @@ public class BigDecimalEqualityDemo {
         System.out.println("TreeSet contains: " + treeSet.contains(b)); // TRUE
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ref["a == b"] -->|"Compare Memory Addresses"| Ptr["True Only If Same Object"]
+    Obj["a.equals(b)"] -->|"Logical Value Check"| Hash["Same hashCode Required -> Same HashMap Bucket"]
+    Record["Java record: Auto equals + hashCode + toString"] --> Obj
 ```
 
 ---
@@ -174,6 +192,15 @@ public class DownstreamService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### 04. Your pod gets OOMKilled, but the heap graph never came close to its limit. Where did the memory go?
@@ -193,6 +220,16 @@ public class DownstreamService {
 > 6. **glibc Malloc Arenas & Memory Fragmentation**: Linux glibc allocates $8 \times \text{cores}$ memory arenas, leading to severe native memory fragmentation. Setting `MALLOC_ARENA_MAX=2` fixes this.
 > 
 > **How to Diagnose**: Enable Native Memory Tracking: `-XX:NativeMemoryTracking=summary` and run `jcmd <pid> VM.native_memory baseline / detail`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -224,6 +261,17 @@ Instant correctUtcTime = Instant.now();
 ZonedDateTime userView = correctUtcTime.atZone(ZoneId.of("Asia/Kolkata"));
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 # 🍃 Part 2: Spring Boot Internals & Traps
@@ -242,6 +290,25 @@ ZonedDateTime userView = correctUtcTime.atZone(ZoneId.of("Asia/Kolkata"));
 > 2. **`ConcurrentModificationException` and Race Corruption**: `ArrayList` is not thread-safe; concurrent writes will corrupt internal array pointers.
 > 
 > **Production Rule**: Spring singleton beans must be **100% STATELESS**. State must reside exclusively inside local method variables (stored on thread stacks) or request-scoped DTOs."
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -288,6 +355,25 @@ public class SecurityService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 08. Under load, your @Async tasks start minutes late and memory keeps climbing. Why?
@@ -325,6 +411,15 @@ public class AsyncConfig {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### 09. You return a JPA entity straight from a controller and the endpoint fails with infinite recursion. Why?
@@ -339,6 +434,15 @@ public class AsyncConfig {
 > **Production Standards**:
 > 1. **Never expose JPA Entities directly via REST APIs**: Always map entities to **immutable DTO Records** (`OrderResponseDTO`).
 > 2. **Jackson Annotations (Hotfix)**: Place `@JsonIgnore` or `@JsonBackReference` on the child entity's parent field."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -378,6 +482,17 @@ spec:
             command: ["/bin/sh", "-c", "sleep 10"] # Wait for kube-proxy endpoint drain
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 # 🗄️ Part 3: Database Mechanics & Performance
@@ -402,6 +517,15 @@ OFFSET Pagination: [Scan 100,000 rows] ──► [Discard 100,000] ──► Ret
 Cursor Pagination: [B-Tree Seek to ID > 542100] ───────────────► Return 20 (Takes 10ms!)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
+
 ---
 
 ### 12. You read the same row twice in one transaction and get two different values. Is that a bug?
@@ -418,6 +542,16 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
 > 1. Elevate the isolation level to **`REPEATABLE READ`** (or `SERIALIZABLE`). PostgreSQL uses MVCC snapshots: Transaction A sees a static snapshot of the database taken at the start of its first query.
 > 2. Or acquire a shared lock using `SELECT ... FOR SHARE`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### 13. You delete 10 million old rows in one statement and replica lag jumps to an hour. What should you have done?
@@ -432,6 +566,16 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
 > 1. **Batch Chunking (Recommended for existing tables)**: Delete in small batches of 5,000 rows with a sleep interval to allow replicas to catch up:
 >    `DELETE FROM audit_logs WHERE id IN (SELECT id FROM audit_logs WHERE created_at < '2025-01-01' LIMIT 5000);`
 > 2. **Horizontal Range Table Partitioning (Architectural Fix)**: Partition by month (`PARTITION BY RANGE (created_at)`). Dropping 10 million old records becomes an instantaneous **$O(1)$ metadata DDL operation**: `DROP TABLE audit_logs_2024_q1;` generating zero WAL records."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -449,6 +593,18 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
 > 2. Configure an exponential retry policy (e.g., retry 3 times with 1s, 2s backoff).
 > 3. If processing fails after max retries, the `DeadLetterPublishingRecoverer` automatically publishes the failed message to a DLQ topic (`<topic-name>.DLT`), injects the exception stacktrace into Kafka headers, and **commits the original offset**, allowing partition consumption to resume."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ### 15. Your Kafka consumer keeps getting kicked out of its group and reprocessing messages. Nothing crashed. Why?
@@ -465,6 +621,16 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
 > 1. Reduce batch size: `max.poll.records = 50` (instead of 500).
 > 2. Increase processing window: `max.poll.interval.ms = 600000` (10 minutes).
 > 3. Offload heavy processing to an internal worker thread pool."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -485,6 +651,18 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
 > 1. **Batch API**: Replace 50 individual calls with 1 bulk call.
 > 2. **Local Caching**: Cache repetitive lookups.
 > 3. **Retry with Full Jitter**: Implement retries on idempotent read endpoints."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
 
 ---
 
@@ -508,6 +686,17 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
                      [PostgreSQL WAL Log] ──► [Debezium CDC] ──► [Kafka Topic]
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ---
 
 ### 18. Someone runs KEYS * on production Redis and every request freezes for seconds. Why?
@@ -521,6 +710,14 @@ Cursor Pagination: [B-Tree Seek to ID > 542100] ──────────�
 > 1. **Never use `KEYS` in production**: Use **`SCAN`** (cursor-based non-blocking iteration: `SCAN 0 MATCH user:* COUNT 100`).
 > 2. **Disable `KEYS` in `redis.conf`**:
 >    `rename-command KEYS ""` (Disables the command completely)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -557,6 +754,17 @@ public class ReportScheduler {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ### 20. You rename a field in your API response and every user on the old app version breaks. How should it have shipped?
@@ -569,6 +777,15 @@ public class ReportScheduler {
 >    `{"customerId": "123", "userId": "123"}`
 > 2. **Phase 2 (Deprecate & Migrate)**: Mark the old field `@Deprecated` in OpenAPI/Swagger docs and notify consumers. Upgrade mobile apps to read the new field.
 > 3. **Phase 3 (Contract)**: After analytics confirm 0% traffic on legacy client versions, safely remove the old field in the next major version (`/api/v2/`)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
 
 ---
 

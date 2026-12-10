@@ -41,6 +41,15 @@ Deep-dive explanations, 60-second verbal scripts, Spring Security filter chain m
                  [PostgreSQL / AWS RDS]
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### 2. End-to-End JWT Authentication Flow in Spring Security 6 / Spring Boot 3
@@ -88,6 +97,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+```
+
 ---
 
 ### 3. Authorization with RBAC & `@PreAuthorize`
@@ -106,6 +129,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 > ```
 > Under the hood, Spring AOP evaluates the SpEL (Spring Expression Language) expression against the user's `GrantedAuthority` collection in the `SecurityContext` before allowing method execution."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ### 4. Multi-Environment Configuration (`application.yml` Profiles)
@@ -117,12 +154,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 > 3. `application-prod.yml` pulls production connection strings and secrets dynamically from environment variables or AWS Secrets Manager.
 > 4. In Kubernetes, we inject `SPRING_PROFILES_ACTIVE=prod` via ConfigMaps."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 ---
 
 ### 5. Role of `@Configuration` vs `@Bean` & `proxyBeanMethods`
 #### 🎙️ 60-Second Verbal Script
 > "- **`@Configuration`**: Tags a class as a full Spring configuration class. By default, Spring wraps it in a CGLIB dynamic proxy (`proxyBeanMethods = true`) to enforce singleton semantics: calling an internal `@Bean` method directly from another `@Bean` method returns the existing container singleton instance rather than creating a duplicate object.
 > - **`@Bean`**: Placed on methods to register the returned object instance as a bean in the `ApplicationContext`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
 
 ---
 
@@ -134,12 +191,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 > 2. During `context.refresh()`, the `ServletWebServerApplicationContext` calls `createWebServer()`, programmatically instantiating Apache Tomcat, configuring connection pools, binding to port 8080, and mounting the `DispatcherServlet`.
 > 3. To switch to Jetty or Undertow, we simply exclude `spring-boot-starter-tomcat` and add `spring-boot-starter-undertow` in `pom.xml` or `build.gradle`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ### 7. `@ControllerAdvice` vs `@ExceptionHandler`
 #### 🎙️ 60-Second Verbal Script
 > "- **`@ExceptionHandler`**: An annotation placed on methods to catch and handle specific exception classes (e.g. `@ExceptionHandler(OrderNotFoundException.class)`). When used alone inside a specific Controller, it **only handles exceptions thrown by that individual controller**.
 > - **`@ControllerAdvice` / `@RestControllerAdvice`**: An interceptor component that applies `@ExceptionHandler` methods **globally across all controllers** in the entire application, serving as the central hub for standardized API error handling."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -149,3 +229,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 >
 > 1. **AWS RDS Aurora PostgreSQL**: Configured via standard JDBC URL and HikariCP. In Kubernetes (EKS), we authenticate using IAM Database Authentication or AWS Secrets Manager rotation.
 > 2. **Amazon S3**: Injected via `S3Template` or `S3Client`. We use S3 for generating pre-signed URLs, allowing mobile/web clients to upload large media files directly to S3 without saturating backend API memory."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```

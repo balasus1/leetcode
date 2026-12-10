@@ -23,6 +23,15 @@
 > 3. **`synchronized` keyword**: Ideal for simple, coarse-grained mutual exclusion when code blocks are small. Modern JVMs optimize it heavily with biased locking and lock coarsening.
 > 4. **`ReentrantLock` / `StampedLock`**: Chosen when advanced locking semantics are required: **timed lock acquisition (`tryLock(timeout)`)**, interruptible locks, fairness policies, multiple `Condition` queues, or **optimistic read validation via `StampedLock`** for read-heavy caches."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### 2. Production JVM Incident: High CPU & Long GC Pauses RCA
@@ -36,6 +45,16 @@
 > 3. **Inspect Thread Dumps (`jcmd <PID> Thread.print`)**: If thread dumps show multiple threads in `RUNNABLE` state inside `G1 Conc#0` or `VM Thread`, CPU is spent on garbage collection.
 > 4. **Generate & Analyze Heap Dump (`-XX:+HeapDumpOnOutOfMemoryError` or `jcmd GC.heap_dump`)**: Load the dump into Eclipse MAT. Check the **Dominator Tree** to identify the retaining GC Root (e.g. unbounded in-memory cache, unpaged database query returning 500,000 rows into memory, or unclosed connection leaks).
 > 5. **Remediation**: Tune memory allocation, add circuit breakers, paginate queries, or resize JVM heap parameters."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -77,6 +96,25 @@ public CompletableFuture<AggregatedDashboardResponse> getAggregatedDashboard(Str
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ### 4. `HashMap` vs `ConcurrentHashMap`: Internal Failure Mechanics
@@ -92,6 +130,17 @@ public CompletableFuture<AggregatedDashboardResponse> getAggregatedDashboard(Str
 > - It uses **Lock-Free CAS (`compareAndSet`)** to insert the first node in an empty bucket.
 > - For populated buckets, it synchronizes **only on the individual bucket's root node** (`synchronized(f)`), allowing concurrent writes across different buckets without blocking reads."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ### 5. Mitigating Retry Storms & Cascading Failures in Distributed Systems
@@ -106,3 +155,14 @@ public CompletableFuture<AggregatedDashboardResponse> getAggregatedDashboard(Str
 > 2. **Circuit Breakers (Resilience4j)**: Stop sending retries once downstream failure exceeds threshold (e.g. 50%), failing fast immediately.
 > 3. **Strict Retry Budgets**: Limit retries to a maximum of 10% of total incoming request volume.
 > 4. **Non-Retryable HTTP Statuses**: Only retry transient `503 Service Unavailable` or connection timeouts; **never retry `4xx Client Errors` or non-idempotent `POST` mutations without an Idempotency Key**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```

@@ -23,6 +23,16 @@ Deep-dive explanations, 60-second verbal scripts, Kubernetes yaml manifests, sto
 > | **Startup / Scaling** | Replicas launch and terminate in parallel | **Strict ordered launch (0 $\to$ 1 $\to$ 2) and reverse termination** |
 > | **Network Identity** | Single cluster IP via Service | **Headless Service** providing unique DNS records for each Pod |"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ### 2. Kubernetes Rolling Updates & Zero-Downtime Configuration
@@ -42,6 +52,16 @@ spec:
       maxUnavailable: 0
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ### 3. Docker Volumes vs Bind Mounts vs tmpfs
@@ -49,6 +69,16 @@ spec:
 > "- **Docker Volumes (`/var/lib/docker/volumes/`)**: Managed completely by Docker daemon. Completely isolated from host OS filesystem structure. Production standard for database persistence and backups.
 > - **Bind Mounts**: Maps an arbitrary file or directory on the host machine (`-v /Users/dev/code:/app`) into the container. Excellent for local live-reload development.
 > - **tmpfs Mounts**: Stored strictly in host memory (RAM), never written to disk. Used for ephemeral sensitive secrets or high-speed temporary caching."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -72,6 +102,16 @@ WITH RankedSalaries AS (
 SELECT dept_id, emp_id, emp_name, salary
 FROM RankedSalaries
 WHERE salary_rank = 2;
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -105,3 +145,11 @@ ORDER BY avg_department_salary DESC;     -- 5. Sort final results
 > 5. **`SELECT`**: Evaluates column expressions, aliases, and `ROUND()`.
 > 6. **`ORDER BY`**: Sorts the finalized projected rows.
 > 7. **`LIMIT / OFFSET`**: Restricts the returned page size."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```

@@ -52,6 +52,16 @@ def test_user_creation(clean_db_transaction):
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Modifying mutable state in a `session` or `module` scoped fixture without rolling it back. Test B will inherit state mutations from Test A, causing non-deterministic test order dependencies (flaky tests).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q82: How does `unittest.mock` work internally (`Mock` vs `MagicMock`), and how does `spec=True` prevent false-positive tests?
@@ -97,6 +107,15 @@ def test_payment_mock_validation():
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Mocking async coroutines with regular `Mock` instead of `AsyncMock`. Calling a regular `Mock` inside an `await` statement raises `TypeError: object MagicMock can't be used in 'await' expression`. Always use `AsyncMock` for coroutines.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["API / ML Request"] --> FastAPI["FastAPI + Pydantic Validation"]
+    FastAPI -->|"I/O Bound"| Async["asyncio Event Loop"]
+    FastAPI -->|"CPU Bound"| Pool["Multiprocessing / Vectorized C-Ext"]
+```
 
 ---
 
@@ -149,6 +168,14 @@ def run_deterministic_profile():
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Focusing on `ncalls` (number of calls) instead of `tottime`. A lightweight function called a million times in a tight loop is often normal; focus on high `tottime` operations where the CPU is actively blocked.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q84: How do you detect and hunt Memory Leaks in Python using `tracemalloc` and `objgraph`?
@@ -198,6 +225,14 @@ profile_memory_diff()
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Leaving `tracemalloc.start()` permanently running in production with deep tracebacks (e.g., 50 frames). Tracemalloc records metadata for every allocation, which can add 15% to 20% memory overhead of its own. Use it selectively during staging tests or temporary diagnostics.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q85: How does Python's Static Typing System work, and how do you use `Protocol`, `TypeVar`, and `ParamSpec` with MyPy?
@@ -245,6 +280,15 @@ def calculate_tax(subtotal: float, rate: float) -> float:
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using `Any` as an escape hatch when encountering complex types. Overusing `Any` creates a silent typing void: once a variable is typed as `Any`, MyPy stops verifying all downstream operations on that variable, defeating the purpose of static typing.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 ---
 
@@ -301,6 +345,25 @@ def unstable_network_call(endpoint: str) -> str:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to invoke the factory when default arguments are used (e.g., writing `@retry` instead of `@retry()`). If you omit the parentheses on a decorator factory, the target function is passed as the first configuration argument, causing hard-to-trace runtime `TypeError` crashes.
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q87: What are the different ways to implement the Singleton Pattern in Python, and which is the most idiomatic?
@@ -346,6 +409,25 @@ class EnterpriseConfig(metaclass=SingletonMeta):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Singletons make unit testing challenging if state is mutable. In test suites, always provide an explicit `_reset_for_testing()` method so tests can restore the singleton to a clean state between runs.
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -401,6 +483,20 @@ class OrderService:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Instantiating dependencies directly inside the service body (e.g., `self.client = SendGridEmailService()` inside `__init__`). This couples the class to concrete third-party APIs and makes unit testing without monkey patching impossible.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ---
 
 ### Q89: How do modern Python package and dependency managers (`uv`, `poetry`, `pip-tools`) work, and why is `uv` radically faster?
@@ -443,6 +539,14 @@ uv sync --frozen
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Committing `requirements.txt` with loose version ranges (e.g., `fastapi>=0.100.0`) instead of committing a frozen lockfile. A new transitive dependency release can break your production Docker build at 2 AM without any code changes. Always commit lockfiles.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -506,6 +610,15 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Running containers as `root` (the default). If an attacker finds a remote execution exploit, they gain root access to the container and potentially the host kernel. Always declare an explicit non-root user.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
+    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
+    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+```
+
 ---
 
 ### Q91: How do you implement Circuit Breakers and Fallbacks in Python microservices to prevent cascading failures?
@@ -568,6 +681,17 @@ class CircuitBreaker:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Retrying failed requests aggressively without a circuit breaker. Under an outage, thousands of client retries flood an already struggling database, guaranteeing it can never recover.
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### Q92: How do you manage Secrets and Configuration using `pydantic-settings` following 12-Factor App rules?
@@ -610,6 +734,15 @@ print("Unmasked when explicitly needed:", config.api_secret_key.get_secret_value
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Checking `.env` files into Git repositories. Always add `.env` to `.gitignore` and inject secrets in production via Kubernetes Secrets, AWS Secrets Manager, or HashiCorp Vault.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
 
 ---
 
@@ -654,6 +787,16 @@ def process_checkout(user_id: str, amount: float):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using synchronous span exporters (`SimpleSpanProcessor`). This sends trace data to the collector synchronously over HTTP on every single request, adding 20ms of network latency to every call. Always use `BatchSpanProcessor`, which buffers spans and flushes them asynchronously in a background thread.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -700,6 +843,14 @@ print("Safely decoded binary payload:", decoded_data)
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using `pickle` as a serialization format for Celery task brokers or Redis session stores accessible to multiple teams or services. If Redis is compromised, attackers can escalate to total container takeover via pickled payloads.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -755,6 +906,16 @@ spec:
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Omitting a `preStop` hook with `sleep 10`. When a pod is deleted, Kubernetes sends `SIGTERM` simultaneously while removing the pod from endpoint routing. Without a short sleep in `preStop`, the pod shuts down while in-flight network requests are still being routed to it, causing sudden HTTP 502 errors.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -813,6 +974,15 @@ async_safe_logger.info("Order processed successfully")
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Logging multi-megabyte request or response payloads in production. String formatting and JSON serialization of massive payloads will spike CPU and allocate millions of ephemeral strings in Python heap memory. Always truncate or sanitize payloads.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q97: How does Python's Garbage Collection interact with `fork()` and Copy-on-Write (CoW) memory in Linux?
@@ -855,6 +1025,16 @@ def gunicorn_master_pre_fork_hook():
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `gc.freeze()` inside child worker processes. It must be called in the **parent master process before forking** so that the frozen objects reside in the shared parent memory pages.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -900,6 +1080,16 @@ def process_webhook_event(event: dict) -> str:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Variable capture shadowing. In `case Point(x, y):`, `x` and `y` are new variable bindings, not equality checks against existing variables named `x` and `y`. To match against an existing constant, use a dotted name (e.g., `case Status.PENDING:`).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q99: How do you design and enforce API Contracts with Consumer-Driven Contract Testing (Pact) in Python?
@@ -937,6 +1127,15 @@ def test_verify_api_provider_contract():
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Testing exact data values instead of types and schemas. Contracts should assert types (e.g., `amount: integer`, `email: string`), not ephemeral values (e.g., `id: "123"`). Hardcoded value assertions make tests brittle to normal database state changes.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -993,3 +1192,11 @@ class ProductionAIService:
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Jumping straight into typing code without communicating or clarifying requirements. Interviewers evaluate communication, architectural trade-offs, and systemic thinking as much as syntax. Always talk through your mental model before typing.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```

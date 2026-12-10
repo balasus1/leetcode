@@ -48,6 +48,16 @@ if __name__ == "__main__":
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling synchronous blocking functions (e.g., `requests.get()`, `time.sleep()`, heavy hashing) directly inside an `async def` function. This halts the event loop, causing all concurrent HTTP connections to time out. Always offload blocking work via `asyncio.to_thread()`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q22: What are the differences between `asyncio.gather()`, `asyncio.wait()`, and Python 3.11+ `asyncio.TaskGroup`?
@@ -88,6 +98,15 @@ asyncio.run(structured_concurrency_demo())
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Setting `return_exceptions=True` in `asyncio.gather()` blindly. This hides failures by returning exceptions mixed into the result list, causing downstream code to crash with `AttributeError` when expecting valid objects.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
 
 ---
 
@@ -136,6 +155,15 @@ if __name__ == "__main__":
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Passing unpickleable objects (like active database connections, file handles, or lambdas) to `ProcessPoolExecutor`. Python raises `PicklingError: Can't pickle <class '...'>: attribute lookup failed`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q24: How does `asyncio.Lock` differ from `threading.Lock`, and why can't you mix them?
@@ -177,6 +205,15 @@ class AsyncSafeCache:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Creating an `asyncio.Lock()` at the module global scope before the event loop is instantiated. In Python <3.10, this locked to an implicit loop; in modern Python, it raises `RuntimeError: There is no current event loop`. Always instantiate locks lazily inside async initialization or factories.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q25: What is `uvloop`, why is it significantly faster than the default Python event loop, and when should you use it?
@@ -216,6 +253,16 @@ def enable_high_perf_event_loop():
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Expecting `uvloop` to speed up CPU-bound code or database query latency. `uvloop` optimizes event loop scheduling and network socket throughput; it does not accelerate slow SQL queries or Python business logic.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -265,6 +312,15 @@ if __name__ == "__main__":
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Putting massive objects (>100MB) onto a `multiprocessing.Queue`. The background feeder thread will cause major CPU spikes and memory bloat due to `pickle` buffering. Use `shared_memory` instead.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -325,6 +381,15 @@ if __name__ == "__main__":
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `sys.exit()` immediately inside a signal handler. This abruptly terminates the process, dropping ongoing database transactions without rollback and leaving orphaned locks in Redis.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q28: How do you prevent Race Conditions and Deadlocks in Python Multi-Threading?
@@ -377,6 +442,16 @@ def transfer(source: BankAccount, target: BankAccount, amount: float):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Acquiring locks inside callbacks or holding a lock while making an outbound HTTP request or database query. This creates cascading thread pool exhaustion across your entire backend.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -433,6 +508,14 @@ asyncio.run(run_pipeline())
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to call `queue.task_done()` after processing an item. If omitted, `await queue.join()` will hang indefinitely, freezing deployment pipelines and integration tests.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q30: How does Celery Distributed Task Queue architecture work, and how do you guarantee idempotency and retry backoff?
@@ -486,6 +569,14 @@ def process_payment(self, idempotency_key: str, amount: float):
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using default `acks_late=False`. Celery acknowledges the message from the broker the moment the worker picks it up. If the worker container is killed (OOM/K8s restart) midway through execution, the task is permanently lost. Always set `acks_late=True` for mission-critical tasks.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q31: What are Daemon Threads vs Non-Daemon Threads in Python, and how do they affect process termination?
@@ -532,6 +623,17 @@ print("Main thread exiting cleanly.")
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Relying on `daemon=True` as a shortcut to avoid writing clean thread shutdown logic. This frequently corrupts SQLite databases, partial Parquet writes, and local state files.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
 
 ---
 
@@ -586,6 +688,16 @@ asyncio.run(consume_stream())
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using a standard `for` loop over an async generator, which raises `TypeError: 'async_generator' object is not iterable`. You must use `async for`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q33: How do you detect, profile, and eliminate Event Loop Lag in a production Python Asyncio server?
@@ -624,6 +736,16 @@ async def monitor_event_loop_lag(interval: float = 0.5, threshold_ms: float = 50
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Confusing overall request duration with event loop lag. A request can take 2 seconds because it awaited a remote database, while event loop lag remains at 0ms because the thread was yielding cooperatively.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -680,6 +802,16 @@ if __name__ == "__main__":
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to call `shm.unlink()` when the master process shuts down. Unlike standard Python objects, OS shared memory persists in kernel space until explicit deallocation or system reboot, creating kernel memory leaks (`/dev/shm`).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### Q35: What is Coroutine Cancellation in Python Asyncio, and how do you handle `asyncio.CancelledError` properly?
@@ -723,6 +855,15 @@ async def process_order(tx_id: str):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Swallowing `CancelledError` inside an `except BaseException:` block without re-raising. This causes `asyncio.wait_for()` or `TaskGroup` to hang indefinitely waiting for the task to finish.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
 
 ---
 
@@ -773,6 +914,15 @@ asyncio.run(handle_request())
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using `asyncio.to_thread()` for CPU-intensive calculations. Because worker threads share the same CPython process, they remain bound by the GIL. For CPU-bound tasks, use `ProcessPoolExecutor`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### Q37: How do OS Signals (`SIGINT`, `SIGTERM`) interact with Python threading and the Asyncio Event Loop?
@@ -812,6 +962,16 @@ async def handle_termination(sig: signal.Signals):
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `loop.add_signal_handler()` on Windows. Windows does not support Unix signal file descriptors, raising `NotImplementedError`. On Windows, you must rely on console control handlers (`win32api.SetConsoleCtrlHandler`).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q38: What are Green Threads (Gevent/Eventlet), how do they differ from native Asyncio, and why has modern Python shifted to `async/await`?
@@ -845,6 +1005,15 @@ async def explicit_data_fetch(url: str) -> dict:
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Mixing Gevent monkey patching with native `asyncio` libraries in the same codebase. This corrupts event loop selectors and leads to unpredictable segfaults.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
 
 ---
 
@@ -903,6 +1072,16 @@ class RedisDistributedLock:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Releasing a distributed lock with a simple `redis.delete(lock_key)`. If a GC pause or network delay causes your lock TTL to expire, another worker acquires the lock; your naive `delete()` will delete the other worker's lock, causing catastrophic concurrent access.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q40: How do you safely manage Subprocesses asynchronously in Python with `asyncio.create_subprocess_exec`?
@@ -953,3 +1132,12 @@ async def run_safe_cli_tool(command: list[str], timeout_seconds: float = 10.0) -
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Reading from `proc.stdout.read()` directly without consuming `proc.stderr`. If the child process writes more than 64KB to stderr, the OS pipe buffer fills up, the child process blocks waiting for buffer space, and the parent hangs waiting for child exit—a classic OS pipe deadlock.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```

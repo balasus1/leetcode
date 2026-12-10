@@ -22,6 +22,21 @@ Production troubleshooting, CI/CD triage, Kubernetes log commands, enterprise ob
 > - **Single PUT Upload Limit**: Up to **5 Gigabytes (5 GB)** in a single HTTP PUT operation.
 > - **Multipart Upload**: Mandatory for objects larger than 5 GB, and highly recommended for any file exceeding 100 MB. Multipart upload breaks large files into up to 10,000 distinct parts (ranging from 5 MB to 5 GB each), uploading them concurrently in parallel with automatic retries per part."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ### 2. What to Do When a Production Deployment Pipeline Fails Midway
@@ -34,6 +49,15 @@ Production troubleshooting, CI/CD triage, Kubernetes log commands, enterprise ob
 > 4. **Cluster Diagnostics**: Run `kubectl describe pod` and `kubectl logs` to inspect `CrashLoopBackOff`, failed database Flyway migrations, or missing environment secrets in AWS Secrets Manager.
 > 5. **Fix & Blameless Post-Mortem**: Apply the fix in a hotfix branch, verify through staging, and conduct a post-mortem to add automated prevention guards."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ### 3. Where to Check CI/CD Pipeline Logs
@@ -42,6 +66,15 @@ Production troubleshooting, CI/CD triage, Kubernetes log commands, enterprise ob
 > - Navigate to the repository's **'Actions' tab** on GitHub.
 > - Select the specific failing workflow run triggered by the commit or pull request.
 > - Click on the failing job (e.g. `build-and-test` or `container-scan`), expand the failed step (e.g., `Run tests & JaCoCo`, `SonarQube Quality Gate`, or `Trivy Security Scan`), and inspect the live terminal output, stack traces, and exit codes."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -54,6 +87,16 @@ Production troubleshooting, CI/CD triage, Kubernetes log commands, enterprise ob
 > 3. **Pod Events & State**: `kubectl describe pod <pod-name> -n <namespace>` to see lifecycle events like `ImagePullBackOff`, `OOMKilled`, or failed Readiness/Liveness probes.
 > 4. **Namespace Events**: `kubectl get events -n <namespace> --sort-by='.metadata.creationTimestamp'`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ### 5. Centralized Production Logging Toolset
@@ -64,6 +107,16 @@ Production troubleshooting, CI/CD triage, Kubernetes log commands, enterprise ob
 > 2. **Grafana Loki + Promtail**: High-efficiency, cost-effective log aggregation that indexes metadata labels (like Kubernetes namespace and pod name) rather than full log text, seamlessly correlating metrics in Grafana dashboards.
 > 3. **AWS CloudWatch Logs Insights**: Managed AWS solution for querying container logs using SQL-like syntax with CloudWatch Alarms.
 > 4. **Datadog / Dynatrace**: Unified APM platforms correlating logs, distributed traces, and infrastructure metrics in a single pane of glass."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -127,4 +180,16 @@ public class MockVsSpyTest {
         assertEquals(50, spiedList.size());
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
 ```

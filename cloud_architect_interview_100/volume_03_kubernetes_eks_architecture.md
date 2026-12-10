@@ -48,6 +48,16 @@ resource "aws_eks_cluster" "banking_eks" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 22: Worker Node OS: Bottlerocket vs Amazon Linux 2023
@@ -63,6 +73,15 @@ resource "aws_eks_cluster" "banking_eks" {
 > 4. **No Direct SSH Access:** Traditional SSH is disabled. For emergency troubleshooting, Bottlerocket provides an out-of-band ephemeral admin container running in a separate user namespace accessed via AWS Systems Manager (SSM) Session Manager.
 >
 > The trade-off is debugging ergonomics: platform engineers cannot simply SSH and run ad-hoc shell commands. However, for a compliant, automated production environment, Bottlerocket is our undisputed gold standard."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
 
 ---
 
@@ -89,6 +108,15 @@ Client -> ALB -> Node 1 (NodePort) -> [iptables/kube-proxy Hop] -> Node 2 (Pod)
 
 IP MODE (Direct Single Hop):
 Client -> ALB ---------------------- Direct Pod IP --------------------> Pod
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
 ```
 
 ---
@@ -133,6 +161,16 @@ spec:
         name: keda-msk-iam-auth
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Question 25: Node Autoscaling: Karpenter v1 vs Kubernetes Cluster Autoscaler
@@ -151,6 +189,16 @@ spec:
 > **Consolidation Algorithm:** Karpenter continuously analyzes your cluster. If it notices that three pods across two $100/month nodes can safely fit onto a single $60/month node, it launches the cheaper node, cordons and drains the old nodes, and terminates them automatically.
 >
 > **Spot Interruption Handling:** Karpenter monitors AWS Spot Interruption Notifications via an SQS queue. When AWS issues a 2-minute Spot termination warning, Karpenter immediately provisions a replacement node and begins graceful Pod draining before the Spot instance is reclaimed."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -171,6 +219,15 @@ spec:
 > - **Use Cases:** Ideal for shared media assets, configuration stores, and legacy applications that require concurrent multi-pod file sharing.
 >
 > **Our Enterprise Rule:** For high-throughput transactional databases (like PostgreSQL, Kafka, or Elasticsearch running in containers), we mandate **EBS gp3** with Kubernetes Topology Spread Constraints pinning the stateful set to a specific AZ. For shared read/write directories, we use **EFS with provisioned throughput**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -225,6 +282,16 @@ spec:
               app: core-banking-service
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 28: AWS VPC CNI & Overcoming Subnet IPv4 Exhaustion
@@ -248,6 +315,16 @@ kubectl set env daemonset aws-node -n kube-system WARM_PREFIX_TARGET=1
 
 # Verify Pod allocation density on m5.large (jumps from 29 to 110 pods)
 kubectl describe daemonset aws-node -n kube-system | grep ENABLE_PREFIX_DELEGATION
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
 ```
 
 ---
@@ -279,6 +356,16 @@ spec:
       app: payment-api
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 30: Multi-Cluster Disaster Recovery with GitOps & Velero
@@ -294,3 +381,17 @@ spec:
 >    - Velero encrypts and stores backups in an S3 bucket with **AWS S3 Cross-Region Replication (CRR)** enabled to Singapore. EBS volume snapshots are replicated cross-region via AWS Backup.
 > 3. **Database Tier (Aurora Global Database):** Amazon Aurora PostgreSQL Global Database replicates transactions asynchronously from Mumbai to Singapore in **under 1 second (RPO < 1s)**.
 > 4. **Failover Execution (RTO < 5m):** When an incident is declared, we execute an automated AWS Route 53 Application Recovery Controller (ARC) routing control, promoting the Singapore Aurora cluster and shifting global DNS traffic to the Singapore ALB."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```

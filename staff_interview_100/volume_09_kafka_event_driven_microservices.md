@@ -38,6 +38,18 @@ heartbeat.interval.ms = 15000
 partition.assignment.strategy = org.apache.kafka.clients.consumer.CooperativeStickyAssignor
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
+
 ---
 
 ## Question 82: `CooperativeStickyAssignor` vs Eager `RangeAssignor`
@@ -59,6 +71,18 @@ partition.assignment.strategy = org.apache.kafka.clients.consumer.CooperativeSti
 > - Only the specific partitions that *must* migrate from one consumer to another are revoked and reassigned in Phase 2.
 >
 > During rolling deployments, 90% of partitions continue consuming and committing offsets with zero downtime, completely eliminating deployment processing blackouts."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
 
 ---
 
@@ -117,6 +141,18 @@ public class KafkaRetryConfiguration {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ## Question 84: Kafka Producer Exactly-Once Semantics (EOS) & Transactions
@@ -143,6 +179,18 @@ public class KafkaRetryConfiguration {
 >    `producer.commitTransaction()`
 >    Downstream consumers configured with `isolation.level=read_committed` will never see aborted or uncommitted messages, guaranteeing true end-to-end atomic stream processing."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ## Question 85: Combating Hot Partition Skew in Multi-Tenant Topics
@@ -162,6 +210,19 @@ public class KafkaRetryConfiguration {
 >    Notice that we do not salt randomly. By salting with `user_id % 8`, all messages for a specific user within Acme Corp still map deterministically to the exact same partition, preserving 100% causal in-order processing for that user's transactions.
 > 3. **Dedicated High-Volume Topics**:
 >    For tier-1 VIP tenants with contractual SLAs, we route their traffic to a dedicated isolated Kafka topic with higher partition counts, completely isolating their traffic from smaller tenants."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
 
 ---
 
@@ -184,6 +245,16 @@ public class KafkaRetryConfiguration {
 > We configure the **Kubernetes KEDA (Kubernetes Event-driven Autoscaling)** operator:
 > It monitors the Prometheus metric `kafka_consumergroup_lag`. If lag across the topic exceeds 5,000 messages for 2 minutes, KEDA triggers the Horizontal Pod Autoscaler (HPA) to scale consumer pods up to the maximum number of partitions."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Question 87: Kafka Log Compaction & Tombstone Handling
@@ -203,6 +274,16 @@ public class KafkaRetryConfiguration {
 > `ProducerRecord("user-states", "user_101", null)`
 >
 > When the cleaner encounters a tombstone, it retains the tombstone for `delete.retention.ms` (default 24 hours). This guarantees that consumers currently lagging or offline have a 24-hour window to read the tombstone and remove the record from their local state store before Kafka permanently purges the key from disk."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -231,6 +312,16 @@ public class KafkaRetryConfiguration {
 > In our CI/CD pipelines, every schema pull request executes a Schema Registry compatibility check:
 > `mvn schema-registry:test-compatibility`
 > If a PR deletes a field without a default value, the CI gate blocks the merge."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -296,6 +387,16 @@ public class ReactiveKafkaConsumerService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ## Question 90: Multi-Region Kafka Disaster Recovery: Active-Active vs MirrorMaker 2
@@ -317,3 +418,17 @@ public class ReactiveKafkaConsumerService {
 > 3. **Offset Translation**:
 >    Because partitions in Region B have different record compaction intervals and starting points, **Message Offsets do NOT match across regions** (Offset 50 in Region A might be Offset 82 in Region B).
 >    MM2 solves this by periodically emitting an offset translation mapping to `checkpoint` topics (`__consumer_offsets`). When failing over consumer groups from Region A to Region B, consumers use MM2's `RemoteClusterUtils.translateOffsets()` to resume consumption at the exact logical equivalent offset with zero data loss."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```

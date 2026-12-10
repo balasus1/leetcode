@@ -24,6 +24,17 @@ A comprehensive guide covering inter-service communication, distributed tracing,
 > 1. **Synchronous Communication (REST / gRPC / GraphQL)**: The calling service sends a request and blocks/waits for an immediate response. Ideal for real-time queries (e.g., querying product inventory during checkout). Drawbacks include **tight temporal coupling** and risk of cascading failures.
 > 2. **Asynchronous Communication (Event-Driven via Kafka / RabbitMQ / AWS SQS)**: The calling service emits an event or message to a broker and immediately returns. Downstream services consume the message at their own pace. This provides **loose coupling, temporal decoupling, peak-load buffering, and high fault tolerance**."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
+
 ---
 
 ### 2. Code Implementation: Asynchronous Communication via Kafka
@@ -73,6 +84,16 @@ public class EmailNotificationConsumer {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 3. Distributed Tracing: Trace ID & Span ID Propagation (OpenTelemetry)
@@ -86,6 +107,16 @@ public class EmailNotificationConsumer {
 > Modern frameworks use the **W3C Trace Context standard** via HTTP headers (specifically `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`).
 > In Spring Boot 3, **Micrometer Tracing + OpenTelemetry** automatically intercepts HTTP clients (Feign, RestClient) and Kafka message headers, injecting the Trace ID into MDC logs (`[order-service,traceId,spanId]`) and exporting to tools like **Jaeger, Zipkin, or AWS X-Ray**."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### 4. Kafka Partitions: Sizing, Ordering & Limits
@@ -95,6 +126,16 @@ public class EmailNotificationConsumer {
 > - **Ordering Guarantee**: Kafka guarantees message ordering **strictly within a single partition**, NOT across the entire topic. By providing a record key (e.g. `customerId`), Kafka hashes the key to ensure all events for that customer land in the exact same partition.
 > - **Consumer Group Scaling**: You cannot have more active consumers in a consumer group than partitions in a topic. Extra consumers will sit idle.
 > - **How many partitions?**: A single topic can easily support dozens or hundreds of partitions. However, excessive partitions (e.g. >10,000 per cluster) increase broker leader election time, file descriptors, and client memory."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -107,6 +148,16 @@ public class EmailNotificationConsumer {
 > 3. **Evaluate `max.poll.interval.ms`**: If message processing time exceeds `max.poll.interval.ms` (default 5 mins), the coordinator considers the consumer dead, triggers a **Rebalance Storm**, and revokes its partitions.
 >    - *Fix*: Increase `max.poll.interval.ms`, decrease `max.poll.records`, or offload heavy processing to worker pools.
 > 4. **Check for Poison Pills**: A malformed message failing deserialization. Configure `ErrorHandlingDeserializer` and route unprocessable records to a **Dead-Letter Queue (DLQ)**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -122,6 +173,16 @@ public class EmailNotificationConsumer {
 > **Zero Data Loss Configuration**:
 > We set Producer `acks=all` (or `-1`), Topic `min.insync.replicas=2`, and `replication.factor=3`. If the Leader crashes, ZooKeeper/KRaft automatically elects a new Leader from the ISR set with zero message loss."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 7. API Gateway: Role & Core Responsibilities
@@ -135,6 +196,16 @@ public class EmailNotificationConsumer {
 > 4. **Cross-Cutting Concerns**: SSL termination, CORS handling, compression, and request/response logging.
 > 5. **Resilience**: Integration with Circuit Breakers to return graceful fallback responses during service downtime."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### 8. Service Discovery with Netflix Eureka & Client-Side Load Balancing
@@ -145,6 +216,15 @@ public class EmailNotificationConsumer {
 > 2. **Heartbeats**: Microservices send periodic heartbeats (every 30s) to renew leases. If heartbeats stop, Eureka evicts the instance.
 > 3. **Client-Side Load Balancing**: The calling service (via Spring Cloud LoadBalancer or OpenFeign) caches the registry locally and performs Round-Robin load balancing directly on the client side, avoiding extra network hops through a central hardware load balancer."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 ### 9. Enterprise Rule Engines (Drools / Easy Rules)
@@ -152,3 +232,12 @@ public class EmailNotificationConsumer {
 > "A **Rule Engine** (like **Drools** or **Easy Rules**) is an expert system that separates complex, frequently changing business rules from application code.
 >
 > In our underwriting / loan approval service, instead of thousands of hardcoded `if-else` branches, we write rules in declarative DRL (Drools Rule Language) or decision tables (Excel). The Drools engine uses the **Rete Algorithm** to pattern-match facts (e.g. credit score, income) against rules in memory, allowing business analysts to modify approval thresholds without requiring code deployments."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
+    JVM --> Data["Transactional Core / Kafka"]
+    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+```

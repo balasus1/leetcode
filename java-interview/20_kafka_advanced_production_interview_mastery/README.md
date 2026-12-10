@@ -84,6 +84,16 @@ batch.size=32768
 linger.ms=10
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 02. What is the difference between a topic and a partition?
@@ -107,6 +117,16 @@ linger.ms=10
 #### ⚡ "What If" Scenarios & Interview Traps
 - **Interview Trap: "Can two consumers in the same consumer group read the same partition simultaneously?"**
   - **No.** Kafka enforces a strict invariant: a partition can be assigned to at most one consumer thread within a single consumer group. Allowing multiple consumers in the same group to pull from the same partition would destroy the in-order processing guarantee.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -162,6 +182,16 @@ public class OrderEventProducer {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 04. A topic has 3 partitions and 3 consumers in the same consumer group. How would you scale consumption further?
@@ -195,6 +225,16 @@ kafka-topics.sh --bootstrap-server localhost:9092 \
   --partitions 6
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 05. A topic has 10 partitions and 20 consumers in the same consumer group, subscribed only to this topic. What happens?
@@ -223,6 +263,18 @@ Idle Consumers:    C10  C11  C12  C13  C14  C15  C16  C17  C18  C19 (10 Idle Sta
 #### ⚡ "What If" Scenarios & Interview Traps
 - **What if you want all 20 consumers to receive every single message?**
   - Place each consumer into its **own unique consumer group** (`groupId = "consumer-" + UUID.randomUUID()`). This converts the architecture from a point-to-point worker queue into a **pub-sub broadcast model**.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
 
 ---
 
@@ -267,6 +319,18 @@ session.timeout.ms=45000       # 45 seconds
 heartbeat.interval.ms=15000    # 15 seconds (1/3 of session.timeout)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
+
 ---
 
 ### 07. How does Kafka maintain message ordering within a partition? Does it guarantee ordering across partitions?
@@ -292,6 +356,16 @@ Even within a single partition, message ordering can break on the **producer** i
 enable.idempotence=true
 max.in.flight.requests.per.connection=5  # Safe up to 5 with idempotence enabled!
 retries=2147483647
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -328,6 +402,16 @@ kafka-configs.sh --bootstrap-server localhost:9092 \
   --alter --add-config retention.ms=86400000,retention.bytes=10737418240
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 09. Can you delete a Kafka topic? What configuration controls topic deletion?
@@ -350,6 +434,16 @@ kafka-configs.sh --bootstrap-server localhost:9092 \
 ```bash
 kafka-topics.sh --bootstrap-server localhost:9092 \
   --delete --topic deprecated-orders-v0
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -389,6 +483,15 @@ spring:
         max.in.flight.requests.per.connection: 5
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 # 📌 Pillar 3: Failures and Duplicate Processing
@@ -417,6 +520,16 @@ spring:
 | **Message Ordering** | Strict FIFO **within partition** | Strict FIFO per queue (broken by priorities/retries) |
 | **Throughput** | $100\text{k} - 1\text{M}+$ msgs/sec per broker | $10\text{k} - 50\text{k}$ msgs/sec per node |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 12. What happens when a Kafka broker goes down? How do replication and leader election help?
@@ -440,6 +553,16 @@ spring:
 [Broker 1 (DEAD LEADER)]   ──(Crashed)──► Controller detects failure
 [Broker 2 (Follower in ISR)] ──(Elected)──► Promoted to NEW LEADER
 [Broker 3 (Follower in ISR)] ─────────────► Replicates from Broker 2
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -479,6 +602,18 @@ public class PaymentConsumer {
         }
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
 ```
 
 ---
@@ -533,6 +668,18 @@ public class KafkaConsumerConfig {
         return errorHandler;
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
 ```
 
 ---
@@ -592,6 +739,18 @@ public class DltReprocessingService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ### 16. What can cause duplicate messages or duplicate processing, and how do you prevent them?
@@ -649,6 +808,16 @@ public class IdempotentOrderConsumer {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 # 📌 Pillar 4: Microservices and Schema Evolution
@@ -690,6 +859,16 @@ Consumer Group: "inventory-group"    Consumer Group: "notification-group"
           auto-offset-reset: latest
     ```
   - Because each pod runs with a different group ID, every pod receives a full broadcast copy of the cache eviction event.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -762,6 +941,16 @@ Consumer Group: "inventory-group"    Consumer Group: "notification-group"
         </execution>
     </executions>
 </plugin>
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---

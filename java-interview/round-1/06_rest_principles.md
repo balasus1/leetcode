@@ -79,3 +79,13 @@ public class AccountController {
 > - **Safe Methods** (do not alter server state): `GET`, `HEAD`, `OPTIONS`.
 > - **Idempotent Methods** (multiple identical requests have the exact same effect as a single request): `GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`.
 > - **Non-Idempotent / Unsafe**: `POST`, `PATCH` (by RFC spec).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```

@@ -137,3 +137,11 @@ public class MeetingRoomsGreedy {
 ### 2. "How would you return the actual schedule/assignment of rooms to meetings?"
 **Answer:**
 > "Instead of storing just the end time in the heap, store a `Room` object containing `(roomId, availableAt)`. When polling/reusing a room, record `(meetingId -> room.id)` in an output mapping."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```

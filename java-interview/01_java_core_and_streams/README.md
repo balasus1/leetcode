@@ -27,6 +27,16 @@ This module covers deep-dive answers, 60-second verbal scripts, JVM bytecode mec
 > - **In Java 17 (LTS)**: **G1 GC** became drastically more efficient with parallel full-GC evacuation and proactive memory uncommitting back to the OS. Most importantly, **ZGC (Z Garbage Collector)** reached production maturity with concurrent thread-stack processing, bringing Stop-The-World (STW) pauses below **1 millisecond** even for multi-terabyte heaps.
 > - **In Java 21 (LTS)**: **Generational ZGC** (`-XX:+UseZGC -XX:+ZGenerational`) was introduced, dividing ZGC into young and old generations. This drastically reduces CPU overhead while maintaining sub-millisecond pauses, making it the premier choice for modern low-latency microservices."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### 2. What is Stream API & How It Works Internally
@@ -36,6 +46,14 @@ This module covers deep-dive answers, 60-second verbal scripts, JVM bytecode mec
 > Internally, a Stream is modeled as a **doubly-linked pipeline of `ReferencePipeline` stages (Ops)** using the **Spliterator** abstraction. It has two phases:
 > 1. **Intermediate Operations (`map`, `filter`, `flatMap`)**: These are **lazy**. They simply attach a new stateless or stateful `Sink` stage to the pipeline chain without iterating over elements.
 > 2. **Terminal Operations (`collect`, `forEach`, `reduce`)**: Trigger the actual execution. The Stream traverses the `Sink` chain in a single pass. Each element travels completely through all intermediate sinks (fusion) before the next element is processed, drastically optimizing cache locality and preventing temporary intermediary collections."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
 
 ---
 
@@ -55,6 +73,15 @@ streamSupplier.get().forEach(System.out::println);
 long count = streamSupplier.get().count(); // Works perfectly!
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### 4. Using Non-Thread-Safe Collections with Streams
@@ -66,6 +93,17 @@ long count = streamSupplier.get().count(); // Works perfectly!
 > To safely use streams with parallelism:
 > 1. **Avoid shared mutable state**: Use standard thread-safe reduction/collection collectors like `Collectors.toList()` or `Collectors.toConcurrentMap()`.
 > 2. **Concurrent Collections**: Wrap backing stores in `Collections.synchronizedList()` or use `CopyOnWriteArrayList` / `ConcurrentHashMap`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
 
 ---
 
@@ -82,6 +120,15 @@ long count = streamSupplier.get().count(); // Works perfectly!
 >
 > In production, we avoid `Executors.newFixedThreadPool` because its unbounded queue can lead to OutOfMemoryErrors under load; we configure custom `ThreadPoolExecutor`s with bounded queues and rejection policies."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### 6. Operator Overloading in Java
@@ -91,6 +138,14 @@ long count = streamSupplier.get().count(); // Works perfectly!
 > The language designers explicitly omitted operator overloading to prevent code obfuscation, maintain readability, and keep the compiler simple.
 >
 > The only built-in operator overloading in Java is the **`+` operator for `String` concatenation**, where `String + Object` is automatically desugared by the compiler into `StringBuilder.append()` (or `StringConcatFactory` via `invokedynamic` in Java 9+)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```
 
 ---
 
@@ -105,6 +160,14 @@ long count = streamSupplier.get().count(); // Works perfectly!
 > 4. **Checked Exceptions**: Can declare fewer or narrower checked exceptions, but **cannot declare new or broader checked exceptions**.
 > 5. **Static/Final/Private**: Cannot override `static` (which is method hiding), `final`, or `private` methods."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```
+
 ---
 
 ### 8. Try-with-Resources & `AutoCloseable` Internals
@@ -115,6 +178,15 @@ long count = streamSupplier.get().count(); // Works perfectly!
 >
 > Crucially, it handles **Suppressed Exceptions**: if the `try` block throws an exception AND `close()` also throws an exception, the primary exception is thrown to the caller while the closing exception is attached to it via `Throwable.addSuppressed()`, preventing exception masking."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### 9. Serialization through Inheritance (Parent vs Child)
@@ -124,6 +196,14 @@ long count = streamSupplier.get().count(); // Works perfectly!
 > 1. **Parent implements `Serializable`, Child extends Parent**: The Child class is **automatically Serializable** by inheritance. All fields in both parent and child are serialized.
 > 2. **Child implements `Serializable`, Parent DOES NOT**: The Child can be serialized, but during deserialization, the JVM requires the non-serializable Parent class to have an **accessible no-arg constructor**. The parent's fields are initialized via its no-arg constructor, NOT restored from the serialized stream."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```
+
 ---
 
 ### 10. `==` vs `.equals()` vs `hashCode()`
@@ -131,6 +211,15 @@ long count = streamSupplier.get().count(); // Works perfectly!
 > "1. **`==` operator**: Compares **memory references** for objects (whether both variables point to the exact same memory address in the heap) and primitive values.
 > 2. **`.equals()` method**: Defined in `java.lang.Object` (where default behavior is `==`), but overridden by classes like `String` or `User` to compare **logical equivalence / content equality**.
 > 3. **The `equals()` and `hashCode()` Contract**: If two objects are equal according to `equals()`, they **must produce the exact same integer `hashCode()`**. If overridden incorrectly, hash-based collections (`HashMap`, `HashSet`) will fail to find existing keys."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ref["a == b"] -->|"Compare Memory Addresses"| Ptr["True Only If Same Object"]
+    Obj["a.equals(b)"] -->|"Logical Value Check"| Hash["Same hashCode Required -> Same HashMap Bucket"]
+    Record["Java record: Auto equals + hashCode + toString"] --> Obj
+```
 
 ---
 
@@ -184,4 +273,13 @@ public class FindDuplicateFrequencies {
         // Number: 3 -> Appears 3 times
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
 ```

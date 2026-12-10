@@ -34,6 +34,25 @@ Think of a traffic light. It is allowed to be Red, Yellow, or Green. Sealed clas
 > 2. **Compiler Exhaustiveness Checking**: When paired with **Pattern Matching for `switch`**, the Java compiler knows every possible subtype. If all permitted subtypes are handled, the compiler does NOT require a fallback `default` branch and alerts you immediately if a new subtype is added without updating the switch logic.
 > 3. **Secure API Design**: Enforces closed algebraic data types (ADTs) at the bytecode level without having to declare classes `package-private` or rely on private constructors."
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 2. Virtual Threads (Java 21 Project Loom) & High-Load Request Handling
@@ -44,6 +63,15 @@ Think of a traffic light. It is allowed to be Red, Yellow, or Green. Sealed clas
 > - Millions of virtual threads can be spawned concurrently, consuming only a few kilobytes of heap memory.
 > - **Non-blocking Blocking I/O**: When a virtual thread executes a blocking operation (e.g., waiting for a Postgres SQL query, Kafka publish, or external REST API call), the JVM automatically **unmounts** the virtual thread from its underlying OS **Carrier Thread** (backed by `ForkJoinPool`), freeing that carrier thread to execute other virtual threads. Once the I/O completes, the virtual thread is seamlessly remounted.
 > - In Spring Boot 3.2+, enabling `spring.threads.virtual.enabled=true` allows embedded Tomcat to process tens of thousands of concurrent blocking requests with near-zero latency penalty."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
 
 ---
 
@@ -79,6 +107,14 @@ Optional<String> city = Optional.of(user)
         .map(Address::city);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
+
 ---
 
 ### 4. Garbage Collection Differences: Serial vs Parallel vs G1 vs ZGC
@@ -89,6 +125,16 @@ Optional<String> city = Optional.of(user)
 > | **Parallel GC** | Multi-threaded young & old | Maximum raw throughput | 200ms - Multiple seconds | Offline batch computing & data science |
 > | **G1 GC** | Multi-threaded region-based | Balanced latency & throughput | 10ms - 200ms (Configurable) | General enterprise web apps (Default in Java 9-21) |
 > | **ZGC (Java 21)**| Concurrent colored pointers | Ultra-low latency (< 1ms) | **< 1 millisecond** | High-frequency trading, massive heaps (up to 16TB) |"
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -103,6 +149,18 @@ Optional<String> city = Optional.of(user)
 > 3. `var` is strictly compile-time static typing; it is **NOT** dynamic typing like JavaScript.
 > 4. `var` cannot be used for method parameters, return types, or class member fields."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
+
 ---
 
 ### 6. `CopyOnWriteArrayList` vs `ArrayList`
@@ -111,6 +169,18 @@ Optional<String> city = Optional.of(user)
 > - **`CopyOnWriteArrayList`**: A thread-safe variant of `List` where all mutative operations (`add`, `set`, `remove`) create a **fresh cloned copy** of the underlying array.
 > - **Performance Characteristics**: Iteration is completely lock-free, extremely fast, and never throws `ConcurrentModificationException`. However, write operations are very expensive ($O(N)$ allocation).
 > - **Best Use Case**: Ideal for scenarios where **reads vastly outnumber writes** (e.g. keeping a list of event listeners or read-heavy system configuration caches)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
 
 ---
 
@@ -129,6 +199,15 @@ public CompletableFuture<UserProfileResponse> fetchUserProfileAsync(String userI
 
     return userFuture.thenCombine(ordersFuture, (user, orders) -> new UserProfileResponse(user, orders));
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
 ```
 
 ---
@@ -150,6 +229,14 @@ public CompletableFuture<UserProfileResponse> fetchUserProfileAsync(String userI
 > ```
 > It eliminates verbose `instanceof` type casting ladders and allows handling `null` directly as a case label."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### 9. Text Blocks (Multi-line Strings) for JSON / XML / SQL
@@ -168,6 +255,14 @@ String jsonPayload = """
         """.formatted("ORD-987", 250.75);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### 10. Immutability in Java & How to Enforce It
@@ -179,3 +274,15 @@ String jsonPayload = """
 > 2. Make all fields `private` and `final`.
 > 3. Do not provide any setter methods.
 > 4. Perform **Defensive Copying** in constructors and getters for any mutable fields (e.g. returning `Collections.unmodifiableList(new ArrayList<>(list))` or cloning `Date` instances)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```

@@ -37,6 +37,17 @@ Scalability is the ability of a system to handle increasing load without degradi
 | **Data Consistency** | Simple ACID transactions on single-node shared memory/disk. | Requires distributed consensus, eventual consistency, or 2PC/Sagas. |
 | **When to Use** | Small datasets, early MVPs, initial relational database engines. | High-traffic distributed SaaS, petabyte storage, high-availability tiers. |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+```
+
 ---
 
 ## 2. Load Balancing Architectures: L4 vs L7 & Anycast
@@ -91,6 +102,15 @@ A Load Balancer distributes incoming network traffic across multiple backend ser
 | **Key Technologies** | Google Maglev, Linux IPVS, AWS NLB, DPDK, HAProxy (TCP mode). | Envoy Proxy, Nginx, AWS ALB, Traefik, Cloudflare / Fastly reverse proxy. |
 | **Direct Server Return (DSR)** | **Supported**. Request goes via LB, response bypasses LB directly to client. | **Not Supported**. Both request and response must flow through L7 proxy. |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 ## 3. Direct Server Return (DSR) & Kernel Bypass (Maglev / DPDK)
@@ -117,6 +137,15 @@ In traditional reverse proxy architectures, asymmetric web traffic (small reques
 3. **Loopback Interface on Backend**: Backend node has `VIP` configured on its `lo` (loopback) interface (configured with `arp_ignore`). It decapsulates the packet and processes it locally as if it received it directly.
 4. **Direct Response**: Backend node transmits response directly to client's public IP using `Src IP = VIP`. The load balancer never sees egress traffic, scaling egress bandwidth to hundreds of gigabits.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 ## 4. Load Balancing Algorithms: Deep Dive & Trade-offs
@@ -142,6 +171,15 @@ In large-scale distributed clusters ($1,000+$ pods), centralized least-connectio
 - **Naive Random Routing**: Leads to maximum queue load of $\Theta(\frac{\log n}{\log \log n})$.
 - **Power of Two Choices (P2C)**: Pick two worker nodes completely at random. Query their queue depth/active connection count, and dispatch the request to the less loaded node.
 - **Result**: Drastically drops maximum queue length to $\Theta(\log \log n)$, providing near-optimal load distribution with zero centralized lock contention. Used natively in **Envoy**, **Nginx Plus**, and **Finagle**.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
 
 ---
 
@@ -191,6 +229,17 @@ Every cache server misses simultaneously, resulting in a **Cache Avalanche** and
   1. **Standard Deviation Reduction**: Load distribution variance drops to $\sigma \approx \frac{1}{\sqrt{V}}$.
   2. **Heterogeneous Hardware Sizing**: A powerful server with 64 cores and 256GB RAM can be assigned 512 virtual nodes, while an 8-core server receives 64 virtual nodes.
   3. **Graceful Failover Rebalancing**: When a physical node dies, its $V$ virtual nodes disappear from $V$ distinct ring locations. Its traffic is evenly absorbed across **all remaining nodes**, rather than dumping 100% of its load onto a single immediate downstream neighbor.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+```
 
 ---
 
@@ -264,6 +313,14 @@ export class ConsistentHashRing {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## 7. Global Traffic Management: Anycast BGP & GeoDNS
@@ -289,3 +346,12 @@ export class ConsistentHashRing {
 | **DDoS Absorption** | Absorbs multi-terabit volumetric DDoS by dispersing traffic across 300+ global edge POPs. | Vulnerable to direct IP target attacks; DNS cache poisoning. |
 | **TCP State Handling** | Route changes mid-TCP connection can cause TCP resets if edge servers do not synchronize connection tables. | Stable per resolved IP address during session life. |
 | **Best-Practice Architecture** | Deploy Anycast at the Edge for L4/L7 DDoS & TLS Termination $\rightarrow$ Proxy to regional backends over dedicated private cloud backbone. |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```

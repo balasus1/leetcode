@@ -56,6 +56,20 @@
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ## Question 52: IAM Roles for Service Accounts (IRSA) vs EKS Pod Identity
@@ -83,6 +97,15 @@ POD IDENTITY FLOW:
 [Java Pod] -> Queries Link-Local [eks-pod-identity-agent] -> Calls STS:AssumeRoleForPodIdentity -> Injects Temporary Credentials
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
+
 ---
 
 ## Question 53: AWS KMS Deep Dive: Envelope Encryption & Key Policies
@@ -103,6 +126,17 @@ POD IDENTITY FLOW:
 >
 > **KMS Key Policies & Root Lockout:**
 > Unlike other AWS resources, if a KMS Key Policy does not explicitly delegate control to the root account (`Principal: { "AWS": "arn:aws:iam::account:root" }`), no IAM policies in that account can grant access, resulting in complete, irreversible administrative lockout."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
 
 ---
 
@@ -152,6 +186,17 @@ spec:
         property: password
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
+
 ---
 
 ## Question 55: PCI-DSS 4.0 Compliance: Cardholder Data Environment (CDE) Isolation
@@ -170,6 +215,16 @@ spec:
 >    - **At-Rest:** All S3 buckets, EBS volumes, and Aurora databases are encrypted using dedicated Customer Managed KMS Keys (CMKs) with annual automatic rotation.
 > 4. **Immutable Audit Logging:**
 >    All AWS API activity is captured via multi-region **AWS CloudTrail**, streamed to an isolated Security Account S3 bucket protected with **S3 Object Lock (Compliance Mode WORM)**, guaranteeing logs cannot be altered or deleted by anyone—including the root account—for 365 days."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
 
 ---
 
@@ -227,6 +282,17 @@ spec:
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ## Question 57: Continuous Threat Detection & Automated Incident Remediation
@@ -244,6 +310,15 @@ spec:
 >    EventBridge triggers an incident-response Lambda function that executes deterministic containment within 15 seconds:
 >    - **For Compromised IAM Credentials:** Calls `iam:UpdateAccessKey` to deactivate the key and attaches an inline `DenyAll` policy to the IAM user/role.
 >    - **For Compromised EC2/EKS Worker Nodes:** Replaces the node's Security Group with an isolated **Quarantine Security Group** (which has zero ingress and zero egress rules), isolates the EC2 instance, takes an EBS snapshot for forensic analysis, and drains the node gracefully."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -265,6 +340,20 @@ spec:
 > **Preventing False Positives in Production:**
 > When deploying new WAF rules, we mandate deploying them in **Count Mode** for 14 days. We monitor CloudWatch metrics and analyze WAF sampled requests before switching action to **Block**."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ---
 
 ## Question 59: Zero-Trust East-West Encryption with Cilium Service Mesh & eBPF
@@ -283,6 +372,21 @@ spec:
 > - **Performance:** Traffic bypasses the TCP/IP stack overhead using eBPF socket layer enforcement, delivering wire-speed performance with sub-millisecond overhead.
 > - **Identity-Aware Security:** Cilium enforces L3/L4/L7 security policies based on cryptographic Kubernetes pod labels rather than volatile IP addresses."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant SvcA as Order Service Pod
+    participant EnA as Envoy Sidecar A
+    participant EnB as Envoy Sidecar B
+    participant SvcB as Ledger Service Pod
+    SvcA->>EnA: Plain HTTP localhost:8080
+    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
+    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
+    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
+    SvcB-->>SvcA: 200 OK over mTLS tunnel
+```
+
 ---
 
 ## Question 60: Forensic Containment of Compromised Cloud Instances
@@ -297,3 +401,13 @@ spec:
 > 3. **Capture Volatile Memory Dump:** We execute a memory dump using AWS Systems Manager (SSM) Session Manager or automated LiME (Linux Memory Extractor) scripts to capture RAM to an encrypted S3 bucket.
 > 4. **EBS Forensic Snapshot:** We invoke the EC2 API to take crash-consistent snapshots of all attached EBS volumes. We copy the snapshot to an isolated **Forensics AWS Account** and mount it as read-only to an analysis workstation.
 > 5. **Safe Pod Drain & Node Termination:** Once forensic artifacts are secured, remaining non-compromised pods are safely drained to alternate nodes, and the infected instance is terminated."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```

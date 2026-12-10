@@ -86,3 +86,13 @@ public class VipDiscountStrategy implements DiscountStrategy {
 > "Look for:
 > 1. Derived classes overriding parent methods with empty bodies or throwing `UnsupportedOperationException`.
 > 2. Code containing `if (object instanceof DerivedClass)` type-checking ladders before calling a method."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```

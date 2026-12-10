@@ -23,6 +23,16 @@ export function MainShell() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
+```
+
 ---
 
 ### Q152: How does Webpack 5 Module Federation work under the hood?
@@ -48,6 +58,17 @@ module.exports = {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
+    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
+    App -->|"SAML AuthnRequest / OIDC"| Okta
+    Okta -->|"Signed Assertion / JWT"| App
+    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+```
+
 ---
 
 ### Q153: What is the `shared: { singleton: true }` rule in Module Federation and why is it critical for React?
@@ -59,6 +80,17 @@ shared: {
   react: { singleton: true, eager: false, requiredVersion: '^19.0.0' },
   'react-dom': { singleton: true, eager: false, requiredVersion: '^19.0.0' }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
+    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
+    App -->|"SAML AuthnRequest / OIDC"| Okta
+    Okta -->|"Signed Assertion / JWT"| App
+    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
 ```
 
 ---
@@ -85,6 +117,16 @@ const lifecycles = singleSpaReact({
 export const { bootstrap, mount, unmount } = lifecycles;
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
+```
+
 ---
 
 ### Q155: How do Microfrontends communicate without Tight Coupling (EventBus / Custom Events / BroadcastChannel)?
@@ -103,6 +145,16 @@ export function useMfeListener(name, callback) {
     return () => window.removeEventListener(`mfe:${name}`, handler);
   }, [name, callback]);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
 
 ---
@@ -129,6 +181,16 @@ export function RouterConfig() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
+```
+
 ---
 
 ### Q157: How do you implement Component-Level Dynamic Pre-fetching on Mouse Hover?
@@ -144,6 +206,15 @@ export function NavLink() {
     </button>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
 ```
 
 ---
@@ -162,6 +233,17 @@ export function NavLink() {
 </script>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
+    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
+    App -->|"SAML AuthnRequest / OIDC"| Okta
+    Okta -->|"Signed Assertion / JWT"| App
+    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+```
+
 ---
 
 ### Q159: How do you isolate CSS and prevent style collisions across Microfrontends (Shadow DOM, CSS Modules, Tailwind Prefix)?
@@ -173,6 +255,16 @@ module.exports = {
   prefix: 'mfe-billing-', // Namespaces all generated utility classes!
   content: ['./src/**/*.{js,jsx}']
 };
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
 
 ---
@@ -190,6 +282,16 @@ export function IsolatedMicrofrontendWrapper({ children }) {
     </ErrorBoundary>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
 
 ---
@@ -213,6 +315,25 @@ optimization: {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q162: What is Version Skew and how do you handle backward compatibility in Microfrontend APIs?
@@ -224,6 +345,16 @@ emitMfeEvent('CART_UPDATED', {
   schemaVersion: '2.1',
   payload: { cartId: 'c_99', total: 150 }
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
 
 ---
@@ -242,6 +373,16 @@ test('renders standalone MFE widget with mocked shell props', () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
+```
+
 ---
 
 ### Q164: What is the overhead of Microfrontends and when is it an ANTI-PATTERN?
@@ -250,6 +391,16 @@ test('renders standalone MFE widget with mocked shell props', () => {
 ```javascript
 // Anti-Pattern: Single small team splitting 5 pages into 5 separate repos:
 // Monorepo (Turborepo / Nx) with shared packages is 10x faster and simpler!
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
 
 ---
@@ -264,4 +415,14 @@ const authBroadcast = new BroadcastChannel('mfe_auth');
 export function loginAcrossMfes(token) {
   authBroadcast.postMessage({ type: 'TOKEN_UPDATED', token });
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```

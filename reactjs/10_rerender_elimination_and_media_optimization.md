@@ -13,6 +13,17 @@ function Card({ user, onItemClick }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q212: How does State Colocation eliminate massive re-render trees in complex enterprise forms and dashboards?
@@ -24,6 +35,14 @@ function SearchInput({ onSearch }) {
   const [query, setQuery] = useState('');
   return <input value={query} onChange={e => { setQuery(e.target.value); onSearch(e.target.value); }} />;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -38,6 +57,20 @@ import db from '@/lib/db';
 export const getCachedProduct = cache(async (id) => {
   return await db.product.findUnique({ where: { id } });
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
 ```
 
 ---
@@ -66,6 +99,15 @@ export function ProductCatalog() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q215: How do you optimize Images with Cloudinary in React for Maximum Core Web Vitals (LCP/CLS) Performance?
@@ -89,6 +131,14 @@ export function OptimizedImage({ publicId, alt, width, height, isHero = false })
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q216: How do you implement Blur-Up Low-Quality Image Placeholders (LQIP) with Cloudinary and React?
@@ -109,6 +159,15 @@ export function ProgressiveImage({ publicId, alt, width, height }) {
     </div>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -137,6 +196,21 @@ export function HlsVideoPlayer({ publicId }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ### Q218: How do you use React 19 Native Resource Hints (`preload`, `preinit`, `preconnect`) to supercharge LCP Hero Images and Fonts?
@@ -154,6 +228,15 @@ export function HeroBanner({ publicId }) {
 
   return <img src={`https://res.cloudinary.com/my-cloud/image/upload/f_auto,q_auto,w_1200/${publicId}`} alt="Hero" />;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -181,6 +264,25 @@ export function LazyVideo({ src }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q220: How do Uncontrolled Form Inputs with `useRef` eliminate 100% of keystroke re-renders?
@@ -206,6 +308,14 @@ export function FastUncontrolledInput({ onSearch }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q221: What is Context Splitting and why is it superior to passing a single monolithic context object?
@@ -223,6 +333,15 @@ export function Provider({ children }) {
     </DispatchContext>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -244,6 +363,15 @@ export function TabContainer() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q223: What is the "Event Callback Ref" pattern (`useEvent`) and how does it guarantee permanent function identity?
@@ -257,6 +385,14 @@ export function useEvent(handler) {
   useLayoutEffect(() => { handlerRef.current = handler; });
   return useCallback((...args) => handlerRef.current(...args), []);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -273,6 +409,15 @@ export function useEvent(handler) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ### Q225: What is the Performance Cost of Prop Drilling vs. Context vs. Signals (Zustand)?
@@ -281,6 +426,14 @@ export function useEvent(handler) {
 ```javascript
 // Zustand fine-grained subscription bypasses intermediate component tree:
 const userAvatar = useUserStore(s => s.user.avatarUrl); // Re-renders ONLY on avatar change!
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -301,6 +454,14 @@ export async function uploadToCloudinary(file) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q227: What is Skeleton Dimension Locking and why is it required in Suspense fallbacks?
@@ -313,6 +474,15 @@ export async function uploadToCloudinary(file) {
 </Suspense>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q228: How do you eliminate re-renders in Window Resize and Scroll Event Handlers?
@@ -323,6 +493,17 @@ export async function uploadToCloudinary(file) {
 window.addEventListener('scroll', () => {
   document.documentElement.style.setProperty('--scroll-top', `${window.scrollY}px`);
 }, { passive: true });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -346,6 +527,14 @@ export function ImageLikeButton({ initialLikes, imageId, likeAction }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q230: What is the Enterprise Checklist for Zero-Waste React 19 Production Performance?
@@ -357,4 +546,12 @@ export function ImageLikeButton({ initialLikes, imageId, likeAction }) {
 // 2. Cloudinary f_auto, q_auto, responsive srcset
 // 3. fetchPriority="high" on Hero image
 // 4. @tanstack/react-virtual on large tables
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```

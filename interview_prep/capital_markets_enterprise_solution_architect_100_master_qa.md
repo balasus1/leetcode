@@ -196,6 +196,15 @@ public class OrderFlyweight {
 - **Q:** *('How do you debug an off-heap native memory leak in Java?', 'We use `-XX:NativeMemoryTracking=detail` coupled with `jcmd <pid> VM.native_memory baseline` and `jcmd <pid> VM.native_memory detail.diff`, alongside Linux tools like `jemalloc` and `valgrind`.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
+
 ---
 
 ## Q2: Lock-Free Concurrency & The LMAX Disruptor Pattern in High-Frequency FX Execution
@@ -263,6 +272,15 @@ public class OrderDisruptorEngine {
 - **Q:** *('When would you use `BusySpinWaitStrategy` vs `YieldingWaitStrategy`?', '`BusySpinWaitStrategy` offers the lowest latency by continuously spinning the CPU, but requires dedicated physical cores; `YieldingWaitStrategy` yields CPU cycles after spinning, making it safer in shared environments.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ## Q3: Distributed Consensus & Leader Election: Raft vs Kafka KRaft in Trading Infrastructure
@@ -304,6 +322,17 @@ metadata.log.max.record.bytes.between.snapshots=20000
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you handle network partitions between AWS Availability Zones in a 3-node KRaft quorum?', 'The isolated controller in the minority partition cannot achieve quorum ($1 < 2$) and ceases serving writes, while the majority partition of 2 controllers elects a leader and continues processing without data loss.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
+```
 
 ---
 
@@ -366,6 +395,16 @@ public void reservePosition(String accountId, String ccy, double notional) {
 - **Q:** *('What is the performance overhead of `SELECT FOR UPDATE` in Amazon Aurora PostgreSQL?', "Aurora's storage engine maintains row locks in memory; as long as transactions commit in under 5ms, throughput exceeds 20,000 TPS per instance with negligible row lock contention.")*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
+
 ---
 
 ## Q5: Zero-Copy Serialization: Simple Binary Encoding (SBE) vs Avro vs Protobuf in Market Data
@@ -417,6 +456,16 @@ public void reservePosition(String accountId, String ccy, double notional) {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you handle schema evolution in SBE?', 'SBE supports backward and forward compatibility through optional fields, block lengths, and `sinceVersion` XML attributes, allowing newer versions to append fields without breaking older decoders.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -473,6 +522,15 @@ public class TriangularArbitrageCEP {
 - **Q:** *('How does pre-trade risk checking avoid blocking the trading order path?', 'By using asynchronous speculative execution: risk validation runs in parallel with order routing; if risk checks fail, an immediate cancel/pull request is dispatched to the exchange within 1ms.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q7: Thread Starvation, False Sharing & CPU Cache-Line Padding in Multi-Core Java Trading Architectures
@@ -524,6 +582,15 @@ public class PaddedSequenceCounter {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How does thread CPU affinity (core pinning) improve trading latency?', 'Pinning threads to dedicated physical cores prevents OS thread migrations across CPU sockets, maximizing L1/L2 cache locality and eliminating NUMA remote memory access penalties.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -580,6 +647,18 @@ public class TradeAntiCorruptionLayer {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you maintain data consistency between Front Office trade capture and Middle Office risk engines?', 'We publish immutable TradeExecuted events to an Apache Kafka topic with a compaction policy; Risk consumers maintain real-time materializations using local RocksDB state stores.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
+    GW --> BFF["BFF Aggregator"]
+    BFF -->|"Orders Context"| S1["Orders Service + DB"]
+    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
+    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
+    Kafka -.->|"Subscribe"| S2
+```
 
 ---
 
@@ -646,6 +725,15 @@ public class FixChannelInitializer extends ChannelInitializer<SocketChannel> {
 - **Q:** *('How do you handle graceful socket draining when an EKS ingress pod is replaced?', 'We leverage Kubernetes preStop lifecycle hooks combined with TCP connection draining on the NLB: the pod stops accepting new FIX logins, completes active order sequences, and sends a FIX Logout (35=5) before terminating.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Q10: Memory Leak Detection & 24/7 JVM Garbage Collection Tuning for Continuous Trading
@@ -700,6 +788,16 @@ public class BoundedMarketRateCache {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How does `-XX:+AlwaysPreTouch` improve JVM predictability for low-latency trading engines?', 'It forces the OS to allocate and commit physical RAM pages for the entire heap during JVM startup, preventing costly OS page faults and memory paging during live trading operations.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -756,6 +854,20 @@ public class MultiRegionNetworkConstruct extends Construct {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('What compression algorithm is optimal for cross-region Kafka replication?', 'Zstandard (zstd) offers the highest compression ratio (up to 70% bandwidth reduction) with near-instantaneous CPU decompression speed, significantly lowering AWS inter-region data transfer costs.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
 
 ---
 
@@ -825,6 +937,18 @@ public class IdempotentTradeExecutionConsumer {
 - **Q:** *('How do you handle out-of-order state transitions (e.g., TradeFilled arrives before TradeAcknowledged)?', 'We maintain a finite state machine (FSM) in the database; events carrying earlier sequence versions are stored in an out-of-order staging table until preceding state dependencies resolve.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ## Q13: High-Throughput Token Bucket & Leaky Bucket Rate Limiting for Market Making APIs
@@ -887,6 +1011,16 @@ end
 - **Q:** *('How do you prevent rate-limiting checks from becoming a bottleneck during peak market surges?', 'We deploy Redis in-memory clusters on AWS with cluster sharding and read replicas, ensuring rate-limiting script evaluations complete in sub-300 microseconds.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ## Q14: Database Sharding & Partitioning Strategies for High-Volume Trade Repositories
@@ -939,6 +1073,17 @@ CREATE TABLE trades_2026_q1_p4 PARTITION OF trades_2026_q1 FOR VALUES WITH (MODU
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you manage unique constraints across partitioned tables in PostgreSQL?', 'PostgreSQL requires that the partition key be part of the primary key and unique constraint definitions, which is why `trade_date` is included in our composite primary key.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+```
 
 ---
 
@@ -1003,6 +1148,20 @@ public class DisasterRecoveryFailoverService {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you prevent split-brain routing in an automated multi-region failover?', "We configure Route 53 ARC safety rules (such as 'Assertion Rules') that enforce an assertion that exactly one regional routing control can be set to ON at any given millisecond.")*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
 
 ---
 
@@ -1084,6 +1243,16 @@ public class FxVwapStreamingEngine {
 - **Q:** *('How do you handle late-arriving ticks that arrive after the 10-second watermark window closes?', 'Ticks arriving past the watermark are dropped from the real-time aggregations to prevent unbounded state growth, but are captured in a raw historical Delta table for end-of-day reconciliation.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ## Q17: Medallion Lakehouse Architecture on AWS Databricks for OTC Derivatives Analytics
@@ -1137,6 +1306,17 @@ WHEN NOT MATCHED THEN
 - **Q:** *('What is Delta Time Travel and how does it support regulatory audit compliance?', "Delta Lake maintains a JSON transaction log (`_delta_log`), allowing quantitative risk auditors to query the exact state of the trade book at any historical millisecond using `SELECT * FROM table TIMESTAMP AS OF '2026-02-15 16:00:00'`.")*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
+
 ---
 
 ## Q18: Managing Backpressure and Worker Starvation in High-Throughput Kafka-Spark Pipelines
@@ -1188,6 +1368,15 @@ public class StreamingEngineConfiguration {
 - **Q:** *('What metric is the primary early warning indicator of backpressure failure?', 'The ratio of `batchDuration` to `batchInterval`; when `batchDuration / batchInterval > 1.0` for three consecutive batches, an auto-scaling event or critical alert must trigger immediately.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Q19: Schema Registry Governance with Apache Avro and Confluent/AWS Glue for Financial Events
@@ -1238,6 +1427,16 @@ public class StreamingEngineConfiguration {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How does the Kafka Avro Serializer use the 5-byte Magic Byte?', 'Byte 0 is always magic byte `0x00`, and bytes 1-4 represent the 32-bit integer schema ID; the deserializer reads the ID, fetches the exact schema from cache or registry, and deserializes without guessing fields.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -1303,6 +1502,17 @@ public class LateTradeEventAggregator {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you reconcile trades that were dropped because they arrived after the 15-second watermark?', 'Dropped late events are routed via a side-output stream into an append-only Delta reconciliation table; a nightly batch Spark job recalculates official end-of-day risk numbers using the complete dataset.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
 
 ---
 
@@ -1373,6 +1583,17 @@ public class DistributedMonteCarloVaR {
 - **Q:** *('How do you avoid RNG (Random Number Generator) correlation across Spark worker tasks in Monte Carlo simulations?', 'Each Spark partition task is seeded with a deterministic independent seed derived from `partitionId + globalRunEpoch`, ensuring independent random sequences without pseudo-random cross-correlation.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
+
 ---
 
 ## Q22: Databricks Delta Live Tables (DLT) & Data Quality Expectations for Regulatory Reporting
@@ -1420,6 +1641,17 @@ FROM STREAM(LIVE.bronze_trades);
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How does DLT maintain data lineage across transformations?', 'DLT builds an internal Directed Acyclic Graph (DAG) and logs metadata directly to Unity Catalog, tracking table-to-table lineage, schema evolutions, and data quality metrics for regulatory auditing.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
 
 ---
 
@@ -1475,6 +1707,17 @@ public class TradeArchiveAutoLoader {
 - **Q:** *('How does Auto Loader handle schema changes when incoming files introduce new trade fields?', 'Auto Loader supports `cloudFiles.schemaEvolutionMode` (`addNewColumns` or `rescue`), automatically adding new columns or stashing malformed/unexpected data in a `_rescued_data` column without dropping rows.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
+
 ---
 
 ## Q24: Data Lineage, BCBS 239 Compliance & Unity Catalog Governance on AWS
@@ -1520,6 +1763,16 @@ SET ROW FILTER filter_trader_desk ON (desk_id);
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('What is the 3-level namespace in Unity Catalog?', 'It organizes data as `catalog.schema.table` (e.g., `fx_trading.silver_cleansed.daily_trades`), replacing the legacy 2-level Hive metastore (`database.table`) and enabling multi-environment isolation.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
 
 ---
 
@@ -1582,6 +1835,17 @@ public class OptimizedTradeReconciliationJoin {
 - **Q:** *('What is the risk of broadcasting a dataset that is slightly too large?', 'If the broadcast dataset exceeds available driver memory or executor broadcast thresholds (`spark.sql.autoBroadcastJoinThreshold`), the driver will crash with an `OutOfMemoryError` during broadcast table serialization.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
+
 ---
 
 ## Q26: Partition Pruning & Z-Ordering on S3 Delta Lake for Multi-Asset Portfolio Queries
@@ -1633,6 +1897,16 @@ ZORDER BY (counterpartyLei, assetClass, bookId);
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How many columns can you effectively include in a Z-ORDER BY clause?', 'Typically 2 to 4 columns; beyond 4 columns, the dimensional curse dilutes clustering effectiveness, causing data skipping efficiency to degrade rapidly.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -1699,6 +1973,17 @@ public class BilateralCvaEngine {
 - **Q:** *('How does a netting set agreement reduce counterparty credit risk?', 'A netting agreement legally allows positive and negative mark-to-market positions between two counterparties to offset, dramatically reducing net exposure to a single net balance rather than gross obligations.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
+
 ---
 
 ## Q28: Exactly-Once Processing Semantics (EOS) from Kafka into Databricks Lakehouse
@@ -1759,6 +2044,18 @@ public class ExactlyOnceLakehousePipeline {
 - **Q:** *('Why must Kafka consumer `isolation.level` be set to `read_committed`?', 'Because transactional producers can abort transactions mid-flight; setting `read_committed` ensures consumers read only messages that were successfully committed by the transaction coordinator, filtering out aborted messages.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ## Q29: Change Data Capture (CDC) Ingestion from Oracle / PostgreSQL into Databricks using Debezium & MSK
@@ -1806,6 +2103,17 @@ public class ExactlyOnceLakehousePipeline {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('What happens if the Debezium replication slot in PostgreSQL is disconnected for an extended period?', 'PostgreSQL retains all WAL logs on disk until the replication slot advances; to prevent disk exhaustion, we configure `max_slot_wal_keep_size = 50GB` and set CloudWatch alerts on RDS storage capacity.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
 
 ---
 
@@ -1864,6 +2172,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "lakehouse_lifecycle" {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('When is the Photon engine NOT cost-effective in Databricks?', 'For workloads dominated by custom Python UDFs, RDD transformations, or non-vectorized native libraries where Photon cannot execute in native C++ and falls back to standard JVM execution while still charging higher DBU rates.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
+    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
+    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
+    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
+    Act2 --> SLO
+```
 
 ---
 
@@ -1933,6 +2252,15 @@ public class SpoofingDetectionEngine {
 - **Q:** *('How do you handle audit data retention for trade surveillance under regulatory rules?', 'Regulations require 7-year immutable audit storage; we sink raw surveillance alerts and order lifecycle events into Amazon S3 buckets protected by AWS S3 Object Lock in Compliance Mode (WORM - Write Once Read Many).')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q32: Designing High-Throughput Time-Series Feature Stores on AWS for Quantitative Trading
@@ -2001,6 +2329,15 @@ fs.publish_table(
 - **Q:** *('Why is Amazon DynamoDB optimal for the online feature store tier?', 'DynamoDB delivers single-digit millisecond read latencies at any scale with active-active global replication (Global Tables), ensuring algorithmic models receive features in sub-3ms across international trading hubs.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## Q33: Managing Cluster Failovers, Checkpoint Corruption & Replay in Mission-Critical Spark Streaming
@@ -2063,6 +2400,20 @@ public class ResilientStreamManager {
 - **Q:** *('How do you ensure state store consistency when migrating a Spark job to a newer Spark/Scala version?', 'RocksDB state format is binary-compatible across minor Spark versions; for major upgrades, we drain the streaming pipeline cleanly to zero lag, stop the stream, and restart with clean state.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ## Q34: Integrating Databricks Analytics with Operational Microservices: Low-Latency REST vs Kafka Query Models
@@ -2122,6 +2473,17 @@ public class AnalyticalGreeksConsumer {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you manage authorization between operational microservices and Databricks SQL endpoints?', 'We configure OAuth2 machine-to-machine tokens using AWS IAM and Databricks Service Principals, enforcing strict workspace SCIM identity federation.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
 
 ---
 
@@ -2185,6 +2547,17 @@ public class MultilateralNettingEngine {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How does the netting engine handle non-deliverable currencies (NDFs)?', 'Non-Deliverable Forwards (NDFs) settle in a convertible reserve currency (typically USD) based on the difference between the agreed forward rate and the published fixing rate, avoiding physical currency transfers.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
 
 ---
 
@@ -2291,6 +2664,16 @@ PROPERTIES
 - **Q:** *('When would you use Kafka log compaction (`cleanup.policy=compact`) instead of deletion?', 'For state topics like current account balances, exchange reference rates, and open trade snapshots, where consumers need to restore the latest known state per key upon startup.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ## Q38: The Transactional Outbox Pattern with Debezium and Kafka on Amazon Aurora PostgreSQL
@@ -2366,6 +2749,17 @@ public class TradeBookingService {
 - **Q:** *('How do you prevent the `outbox` table from growing unboundedly in PostgreSQL?', 'We configure a scheduled background partition drop or use a Debezium CDC delete-after-read configuration, ensuring committed outbox rows are truncated without holding table locks.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ---
 
 ## Q39: Kafka Exactly-Once Semantics (EOS): Idempotent Producers, Transactional Coordinators & Consumers
@@ -2429,6 +2823,18 @@ public class ExactlyOnceAllocationEngine {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('Why is `enable.idempotence=true` a prerequisite for Kafka transactions?', 'Because idempotence assigns a unique Producer ID (PID) and sequence numbers to every message batch, allowing the broker to deduplicate network retries at the partition level before transactional tracking begins.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
 
 ---
 
@@ -2503,6 +2909,25 @@ public class TradeSettlementWorkflowImpl implements TradeSettlementWorkflow {
 - **Q:** *('Why do choreographed sagas become unmanageable as workflows scale beyond 5 microservices?', "Choreography creates 'pinball architecture' where business logic is fragmented across multiple services with no single source of truth; tracking workflow status and handling cyclical failure loops becomes an operational nightmare.")*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## Q41: Dead-Letter Queues (DLQ), Non-Blocking Retries & Poison Pill Quarantine Patterns in Kafka
@@ -2567,6 +2992,18 @@ public class KafkaRetryConfiguration {
 - **Q:** *('Why should `JsonParseException` be marked as a non-retryable exception?', 'Because a syntactically invalid JSON payload will fail deserialization identically on every single attempt; retrying it wastes CPU cycles and delays subsequent valid trades in the partition.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ## Q42: Event Sourcing and CQRS for Position Tracking & Audit Lineage in Capital Markets
@@ -2628,6 +3065,16 @@ public class AccountPositionAggregate {
 - **Q:** *('How do you handle schema evolution of historical events in an append-only event store?', 'We use event upcasting: an upcaster intercepts historical events during deserialization and transforms older schema versions (v1) into current canonical schema structures (v3) in memory without altering the immutable raw database records.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
+
 ---
 
 ## Q43: Schema Evolution Strategies: Canary Consumer Rollouts, Version Invariant Encodings & Dual-Publishing
@@ -2679,6 +3126,16 @@ jobs:
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you prevent schema compatibility checks from becoming a bottleneck in developer CI pipelines?', 'We run local compatibility checks using embedded registry test harnesses in Maven/Gradle builds, giving developers instant 2-second feedback before pushing to remote repositories.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -2748,6 +3205,15 @@ class SafePositionLock {
 - **Q:** *('Should CPU-bound trading algorithms like Monte Carlo simulations use Virtual Threads?', 'No, Virtual Threads provide zero benefit for CPU-bound computation because they still require physical CPU cores; for CPU-intensive tasks, standard fixed thread pools matching physical core count remain optimal.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
+
 ---
 
 ## Q45: Microservices Communication: gRPC with HTTP/2 vs REST with HTTP/1.1 vs Asynchronous Kafka
@@ -2812,6 +3278,15 @@ message MarketQuote {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you load-balance gRPC traffic across Kubernetes pods on AWS EKS?', 'Because gRPC maintains long-lived TCP connections, traditional L4 load balancers send all traffic to a single pod; we deploy Envoy proxy or AWS App Mesh to perform Layer 7 gRPC request-level load balancing.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
 
 ---
 
@@ -2899,6 +3374,15 @@ components:
 - **Q:** *('How do you automatically detect breaking changes in OpenAPI specifications during CI/CD?', 'We use tools like `oasdiff` or `openapi-diff` in our GitHub Actions pipeline; if a PR removes a field, alters a data type, or introduces a new required parameter without a default, the build fails instantly.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
+
 ---
 
 ## Q47: Zero-Trust Enterprise Security on AWS: mTLS, OAuth2/OIDC, AWS PrivateLink & AWS CloudHSM
@@ -2955,6 +3439,27 @@ spec:
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you manage TLS certificate rotation across 500 microservice pods without downtime?', 'The Istio `istio-agent` runs as a sidecar, requesting short-lived certificates from HashiCorp Vault / AWS Private CA via SPIFFE/SPIRE; certificates rotate in memory every 12 hours without requiring pod restarts.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
 
 ---
 
@@ -3013,6 +3518,17 @@ public class CloudHsmTradeSigner {
 - **Q:** *('How do you handle CloudHSM disaster recovery across AWS regions?', "CloudHSM supports automated regional snapshot backups encrypted with an Ephemeral Backup Key (EBK); backups can be restored into a secondary AWS region's CloudHSM cluster to recover cryptographic keys.")*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
+
 ---
 
 ## Q49: Multi-Tenant Data Isolation in AWS: Shared Database with RLS vs Schema-per-Tenant vs Account-per-Tenant
@@ -3052,6 +3568,19 @@ CREATE POLICY tenant_isolation_policy ON public.trades
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you handle Kafka topic multi-tenancy across competing banking clients?', 'For high-volume clients, we allocate dedicated tenant topics (e.g., `prod.trades.tenantA.v1`) with separate AWS IAM policies; for shared topics, events carry signed tenant metadata and consumers enforce tenant context boundaries.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
 
 ---
 
@@ -3168,6 +3697,17 @@ public class ExternalCreditRiskClient {
 - **Q:** *('How does a Half-Open state work in a Circuit Breaker?', 'After the wait duration in OPEN state elapses, the circuit enters HALF-OPEN and permits a limited number of test calls; if these succeed, the circuit closes and resumes normal traffic; if they fail, it re-opens immediately.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## Q52: In-Memory Distributed Caching on AWS: Amazon ElastiCache Redis Clusters & Dual-Tier Caching
@@ -3239,6 +3779,16 @@ public class DualTierMarketDataCache {
 - **Q:** *('How does Redis Cluster Mode partition cache keys across nodes?', 'Redis Cluster partitions keys across 16,384 virtual hash slots using CRC16 hashing (`CRC16(key) % 16384`), allowing horizontal sharding and linear scale across up to 500 nodes.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 ---
 
 ## Q53: Managing Database Concurrency & Lock Contention in High-Throughput Trade Allocation (Aurora Serverless v2)
@@ -3281,6 +3831,16 @@ WHERE p.account_id = u.account_id
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How does Amazon Aurora Serverless v2 auto-scale under sudden trading allocation spikes?', 'Aurora Serverless v2 scales compute capacity dynamically in fine-grained increments of 0.5 Aurora Capacity Units (ACUs) in milliseconds without dropping database connections or restarting.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -3348,6 +3908,16 @@ spec:
 - **Q:** *('How do you handle Kafka consumers during a Canary rollout to prevent partition rebalance storms?', 'We configure Cooperative Sticky Assignor (`partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor`), which allows unchanged consumers to continue processing while only reassigned partitions undergo rebalancing.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Q55: Infrastructure as Code (IaC) Governance with Terraform & AWS CDK: Drift Detection & Automated Compliance
@@ -3402,6 +3972,15 @@ export class SecureTradingBucketConstruct extends Construct {
 - **Q:** *('What is Policy-as-Code (Open Policy Agent / Rego) and how does it enforce financial compliance?', "Policy-as-Code decouples compliance rules from application logic, evaluating JSON execution plans against formal policy rules (e.g., 'all RDS databases must have multi-AZ and KMS encryption enabled') before allowing deployment.")*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
+
 ---
 
 ## Q56: Microservices Observability on AWS: OpenTelemetry, CloudWatch, AWS X-Ray & Grafana Tracing
@@ -3455,6 +4034,16 @@ public class OpenTelemetryKafkaPropagator {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('What is the difference between Tail-Based Sampling and Head-Based Sampling in distributed tracing?', 'Head-based sampling decides whether to sample a trace at the initial ingress point (e.g., random 5%); tail-based sampling buffers the entire trace in an OTel collector collector node and samples 100% of traces that contain errors or exceed latency thresholds, maximizing diagnostic value while controlling storage costs.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -3518,6 +4107,16 @@ public class RealTimePnlCalculator {
 - **Q:** *('How do you guarantee that the PnL engine recovers accurately after an unexpected pod crash?', 'The position states in Redis are checkpointed hourly to Amazon Aurora; upon pod restart, the service loads the checkpoint and replays all `TradeExecuted` events from Kafka since the checkpoint offset.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ## Q58: High-Frequency Market Data Distribution with WebSockets & Server-Sent Events (SSE) on EKS
@@ -3572,6 +4171,19 @@ public class MarketDataWebSocketHandler implements WebSocketHandler {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('Why is Server-Sent Events (SSE) often preferred over WebSockets for read-only mobile trading apps?', 'SSE operates over standard HTTP/2, natively supports automatic client reconnection with `Last-Event-ID` tracking, and passes through corporate proxy firewalls without specialized WebSocket handshake configuration.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 ---
 
@@ -3632,6 +4244,20 @@ public class MarketDataWebSocketHandler implements WebSocketHandler {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *('How do you ensure chaos testing does not impact production trading clients?', 'We run chaos experiments either in dedicated pre-production staging environments under synthetic load, or in production during off-market weekend hours with synthetic canary transactions.')*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
 
 ---
 
@@ -3761,6 +4387,17 @@ public class CdmTradeLifecycleService {
 - **Q:** *How does ISDA CDM differ from FpML (Financial products Markup Language) in modern cloud architectures?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
+
 ---
 
 ## Q62: Trade Allocation Lifecycle: Block Trade Splitting, Average Pricing & Account Mapping
@@ -3846,6 +4483,15 @@ public class TradeAllocationEngine {
 - **Q:** *How do you rollback an allocation if one sub-account fails compliance checks while others pass?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q63: Trade Confirmation & Affirmation: SWIFT MT300/MT304 vs ISO 20022 MX vs FIX
@@ -3912,6 +4558,15 @@ public class ConfirmationMatchingEngine {
 - **Q:** *How do you handle affirmations when dealing with prime broker give-up agreements?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q64: Central Clearing Integration (LCH Clearnet, CME, DTCC) for OTC Swaps
@@ -3972,6 +4627,17 @@ public class CentralClearingGateway {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How do you manage CCP eligibility checks pre-execution versus post-execution?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
 
 ---
 
@@ -4039,6 +4705,17 @@ public class ClsNettingEngine {
 - **Q:** *How does the engine handle non-CLS eligible emerging market currencies (e.g., BRL, INR, CNH)?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
+
 ---
 
 ## Q66: Front-to-Back Reconciliation Architecture: Breaking Down As-Of Trades & Position Breaks
@@ -4100,6 +4777,17 @@ public class FrontToBackReconService {
 - **Q:** *What is the strategy for automating break resolution via self-healing workflows?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ## Q67: Regulatory Reporting Pipeline for MiFID II / MiFIR (RTS 22 / RTS 25 Clock Synchronization)
@@ -4156,6 +4844,17 @@ public class MifirTransactionReport {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *What architectural mechanisms prevent PII (Personally Identifiable Information) exposure when submitting National ID data for European traders?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
 
 ---
 
@@ -4229,6 +4928,17 @@ public class Part43PublicReportingService {
 - **Q:** *What is the disaster recovery strategy if DTCC SDR endpoints experience an outage during US trading hours?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
+
 ---
 
 ## Q69: EMIR Refit Reporting & Unique Trade Identifier (UTI) Generation Standard
@@ -4288,6 +4998,17 @@ public class UtiGeneratorService {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How does the engine handle UPI lookups from ANNA DSB (Association of National Numbering Agencies Derivatives Service Bureau)?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
 
 ---
 
@@ -4358,6 +5079,17 @@ public class TradeAggregate {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How does portfolio compression impact downstream trade reporting under EMIR and Dodd-Frank?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
 
 ---
 
@@ -4437,6 +5169,19 @@ public class CollateralOptimizer {
 - **Q:** *What is the failover strategy if custodian settlement networks (Euroclear/Clearstream) reject a collateral pledge?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ## Q72: Pre-Trade Credit Checking & Limit Allocation across Multiple Liquidity Hubs
@@ -4507,6 +5252,15 @@ public class PreTradeCreditCheckService {
 - **Q:** *How do you dynamically replenish regional credit buckets when a client closes out an offsetting position?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q73: Market Abuse Regulation (MAR) Insider Dealing & Front-Running Detection
@@ -4571,6 +5325,15 @@ public class FrontRunningSurveillancePipeline {
 - **Q:** *How do you integrate trader chat and audio transcriptions with trade telemetry for MAR investigations?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q74: Trade Surveillance: Off-Market Pricing & Wash Trading Detection on MSK
@@ -4634,6 +5397,15 @@ public class OffMarketPriceSurveillanceService {
 - **Q:** *How does the architecture prevent surveillance alert fatigue among compliance officers?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
+    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
+    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+```
+
 ---
 
 ## Q75: Architecture Decision Records (ADRs) & Technology Selection Governance in Capital Markets
@@ -4680,6 +5452,16 @@ We will migrate our primary event backbone to Amazon Managed Streaming for Apach
 - **Q:** *How do you prevent ADR reviews from becoming bureaucratic bottlenecks that slow down engineering velocity?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
+
 ---
 
 ## Q76: Architecture Review Board (ARB) Charter & Design Assurance Gateways
@@ -4714,6 +5496,16 @@ We will migrate our primary event backbone to Amazon Managed Streaming for Apach
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How do you automate Gate 2 and Gate 3 compliance checks within continuous deployment pipelines?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
 
 ---
 
@@ -4778,6 +5570,15 @@ static_resources:
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How do you mathematically prove that the new microservice produces identical financial calculations to the legacy monolith?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -4892,6 +5693,16 @@ spec:
 - **Q:** *How do you design an architecture to guarantee RPO=0 across two geographically separated AWS regions?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Q80: Multi-Region Active-Active Trade Booking with Zero Data Loss (RPO=0) on AWS
@@ -4954,6 +5765,20 @@ public class TradeRegionPartitionRouter {
 - **Q:** *How does regulatory capital calculation handle position data when trades are booked across different legal entities in different geographic regions?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ## Q81: Enterprise Reference Architecture & Technology Roadmap Governance
@@ -5009,6 +5834,15 @@ technology_radar:
 - **Q:** *How do you measure whether a technology should graduate from 'Trial' to 'Adopt'?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Q82: Software Bill of Materials (SBOM) & Open-Source Vulnerability Governance in Financial Services
@@ -5060,6 +5894,16 @@ tasks.register('verifyLicenseCompliance') {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How do you govern proprietary vendor binary libraries where open-source source code is unavailable?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
 
 ---
 
@@ -5113,6 +5957,15 @@ Compute Calculations (AWS EKS):
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How do you balance cost versus over-provisioning when designing for once-a-year market black swan events?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -5172,6 +6025,14 @@ resource "aws_msk_cluster" "trading_event_bus" {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *What automated policies do you implement to terminate orphaned cloud resources in lower development and testing environments?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -5322,6 +6183,16 @@ sequenceDiagram
 - **Q:** *How do you maintain continuous alignment as leadership and regulatory landscapes evolve?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
+
 ---
 
 ## Q88: Resolving Conflict Between Business Time-to-Market Urgency and Architectural Standards
@@ -5372,6 +6243,15 @@ technical_debt_agreement:
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *How do you distinguish between acceptable technical debt and catastrophic architectural non-negotiables?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -5518,6 +6398,15 @@ flowchart TD
 - **Q:** *How do you ensure that corrective action items from post-mortems are actually completed rather than deprioritized for new features?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Q92: Build vs Buy vs Partner Decision Framework for Capital Markets Trading Infrastructure
@@ -5555,6 +6444,14 @@ flowchart TD
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *What architectural patterns do you employ to prevent vendor lock-in when integrating commercial software?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Architecture Vision & Domain Events"] -->|"Strangler Fig + Build vs Buy Matrix"| Design["Event-Driven Core (Kafka + Bounded Services)"]
+    Design -->|"Paved Road Templates"| Exec["Incrementally Migrate & Measure SLOs"]
+```
 
 ---
 
@@ -5627,6 +6524,15 @@ public class BloombergMarketDataAclAdapter {
 - **Q:** *What is the failover protocol if both primary and secondary market data vendors experience simultaneous outages?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
+
 ---
 
 ## Q94: Managing Cross-Functional Architecture Governance with Enterprise Security and CISO Teams
@@ -5676,6 +6582,15 @@ module "secure_trade_storage_bucket" {
 - **Q:** *How do you enforce least-privilege IAM access across microservices communicating over event-driven Kafka topics?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Q95: Attracting, Hiring, and Evaluating Principal and Senior Engineers for Mission-Critical Systems
@@ -5711,6 +6626,15 @@ module "secure_trade_storage_bucket" {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *What strategies do you use to attract diverse senior engineering talent in a competitive market?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -5840,6 +6764,17 @@ flowchart LR
 - **Q:** *How would you approach a situation where the client's internal architects have different views from Acuity Analytics' recommended solutions?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
+    Bus --> MO["Middle Office (Match / Novation)"]
+    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
+    Bus --> BO["Back Office & T+1 Settlement"]
+    Bus --> Reg["EMIR / MiFID II Reporting"]
+```
+
 ---
 
 ## Q99: Behavioral STAR: Navigating a Project Where Requirements Shifted Radically Due to New Financial Regulations
@@ -5908,6 +6843,15 @@ public class BenchmarkRateEngine {
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
 - **Q:** *What architectural principles best prepare a system for unpredictable future regulatory changes?*
   - **A:** In my enterprise experience, this requires evaluating the exact regulatory SLA and data consistency model. For example, under strict regulatory audits (such as CFTC/ESMA or BCBS 239), we prioritize deterministic idempotency and immutable lineage over raw eventual consistency. We enforce automated schema evolution controls in the CI/CD pipeline and partition failover boundaries to isolate blast radius.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 

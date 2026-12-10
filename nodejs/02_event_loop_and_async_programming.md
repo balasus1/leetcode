@@ -37,6 +37,16 @@ The Libuv Event Loop executes in 6 main sequential phases. Between each phase, N
 5. **Check Phase**: Executes `setImmediate()` callbacks specifically.
 6. **Close Callbacks Phase**: Executes cleanup callbacks (e.g., `socket.on('close', ...)`).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q27: How do Microtasks (`process.nextTick`, `Promise.then`, `queueMicrotask`) interact with Event Loop phases?
@@ -68,6 +78,16 @@ setTimeout(() => {
 // Timer 2
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q28: What is Event Loop Starvation and how can recursive `process.nextTick` cause a Denial of Service (DoS)?
@@ -94,6 +114,16 @@ function safeChunkProcessing() {
   // do chunk of work
   setImmediate(safeChunkProcessing);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ---
@@ -130,6 +160,16 @@ fs.readFile('package.json', () => {
 // timeout
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q30: What is the difference between `unref()` and `ref()` on Timers and Sockets?
@@ -146,6 +186,16 @@ const pingTimer = setInterval(() => {
 
 // Process will exit cleanly when web server closes, without hanging on this timer
 pingTimer.unref();
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ---
@@ -166,6 +216,15 @@ process.on('unhandledRejection', (reason, promise) => {
 Promise.reject(new Error('Fatal DB Connection Drop'));
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ---
 
 ### Q32: What is the `uncaughtExceptionMonitor` event and how does it differ from `uncaughtException`?
@@ -180,6 +239,15 @@ process.on('uncaughtExceptionMonitor', (err, origin) => {
   fs.writeSync(2, `FATAL CRASH [${origin}]: ${err.stack}
 `);
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
 ```
 
 ---
@@ -212,6 +280,15 @@ emitter.on('data', (payload) => {
 ac.abort();
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q34: What is the difference between `EventEmitter.captureRejections` and standard error handling?
@@ -235,6 +312,18 @@ ee.on('error', (err) => {
 ee.emit('event'); // Automatically triggers 'error' event!
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 ---
 
 ### Q35: How does `Promise.all()`, `Promise.allSettled()`, `Promise.race()`, and `Promise.any()` behave under concurrency?
@@ -251,6 +340,20 @@ ee.emit('event'); // Automatically triggers 'error' event!
 // High-Scale Resilient Fetch with Promise.any
 const replicas = ['https://db-replica-1/data', 'https://db-replica-2/data'];
 const data = await Promise.any(replicas.map(url => fetch(url).then(r => r.json())));
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
 ```
 
 ---
@@ -289,6 +392,16 @@ const results = await asyncPool(5, tasks, async (id) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q37: How do you implement robust timeout and cancellation using `AbortController` and `AbortSignal`?
@@ -316,6 +429,16 @@ async function fetchWithTimeout(url, timeoutMs = 3000) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### Q38: What is `events.once()` and how does it convert EventEmitters to Promises?
@@ -338,6 +461,16 @@ async function waitForBoot() {
     console.error('Boot timed out or failed:', err);
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
 ```
 
 ---
@@ -368,6 +501,15 @@ legacyComplexFunction[util.promisify.custom] = (a, b) => {
 
 const promisified = util.promisify(legacyComplexFunction);
 const result = await promisified(2, 4); // { r1: 4, r2: 8 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -404,6 +546,16 @@ async function processUser(file) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ### Q41: How do Async Iterators (`for await...of`) work in Node.js streams and generators?
 **Answer:**
 Async iterators implement the `[Symbol.asyncIterator]` protocol, yielding Promises that resolve to `{ value, done }`.
@@ -428,6 +580,16 @@ async function processLargeLog(filePath) {
   }
   console.log(`Total Errors found: ${errorCount}`);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ---
@@ -456,6 +618,14 @@ function computeRaw() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ### Q43: What happens when an error is thrown inside a `setTimeout` callback?
 **Answer:**
 Because the `setTimeout` callback executes in a separate tick of the Event Loop (Timers phase), a `try / catch` block surrounding the `setTimeout` call **cannot catch** errors thrown inside the callback.
@@ -481,6 +651,15 @@ try {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q44: What are `queueMicrotask()` and `process.nextTick()` and how do they differ?
@@ -502,6 +681,16 @@ process.nextTick(() => console.log('3: process.nextTick B'));
 
 console.log('Sync End');
 // Output: 1: Sync -> Sync End -> 2: nextTick A -> 3: nextTick B -> 4: queueMicrotask -> 5: Promise.then
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ### Q45: What is the "Zalgo" problem and why must asynchronous APIs always be consistently asynchronous?
@@ -535,6 +724,16 @@ function getSafeUserData(userId, callback) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q46: How does Node.js handle Timer Drift and Timer Coalescing?
@@ -557,6 +756,15 @@ setTimeout(() => {
 // Unref prevents timer from keeping the event loop alive:
 const keepAliveTimer = setInterval(() => {}, 60000);
 keepAliveTimer.unref(); // Node process will exit if no other work remains
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
 ```
 
 ### Q47: How do you implement a robust Circuit Breaker pattern in Node.js?
@@ -609,6 +817,17 @@ class CircuitBreaker {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### Q48: What is the difference between `Promise.resolve().then(...)` and `new Promise(executor)` execution?
@@ -628,6 +847,15 @@ new Promise((resolve) => {
 console.log('3. End');
 
 // Output order: 1 -> 2 -> 3 -> 4
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
 ```
 
 ---
@@ -654,6 +882,16 @@ setInterval(() => {
 ```
 If `p99 > 50ms`, the application is executing blocking synchronous CPU tasks or processing large JSON payloads on the main thread.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q50: What are Top-Level Await gotchas and how does it affect dependency graph execution?
@@ -668,4 +906,12 @@ export const connection = await createDbPool(); // Blocks all importing modules 
 
 // server.mjs
 import { connection } from './db.mjs'; // Will not execute until createDbPool() finishes
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```

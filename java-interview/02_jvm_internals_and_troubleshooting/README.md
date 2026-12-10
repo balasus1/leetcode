@@ -28,6 +28,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > - **Stack Memory**: Each thread has its own private Stack. It stores short-lived primitive local variables and object reference pointers within **Stack Frames** for active method calls. Memory allocation is strictly LIFO (Last-In-First-Out), extremely fast, and automatically reclaimed as methods return. Stack overflow triggers `StackOverflowError`.
 > - **Heap Memory**: Shared across all threads in the JVM. It stores all instantiated **Objects, Arrays, and their instance variables**. Memory is dynamically allocated at runtime via `new` and is managed automatically by the **Garbage Collector**. If the heap runs out of memory, it throws `OutOfMemoryError: Java heap space`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### 2. JVM Memory Model (JMM) Architecture
@@ -40,6 +50,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 5. **Native Method Stacks**: Thread-private memory for JNI (C/C++) native library executions.
 >
 > The **Java Memory Model (JMM)** also defines the specification for thread synchronization, memory visibility via `volatile`, and the **Happens-Before** relationship."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -54,6 +74,17 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 >    - **Resolution**: Transforms symbolic references in the constant pool into direct memory references.
 > 3. **Initialization**: The JVM executes the class's static initializers (`static {}` blocks) and assigns user-defined initial values to static variables (`<clinit>` method)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ### 4. Garbage Collection Deep-Dive: G1 GC vs ZGC vs Serial GC
@@ -64,6 +95,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 2. **G1 GC (Default in Java 9-21)**: Partitions the heap into equal-sized regions (~2048 regions). It predicts pause times and prioritizes collecting regions with the most garbage ('Garbage-First') within a target pause time (e.g. `-XX:MaxGCPauseMillis=200`).
 > 3. **ZGC / Generational ZGC (`-XX:+UseZGC -XX:+ZGenerational`)**: A concurrent, region-based, colored-pointer collector using load barriers. Performs almost all marking, relocation, and compaction **concurrently with application threads**, guaranteeing **sub-millisecond STW pause times** (< 1ms) even on 16TB heaps."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### 5. What Triggers a Full GC?
@@ -73,6 +114,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 2. **Metaspace Exhaustion**: Metaspace reaches its configured `MaxMetaspaceSize` threshold, forcing GC to unload unused classloaders.
 > 3. **Explicit `System.gc()`**: Invocation by code or third-party libraries (can be disabled via `-XX:+DisableExplicitGC`).
 > 4. **Humongous Object Allocation**: Large objects exceeding 50% of G1 region size failing contiguous region allocation."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -87,6 +138,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 4. Lingering event listeners and observer registrations.
 >
 > We identify memory leaks by observing a **sawtooth GC pattern** in Prometheus/Grafana where heap usage baseline steadily creeps up after each Full GC until an OOM occurs."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -103,6 +164,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 2. Check the **Dominator Tree** to find which top-level root objects retain the largest chunk of memory.
 > 3. Inspect **Incoming and Outgoing References** to trace back to the retaining GC Root."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### 8. JIT Compiler & Tiered Compilation (C1 / C2)
@@ -114,6 +185,17 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > - **Tiers 1-3 (C1 Client Compiler)**: Quickly compiles bytecode into optimized native code with profiling instrumentation, optimizing startup latency.
 > - **Tier 4 (C2 Server Compiler)**: Analyzes profiling data collected by C1 to perform aggressive, deep optimizations (method inlining, loop unrolling, escape analysis, dead-code elimination) for maximum peak throughput."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ### 9. Escape Analysis & Scalar Replacement
@@ -123,6 +205,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > If the JIT proves an object does NOT escape:
 > 1. **Scalar Replacement**: The object is not allocated on the heap at all; its primitive fields (scalars) are broken down and stored directly in CPU registers or stack frames, eliminating GC allocation overhead.
 > 2. **Lock Elimination**: Synchronization locks on non-escaping objects (e.g. `StringBuffer` in a local method) are stripped away completely."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -135,6 +227,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > | **Risk** | Frequent `OOM: PermGen space` | Rarely throws OOM unless class leak occurs |
 > | **Tuning Flag** | `-XX:MaxPermSize=256m` | `-XX:MaxMetaspaceSize=512m` |"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### 11. Troubleshooting `OutOfMemoryError` (OOM Root Causes)
@@ -145,6 +247,16 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 3. **`GC overhead limit exceeded`**: JVM spent >98% of total CPU time doing GC and reclaimed <2% of heap.
 > 4. **`Direct buffer memory`**: Off-heap native memory exhausted (e.g. Netty or DirectByteBuffers not released).
 > 5. **`Unable to create new native thread`**: OS process limit (`ulimit -u`) reached or native memory exhausted."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -162,6 +274,14 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 >    ```
 > 5. **Root-Cause**: Inspect the stack trace for infinite loops, intensive regex matching, hashmap concurrency thrashing, or high GC threads (`VM Thread` / `G1 Conc#0`)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### 13. JVM Performance Analysis Toolset
@@ -171,3 +291,14 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 > 2. **Async-Profiler**: Non-intrusive sampling profiler that avoids JVM safepoint bias to generate Flame Graphs for CPU and memory allocations.
 > 3. **Arthas (Alibaba)**: Interactive live CLI tool to watch method execution arguments, return values, and trace latency in running containers without restarting.
 > 4. **Prometheus + Micrometer + Grafana**: Continuous monitoring of JVM metrics (`jvm.memory.used`, `jvm.gc.pause`, `jvm.threads.live`)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```

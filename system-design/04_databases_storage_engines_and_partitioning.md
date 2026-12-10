@@ -28,6 +28,16 @@
 | **Scaling Architecture** | Single write primary + read replicas. | Multi-master decentralized ring (Leaderless). | Primary-secondary replica sets with mongos routers. | Raft/Paxos consensus groups per shard. |
 | **Best Fit Use Cases** | Core financial ledgers, inventory, complex relational reporting. | High-throughput telemetry, user sessions, chat message history. | Dynamic catalogs, user profiles, content management. | Global banking, multi-region SaaS requiring strong ACID. |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
+
 ---
 
 ## 2. Storage Engine Internals: B+Tree vs LSM-Tree vs WAL
@@ -70,6 +80,16 @@ The underlying storage engine dictates whether a database is optimized for **bla
 3. **Compaction (Size-Tiered vs Leveled)**:
    - Background threads continuously merge smaller SSTables into larger sorted runs at higher levels ($L_1, L_2, \dots$), eliminating duplicate overwritten keys and deleted items marked with **Tombstones**.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    W1["WAL Append (B+Tree)"] --> Page["Update 8KB Page In-Place
+(Fast Point/Range Reads)"]
+    W2["Commit Log (LSM-Tree)"] --> Mem["MemTable (RAM SkipList)"]
+    Mem -->|"Flush Immutable"| SST["SSTables + Bloom Filters + Compaction"]
+```
+
 ---
 
 ## 3. Database Indexing: Mechanics & Query Optimization
@@ -95,6 +115,15 @@ If you create a composite index on `(tenant_id, status, created_at)`:
 - `WHERE tenant_id = 'A' AND status = 'ACTIVE'` $\rightarrow$ **FULL INDEX SCAN USED** (High efficiency).
 - `WHERE tenant_id = 'A' AND created_at > '2026-01-01'` $\rightarrow$ **PARTIAL SCAN** (Uses index for `tenant_id`, filters `created_at` in memory).
 - `WHERE status = 'ACTIVE'` $\rightarrow$ **INDEX UNUSABLE** (Breaks leftmost prefix; triggers full table scan).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Search Query"] -->|"Prefix < 50ms"| Trie["Redis / In-Memory Trie Top-K"]
+    Q -->|"Full-Text"| Coord["OpenSearch Coordinator"]
+    Coord -->|"Scatter-Gather"| Shards["Inverted Index + Vector Shards"]
+```
 
 ---
 
@@ -124,6 +153,17 @@ When database size exceeds a single machine's storage capacity or write IOPS, da
 
 - **Single-Shard Query**: `SELECT * FROM orders WHERE user_id = 42;` $\rightarrow$ Router hashes `user_id`, sends request to **exactly 1 shard**. Latency: $\sim 2\text{ms}$.
 - **Cross-Shard (Scatter-Gather)**: `SELECT * FROM orders WHERE status = 'PENDING';` $\rightarrow$ Router must broadcast query to **all 100 shards simultaneously**, await all responses, and merge results in memory. Latency: **P99 of the slowest shard in the fleet**.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+```
 
 ---
 
@@ -172,3 +212,17 @@ $$\text{Strong Consistency Condition:} \quad W + R > N$$
 
 1. **Read Repair**: When a client performs a quorum read ($R=2$) and detects Node 3 has stale data, the client or coordinator asynchronously pushes the latest version to Node 3.
 2. **Anti-Entropy with Merkle Trees**: Background synchronization processes compare cryptographic Merkle Trees (Hash Trees) representing key ranges. Nodes only transfer ranges where tree root hashes differ, reducing replica sync bandwidth by $99.9\%$.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```

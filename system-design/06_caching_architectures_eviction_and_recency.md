@@ -30,6 +30,15 @@ A resilient distributed architecture deploys multi-tier caching at every layer o
 +---------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ## 2. Caching Strategies: Write-Through vs Write-Behind vs Cache-Aside
@@ -71,6 +80,16 @@ In distributed high-concurrency environments, **always Invalidate (Delete) the c
 +---------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ## 3. Cache Eviction Policies: LRU vs LFU vs ARC vs TinyLFU
@@ -96,6 +115,16 @@ In distributed high-concurrency environments, **always Invalidate (Delete) the c
 |    - Employs Count-Min Sketch (probabilistic frequency tracking) + 1% Window LRU admission filter.|
 |    - Achieves theoretical optimal hit ratios with 8x lower memory footprint than standard LFU.    |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
 ```
 
 ---
@@ -134,6 +163,19 @@ Where:
 - $\text{random}(0, 1)$ = Uniform floating point random number $(0, 1]$.
 
 As time approaches expiration ($\text{Expiry} - \text{Now} \rightarrow 0$), the probability of triggering early recompute smoothly approaches $100\%$. **Only 1 thread performs the compute** while all other $9,999$ threads continue reading the existing valid cache value with zero latency.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
 
 ---
 
@@ -193,4 +235,17 @@ export class BloomFilter {
     return true; // PROBABLY IN SET (Within false-positive probability p)
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
 ```

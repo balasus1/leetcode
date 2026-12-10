@@ -46,6 +46,15 @@ async def minimal_asgi_app(scope, receive, send):
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Running Uvicorn directly in production with `--reload` or without a process manager like Gunicorn. Uvicorn alone lacks zero-downtime rolling restart capabilities and worker crash recovery mechanisms.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q42: How does FastAPI's Dependency Injection (`Depends`) work internally, and how does it manage request lifecycles?
@@ -100,6 +109,20 @@ async def list_items(
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Performing heavy database commits or file writes in the code *after* `yield` in a dependency. If an exception occurs in that post-yield phase, the HTTP response has already been dispatched to the client with a `200 OK`, masking the silent backend failure.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ---
 
 ### Q43: What architectural improvements did Pydantic v2 introduce with `pydantic-core` in Rust, and how does it speed up validation?
@@ -148,6 +171,15 @@ print("Validated Model:", valid_order.model_dump_json())
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Mutating Pydantic models when `frozen=True` is omitted. By default, Pydantic models are mutable, which can lead to accidental state leaks across cached requests. Always use `ConfigDict(frozen=True)` for domain models.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
 
 ---
 
@@ -206,6 +238,15 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Accessing relationship attributes without eager loading (`joinedload` or `selectinload`). In async SQLAlchemy, implicit lazy loading is impossible because `__getattr__` cannot await database I/O, raising `sqlalchemy.exc.MissingGreenlet: greenlet_spawn has not been called`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q45: What is the N+1 Query Problem in ORMs, and how do `select_related` vs `prefetch_related` resolve it?
@@ -242,6 +283,15 @@ for u in users_with_orders:
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Adding filtering clauses after `prefetch_related()` inside a loop (e.g., `user.orders.filter(status='paid')`). This breaks the in-memory cache and forces Django/SQLAlchemy to hit the database with a fresh query on every iteration.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["API / ML Request"] --> FastAPI["FastAPI + Pydantic Validation"]
+    FastAPI -->|"I/O Bound"| Async["asyncio Event Loop"]
+    FastAPI -->|"CPU Bound"| Pool["Multiprocessing / Vectorized C-Ext"]
+```
 
 ---
 
@@ -284,6 +334,17 @@ async def create_production_db_pool() -> asyncpg.Pool:
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Setting `pool_size` too high across horizontally scaling Kubernetes pods. When traffic spikes and HPA scales your pods from 5 to 50, you instantly exhaust Postgres `max_connections`, causing an immediate cluster-wide outage with `FATAL: remaining connection slots are reserved`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
+(Transaction Multiplexing)"]
+    Proxy -->|"40-80 Persistent DB Conns
+(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
+    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+```
 
 ---
 
@@ -340,6 +401,15 @@ class PureASGITimingMiddleware:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `await request.body()` inside middleware and failing to restore the receive channel. Once consumed, the route handler cannot read the request body, raising `ClientDisconnect` or hanging indefinitely.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q48: What is the architectural difference between FastAPI's `BackgroundTasks` and a distributed task queue like Celery?
@@ -383,6 +453,14 @@ async def signup(user_email: str, bg: BackgroundTasks):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Scheduling long-running CPU tasks (like video transcoding or report generation) inside FastAPI `BackgroundTasks`. This monopolizes the web pod's CPU, degrades API throughput, and risks getting killed by Kubernetes liveness probes.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
 
 ---
 
@@ -447,6 +525,16 @@ class RedisRateLimiter:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * High memory consumption with massive sliding window sets under heavy traffic. If millions of unique users make requests, storing individual timestamps in a ZSET consumes significant RAM. For massive scale, use the **Token Bucket** algorithm storing only two numbers: `last_tokens` and `last_updated_timestamp`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q50: How do you implement OAuth2 Password Flow with JWT, Refresh Token Rotation, and Asymmetric RS256 signing in FastAPI?
@@ -496,6 +584,27 @@ def verify_token(token: str) -> dict:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Storing sensitive secrets, passwords, or PII inside the JWT payload. JWT payloads are only base64-encoded, not encrypted. Anyone who intercepts the token can read its contents.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
+
 ---
 
 ### Q51: How do Database Transactions, Savepoints, and Rollbacks work in SQLAlchemy AsyncSession during concurrent requests?
@@ -535,6 +644,15 @@ async def process_order_with_savepoint(session: AsyncSession, order_id: str, use
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Sharing a single `AsyncSession` across multiple concurrent `asyncio.create_task()` routines. An `AsyncSession` is strictly **single-threaded and single-coroutine**. Concurrent operations on the same session will corrupt internal transaction state and raise `InvalidRequestError: Concurrent execution on session`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -582,6 +700,19 @@ async def stream_events():
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Buffering proxies (like default Nginx or AWS ALB) terminating SSE streams. In Nginx, you must set `proxy_buffering off;` and `proxy_cache off;`, otherwise Nginx will buffer all streamed chunks until the buffer is full, completely destroying real-time streaming.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 ---
 
@@ -631,6 +762,16 @@ async def serve_grpc():
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using standard Layer 4 (TCP) load balancers with gRPC. Because gRPC multiplexes all RPC calls over a single long-lived HTTP/2 TCP connection, a standard Layer 4 load balancer routes all traffic to a single backend pod. You must use a **Layer 7 Load Balancer** (like Envoy or Kubernetes Ingress with gRPC support) to balance individual RPC calls.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### Q54: How does Alembic handle schema migrations, and how do you execute Zero-Downtime database migrations in production?
@@ -675,6 +816,19 @@ def downgrade():
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Adding a `NOT NULL` column with a non-constant default value on a 50-million-row table in PostgreSQL <11. This requires a full table rewrite, acquiring an `ACCESS EXCLUSIVE` lock that blocks all reads and writes until completion.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    P1["1. EXPAND
+Add nullable new_col"] --> P2["2. DUAL-WRITE
+Write old + new, Backfill"]
+    P2 --> P3["3. SWITCH READS
+Verify parity"]
+    P3 --> P4["4. CONTRACT
+Drop old_col, Add NOT NULL"]
+```
+
 ---
 
 ### Q55: How do you defend against SQL Injection, NoSQL Injection, and Mass Assignment vulnerabilities in Python web backends?
@@ -714,6 +868,16 @@ async def get_user_safely(session: AsyncSession, email: str):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using raw SQL formatting inside ORM filter helpers (e.g., SQLAlchemy `session.execute(f"SELECT * FROM {table}...")` or Django `extra(where=[...])`). Even if you use an ORM, raw string formatting introduces critical SQL injection vulnerabilities.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
 
 ---
 
@@ -759,6 +923,21 @@ def generate_presigned_upload_url(filename: str, file_type: str):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Streaming file uploads through your application pods without setting hard request body size limits in Nginx (`client_max_body_size`) or your API gateway. Attackers can open slow, infinite file streams, exhausting socket connections and causing denial-of-service.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
 
 ---
 
@@ -808,6 +987,14 @@ app.add_middleware(
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Authenticating preflight `OPTIONS` requests. Preflight requests sent by browsers do NOT include authentication tokens or cookies. If your security middleware blocks `OPTIONS` requests with a `401 Unauthorized`, all cross-origin API calls will fail.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q58: How does Python's `contextvars` module enable Request-Scoped Distributed Tracing across async coroutines?
@@ -854,6 +1041,14 @@ async def distributed_tracing_middleware(request: Request, call_next):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Modifying mutable objects stored inside a `ContextVar`. The context only stores a reference; if you mutate a list or dictionary inside a child task, the mutation is visible across other contexts. Store immutable objects (strings, tuples, frozen dataclasses).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -913,6 +1108,19 @@ def query_database_for_user(user_id: str):
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Setting flat, identical TTLs (e.g., exactly 3600 seconds) across all cached entities. When an entire cache cluster is warmed or restarted at once, all keys expire at the exact same second, causing a catastrophic backend database outage.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q60: How do you benchmark, profile, and stress-test a FastAPI application under high concurrency?
@@ -955,3 +1163,12 @@ class FastAPILoadTester(HttpUser):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Running the load generation tool (Locust/wrk) on the same machine as the FastAPI server. The load generator will compete with Python for CPU cores, network sockets, and file descriptors, invalidating the benchmark results. Always run load generators on dedicated client instances.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```

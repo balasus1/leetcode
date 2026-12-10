@@ -104,3 +104,17 @@ public class UserRestController {
 ### 2. "How does Spring determine whether to serialize an object to JSON or XML in `@RestController`?"
 **Answer:**
 > "Through **HTTP Content Negotiation**. Spring inspects the incoming request's `Accept` header (e.g., `Accept: application/json` or `application/xml`) and delegates to the appropriate registered `HttpMessageConverter` (`MappingJackson2HttpMessageConverter` for JSON, `MappingJackson2XmlHttpMessageConverter` for XML)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```

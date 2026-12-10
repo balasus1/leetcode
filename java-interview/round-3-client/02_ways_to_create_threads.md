@@ -84,3 +84,11 @@ public class ThreadCreationMastery {
 ### 2. "When should you NOT use Virtual Threads?"
 **Answer:**
 > "For **CPU-intensive computations** (like cryptographic hashing or heavy video encoding), Virtual Threads offer no advantage over standard platform threads. They are specifically designed for **blocking I/O operations** (database calls, REST/HTTP requests, Kafka messaging)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```

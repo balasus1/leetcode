@@ -82,6 +82,19 @@ public class MultiTierCacheService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ## Question 42: Cache Stampede (Thundering Herd) & The XFetch Algorithm
@@ -144,6 +157,19 @@ public class XFetchCacheProtector<T> {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ## Question 43: Request Coalescing (Singleflight) for Cache Misses
@@ -197,6 +223,19 @@ public class SingleflightCoalescer<T> {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ## Question 44: Cache Penetration Defense using Bloom Filters
@@ -217,6 +256,19 @@ public class SingleflightCoalescer<T> {
 > Because Bloom Filters have a 1% false positive probability, approximately 1 in 100 non-existent IDs will pass the filter and reach the database. When the database confirms that the record does not exist, we explicitly cache a placeholder:
 > `SET product:null:{id} '__EMPTY__' EX 60`
 > Subsequent requests within the next 60 seconds hit the null cache and return 404 without touching the database."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
 
 ---
 
@@ -241,6 +293,20 @@ public class SingleflightCoalescer<T> {
 >
 > If Master A cannot communicate with at least 1 replica with less than 10 seconds of lag, Master A **refuses all incoming writes** and returns an error, bounding maximum data loss."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ## Question 46: Consistent Hashing with Virtual Nodes: Mathematical Distribution
@@ -259,6 +325,17 @@ public class SingleflightCoalescer<T> {
 > As the number of virtual nodes per server increases to $V = 150 \text{ to } 256$, the standard deviation of key allocation drops sharply:
 > $$\sigma \approx \frac{1}{\sqrt{V}}$$
 > With $V = 200$, load variance across physical machines is held within **5% of ideal uniform balance**, completely eliminating cache hotspots."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+```
 
 ---
 
@@ -307,6 +384,15 @@ CREATE INDEX idx_interactions_cust_time_2025m01
     ON interactions_y2025m01 (customer_id, created_at DESC);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## Question 48: Cache Eviction Mechanics: LRU vs LFU vs W-TinyLFU
@@ -324,6 +410,16 @@ CREATE INDEX idx_interactions_cust_time_2025m01
 > 3. **Main Cache (Segmented LRU)**: When an item is pushed out of the Window, TinyLFU acts as a gatekeeper: it compares the frequency of the candidate item against the frequency of the victim item currently slated for eviction in the Main Cache. If the candidate has higher recent frequency, it is admitted; if not, it is rejected immediately.
 >
 > W-TinyLFU consistently outperforms classical LRU by 15% to 30% in hit ratios across enterprise workloads."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
 
 ---
 
@@ -348,6 +444,16 @@ CREATE INDEX idx_interactions_cust_time_2025m01
 >
 > To defend against data loss during pod crashes:
 > The in-memory buffer must be paired with an append-only transaction log or backed by a persistent Redis queue (via Redis Streams with AOF `appendfsync everysec`), ensuring that uncommitted mutations survive process restarts."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
 
 ---
 
@@ -403,4 +509,15 @@ public class SaltedHotspotCacheService {
         return redis.opsForValue().get(baseKey + "#shard_" + randomShard);
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
+    Ring --> V1["vNode A1 -> Shard A"]
+    Ring --> V2["vNode B1 -> Shard B"]
+    Ring --> V3["vNode C1 -> Shard C"]
+    Add["Add Shard D: Only K/N Keys Move"] --> Ring
 ```

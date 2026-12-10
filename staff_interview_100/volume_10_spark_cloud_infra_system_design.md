@@ -66,6 +66,16 @@ def start_kafka_spark_streaming():
     query.awaitTermination()
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ## Question 92: Eliminating Data Skew in Spark: Salting & Broadcast Joins
@@ -115,6 +125,17 @@ def salted_join_example(large_df_a, large_df_b, salt_factor=10):
     return salted_a.join(salted_b, on="salted_key", how="inner")
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
+
 ---
 
 ## Question 93: Spark Executor Memory Tuning & Off-Heap Memory Overhead
@@ -134,6 +155,16 @@ def salted_join_example(large_df_a, large_df_b, salt_factor=10):
 >
 > We resolve this by explicitly tuning off-heap overhead:
 > `--conf spark.executor.memoryOverhead=4096m` (4GB) or switching from Python UDFs to **PySpark Vectorized Pandas UDFs (Arrow)**, which stream data in native Apache Arrow memory formats without memory bloat."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -155,6 +186,17 @@ def salted_join_example(large_df_a, large_df_b, salt_factor=10):
 > Tungsten eliminates this by storing data in an **off-heap, binary packed row format (unsafe memory)** that resembles C structs.
 >
 > Furthermore, Tungsten compiles physical query plans into concise JVM bytecode at runtime using **Whole-Stage Code Generation**. Instead of using slow virtual method invocations across iterator operators, Tungsten generates a single clean Java `for` loop that fits directly into CPU L1 instruction cache."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
 
 ---
 
@@ -180,6 +222,17 @@ def salted_join_example(large_df_a, large_df_b, salt_factor=10):
 > df.repartition(target_files).write.mode('overwrite').parquet('...')
 > ```
 > This reduces file counts by 99%, restoring query speeds from 15 minutes to under 3 seconds."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
 
 ---
 
@@ -224,6 +277,16 @@ spec:
       lagThreshold: "500" # Add 1 pod for every 500 messages of lag
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 97: Zero-Downtime Deployment Strategies: Rolling vs Blue-Green vs Canary
@@ -248,6 +311,15 @@ spec:
 >
 > For our high-throughput WebSocket train movement services, we use **Canary deployments with sticky sessions**: new users connect to Canary pods, while existing WebSocket connections drain gracefully on old pods, achieving 100% zero-downtime."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Question 98: AWS Multi-Region VPC Network Topology: Transit Gateway vs PrivateLink
@@ -265,6 +337,16 @@ spec:
 > 3. **AWS PrivateLink for Shared Core Services**:
 >    For sensitive internal microservices (like our getConsenso API Governance engine or payment gateways):
 >    We expose the service via an **Interface VPC Endpoint (AWS PrivateLink)** powered by a Network Load Balancer (NLB). Consumer VPCs connect via private IP addresses without needing full bidirectional network peering, enforcing zero-trust architectural isolation between autonomous squads."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
 
 ---
 
@@ -286,6 +368,20 @@ spec:
 >    - The failover orchestrator issues an API command to promote the standby replica: `pg_ctl promote` (or AWS RDS Multi-Region Automated Promotion). The standby transitions to read-write mode in 45 seconds.
 >    - AWS Route 53 DNS records are updated via latency-based routing with health check failover to point traffic to us-west-2.
 >    - Application pods in us-west-2 warm up their connection pools, restoring customer traffic in under 3 minutes total."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
 
 ---
 
@@ -309,3 +405,12 @@ spec:
 >    I never present a technology as a silver bullet. If I choose an LSM-Tree (RocksDB), I proactively state the trade-off: high write throughput in exchange for read amplification and compaction overhead. If I choose Raft, I highlight consistency over partition availability (CP).
 >
 > Driving the session with structured leadership proves you are a seasoned technical leader who designs for production realities, not theoretical ideals."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

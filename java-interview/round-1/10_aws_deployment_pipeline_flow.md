@@ -86,3 +86,12 @@ ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 ### 2. "Why use Spring Boot layered jar extraction in Dockerfiles?"
 **Answer:**
 > "By splitting the jar into `dependencies`, `spring-boot-loader`, and `application` layers, Docker caches third-party dependencies. When code changes, Docker only rebuilds the tiny `application` layer (a few megabytes), reducing build & upload times from minutes to seconds."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```

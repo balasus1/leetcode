@@ -28,6 +28,16 @@ I choose chunk size by conducting empirical evaluations driven by the structural
 #### Red Flags
 - ⚠️ *Stating that 512 tokens is always the universally optimal chunk size without evaluating document structure or question types.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## I2 — Recursive character splitting vs semantic chunking?
@@ -51,6 +61,16 @@ Recursive character splitting divides text using a hierarchical list of natural 
 
 #### Red Flags
 - ⚠️ *Believing semantic chunking is always superior without realizing its 5x embedding cost and severe ingestion latency overhead.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -76,6 +96,16 @@ Embedding dimensions represent the degree of latent semantic expressiveness: hig
 #### Red Flags
 - ⚠️ *Assuming that higher dimensions are always strictly better without accounting for the quadrupling of vector database RAM costs.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## I4 — How do you pick an embedding model?
@@ -99,6 +129,16 @@ I pick an embedding model by combining public benchmarks from the Massive Text E
 
 #### Red Flags
 - ⚠️ *Choosing an embedding model solely based on the overall MTEB rank without testing on domain-specific enterprise data.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -124,6 +164,16 @@ When a production RAG system produces incorrect answers, I systematically decoup
 #### Red Flags
 - ⚠️ *Immediately modifying the LLM prompt or temperature without first checking the retrieved chunks in your observability traces.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## I6 — How do you tell a retrieval failure from a generation failure?
@@ -147,6 +197,15 @@ You distinguish a retrieval failure from a generation failure by asking one simp
 
 #### Red Flags
 - ⚠️ *Assuming that any wrong answer is a hallucination caused by the LLM without verifying whether the retriever delivered the relevant information.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
 
 ---
 
@@ -172,6 +231,16 @@ Hybrid search is an information retrieval technique that executes both sparse le
 #### Red Flags
 - ⚠️ *Claiming that dense vector search renders keyword search obsolete in production enterprise environments.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## I8 — How do you fuse keyword and vector results?
@@ -195,6 +264,18 @@ You fuse keyword and vector search results using either score-based linear combi
 
 #### Red Flags
 - ⚠️ *Directly adding raw BM25 scores to cosine similarity scores without normalization or understanding that their mathematical scales are incompatible.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
 
 ---
 
@@ -220,6 +301,15 @@ Token budgeting is the disciplined architectural practice of partitioning an LLM
 #### Red Flags
 - ⚠️ *Assuming that token limits don't need active enforcement because the latest models have massive context windows.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
+
 ---
 
 ## I10 — What do you do when retrieved context exceeds the budget?
@@ -243,6 +333,16 @@ When retrieved context exceeds the token budget, I apply a tiered reduction stra
 
 #### Red Flags
 - ⚠️ *Simply slicing off chunks at arbitrary token boundaries mid-sentence without ranking or semantic awareness.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -268,6 +368,15 @@ Maximal Marginal Relevance, or MMR, is a retrieval re-ranking algorithm designed
 #### Red Flags
 - ⚠️ *Believing that retrieving the top-5 highest similarity chunks always yields the best prompt context, ignoring information redundancy.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## I12 — What is re-ranking and why is it two-stage?
@@ -291,6 +400,16 @@ Re-ranking is the process of re-evaluating and re-ordering a preliminary candida
 
 #### Red Flags
 - ⚠️ *Thinking bi-encoders and cross-encoders use the same underlying inference architecture or suggesting that cross-encoders can index a database directly.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -316,6 +435,15 @@ Query rewriting, Multi-Query expansion, and Hypothetical Document Embeddings, or
 #### Red Flags
 - ⚠️ *Applying HyDE unconditionally to every single user query without considering the 500ms latency penalty and hallucination risk.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## I14 — How do you handle document updates and deletes?
@@ -340,6 +468,15 @@ I handle document updates and deletes by establishing deterministic document ide
 #### Red Flags
 - ⚠️ *Assuming vector stores automatically handle document updates without realizing that duplicate chunks will accumulate unless explicitly deleted.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## I15 — Why add observability with LangSmith?
@@ -363,6 +500,16 @@ You add observability with LangSmith because a production RAG system is a non-de
 
 #### Red Flags
 - ⚠️ *Believing that standard console `print` statements or basic web server access logs are sufficient for monitoring and debugging production RAG pipelines.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 

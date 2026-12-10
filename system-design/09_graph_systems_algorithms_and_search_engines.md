@@ -23,6 +23,16 @@ When traversing relationship networks (e.g., Social Friend-of-Friends, Fraud Rin
 +---------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
+
 ---
 
 ## 2. Graph Algorithms in System Design
@@ -77,6 +87,14 @@ export class SocialGraphEngine {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ## 3. Search Engine Architecture: Inverted Index & Elasticsearch Internals
@@ -120,3 +138,12 @@ Where:
 - $f(q_i, D)$: Term frequency of word $q_i$ in document $D$.
 - $|D| / \text{avgdl}$: Normalizes for document length (prevents long articles from dominating search results purely through verbosity).
 - $k_1 \approx 1.2, b \approx 0.75$: Tuning hyperparameters.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Search Query"] -->|"Prefix < 50ms"| Trie["Redis / In-Memory Trie Top-K"]
+    Q -->|"Full-Text"| Coord["OpenSearch Coordinator"]
+    Coord -->|"Scatter-Gather"| Shards["Inverted Index + Vector Shards"]
+```

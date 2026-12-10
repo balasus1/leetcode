@@ -81,6 +81,15 @@ spec:
             periodSeconds: 5
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
+    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
+    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+```
+
 ---
 
 ## Question 2: Translating PCF `manifest.yml` to Kubernetes Manifests & Helm Charts
@@ -134,6 +143,15 @@ probes:
     periodSeconds: 15
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
+    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
+    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+```
+
 ---
 
 ## Question 3: Replacing Spring Cloud Services (Eureka, Config Server) with AWS Native Solutions
@@ -180,6 +198,16 @@ management:
     health:
       probes:
         enabled: true
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
 ```
 
 ---
@@ -244,6 +272,16 @@ resource "aws_rds_cluster" "aurora_cluster" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 ---
 
 ## Question 5: Zero-Downtime Database Migration during Cutover: Dual-Write vs AWS DMS
@@ -273,6 +311,19 @@ resource "aws_rds_cluster" "aurora_cluster" {
          │ (Sub-second CDC Streaming)
          ▼
 [AWS Amazon Aurora] (Multi-AZ Target)
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    P1["1. EXPAND
+Add nullable new_col"] --> P2["2. DUAL-WRITE
+Write old + new, Backfill"]
+    P2 --> P3["3. SWITCH READS
+Verify parity"]
+    P3 --> P4["4. CONTRACT
+Drop old_col, Add NOT NULL"]
 ```
 
 ---
@@ -328,6 +379,15 @@ resource "aws_rds_cluster" "aurora_cluster" {
     time_key        @timestamp
     auto_retry      On
     retry_limit     5
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
+    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
+    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
 ```
 
 ---
@@ -389,6 +449,16 @@ spec:
         karpenter.sh/discovery: banking-cluster
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 8: Hybrid Cloud Network Interconnect: Direct Connect + Transit Gateway
@@ -417,6 +487,16 @@ spec:
                                          ┌─────────────────────┼─────────────────────┐
                                          ▼                     ▼                     ▼
                                    [EKS App VPC]        [Aurora DB VPC]      [Shared Security VPC]
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
 ```
 
 ---
@@ -466,6 +546,16 @@ resource "aws_route53_record" "aws_eks_green" {
     evaluate_target_health = true
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
 ```
 
 ---
@@ -534,4 +624,13 @@ def handler(event, context):
     )
     print(f"Rollback completed. Route53 Change ID: {response['ChangeInfo']['Id']}")
     return {"status": "SUCCESS", "traffic": "REVERTED_TO_PCF"}
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
 ```

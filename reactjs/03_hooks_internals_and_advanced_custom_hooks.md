@@ -22,6 +22,15 @@ const handleClickSafe = () => {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q52: What is the Stale Closure problem in `useEffect` and how is it resolved in modern React?
@@ -49,6 +58,15 @@ useEffect(() => {
 }, []);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q53: What is `useId` and why is it required for Accessible (a11y) form controls in SSR/Streaming?
@@ -68,6 +86,20 @@ export function AccessibleInputField({ label }) {
     </div>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
 ```
 
 ---
@@ -91,6 +123,14 @@ export function CustomVideoPlayer({ ref }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q55: What is `useInsertionEffect` and why is it used exclusively by CSS-in-JS libraries (Emotion / Styled-Components)?
@@ -112,6 +152,15 @@ export function useDynamicCSS(className, cssRules) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q56: How do you implement a production-grade `useDebounce` and `useThrottle` custom hook in TypeScript?
@@ -130,6 +179,16 @@ export function useDebounce<T>(value: T, delayMs: number = 300): T {
 
   return debouncedValue;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
 ```
 
 ---
@@ -171,6 +230,16 @@ export function useFetchData(url) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### Q58: How do you implement a `useIntersectionObserver` hook for infinite scrolling and lazy image loading?
@@ -197,6 +266,25 @@ export function useIntersectionObserver(options = {}) {
 
   return [targetRef, isIntersecting];
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
 ```
 
 ---
@@ -226,6 +314,15 @@ export function useMediaQuery(query) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q60: How do you build a `useEventListener` hook that safely handles DOM element target changes without re-subscribing?
@@ -253,6 +350,14 @@ export function useEventListener(eventName, handler, element = window) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q61: What is the difference between `useCallback(fn, deps)` and `useRef(fn)` for event handler callbacks?
@@ -267,6 +372,15 @@ export function useEventCallback(fn) {
   useEffect(() => { ref.current = fn; });
   return useCallback((...args) => ref.current(...args), []);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -305,6 +419,15 @@ export function useLocalStorage(key, initialValue) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q63: How do you implement a `usePrevious` hook to track previous state/props values?
@@ -320,6 +443,14 @@ export function usePrevious(value) {
   }, [value]);
   return ref.current;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -342,6 +473,15 @@ function formReducer(state, action) {
       return state;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -374,6 +514,14 @@ export function useClickOutside(callback) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q66: What is the StrictMode double-invoking of effects in development and how do you handle it properly?
@@ -391,6 +539,15 @@ function ChatConnection({ roomId }) {
     };
   }, [roomId]);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -411,6 +568,15 @@ export function useVirtualList({ itemCount, itemHeight, containerHeight, scrollT
 
   return { visibleItems, totalHeight };
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ---
@@ -441,6 +607,15 @@ export function useCopyToClipboard(resetDelayMs = 2000) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q69: What is the difference between `useMemo` computation and Lazy State Initialization `useState(() => expensiveComputation())`?
@@ -456,6 +631,15 @@ const [state, setState] = useState(() => {
 const filteredList = useMemo(() => {
   return items.filter(i => i.active);
 }, [items]);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -477,6 +661,15 @@ export function useLockBodyScroll(isLocked = true) {
     };
   }, [isLocked]);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -501,6 +694,15 @@ export function useOnlineStatus() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q72: How do you build a `useInterval` hook that handles dynamic delays and pause states?
@@ -521,6 +723,14 @@ export function useInterval(callback, delayMs) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q73: What is the risk of Object / Array dependencies in `useEffect` and how is it fixed?
@@ -537,6 +747,15 @@ const { id } = options;
 useEffect(() => {
   fetchData(id);
 }, [id]);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -566,6 +785,17 @@ export function useWhyDidYouUpdate(name, props) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q75: How do you build a `useGeolocation` hook with real-time watch capabilities?
@@ -589,4 +819,17 @@ export function useGeolocation(options = {}) {
 
   return coords;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
 ```

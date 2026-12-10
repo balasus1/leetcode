@@ -3,6 +3,11 @@
 This directory contains comprehensive, master interview preparation guides tailored specifically for **Balasubramanian Shanmugham** (16+ years IT, 8+ years as Technical Architect) targeting premier **AI Architect, Solutions Architect, and Engineering Leadership** positions.
 
 ## Primary Master Guides
+0a. 🔐 📐 **[`security_oauth_okta_owasp_back_of_envelope_master.md`](./security_oauth_okta_owasp_back_of_envelope_master.md)**: **Security, Okta OAuth2/OIDC/SAML, AuthN vs AuthZ, AppSec/CloudSec Tooling, OWASP Top 10 & Back-of-the-Envelope Playbook**
+   - **Okta & Login Deep Dive:** End-to-end OIDC Auth Code + PKCE + BFF `sequenceDiagram`, OAuth2 vs OIDC vs SAML comparison, AuthN vs AuthZ enforcement layers (Gateway + Cedar/OPA + Postgres RLS), JWT claim anatomy, Silent Refresh mutex, Step-Up MFA (`acr_values`), and RFC 8693 On-Behalf-Of (OBO).
+   - **Real-World Security Tooling & OWASP:** Complete Shift-Left to Runtime toolchain (Gitleaks, Semgrep, SonarQube, Trivy/Snyk, CycloneDX SBOM, Cosign, Kyverno, OWASP ZAP, Vault/AWS Secrets Manager, CloudHSM PKCS#11, AWS WAF/Shield, GuardDuty, MCP SHA-256 Pinning) + OWASP Top 10 & API Top 10 defenses.
+   - **Back-of-the-Envelope Math:** 8 ready-to-speak capacity formulas & worked numbers (QPS/Peak, Storage/Retention, Bandwidth, Redis RAM, Kafka Partitions, HikariCP Pool Math, LLM KV Cache VRAM, Token/RAG Cost).
+
 0. 🚀 🛡️ **[`modern_2026_architect_gaps_lld_debugging_master.md`](./modern_2026_architect_gaps_lld_debugging_master.md)**: **Modern 2025–2026 Architect Gaps, Concurrent Java Machine Coding (LLD) & Live Triage Master**
    - **Closes Every Real-Time 2025–2026 Industry Gap:** MCP Security (Tool Poisoning, Rug Pulls, SHA-256 Schema Pinning), Google **Agent2Agent (A2A)** vs MCP, Reasoning / Test-Time Compute (`thinking_budget` Cascade Routing), **GRPO vs DPO/PPO**, **ElastiCache for Valkey**, **Kubernetes Gateway API (`HTTPRoute`)**, **HTTP/3 QUIC**, and **FinOps FOCUS**.
    - **Live 60-Min Concurrent Java LLD (`javac 27` Verified):** Multi-Tenant Thread-Safe Rate Limiter (Token Bucket + Sliding Window), Concurrent Splitwise with `long` cents + Dual-Heap Settlement, and Async In-Memory Pub/Sub Broker with Filters & DLQ.

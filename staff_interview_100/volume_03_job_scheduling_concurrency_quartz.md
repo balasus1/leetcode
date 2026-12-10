@@ -50,6 +50,18 @@ org.quartz.jobStore.dataSource = quartzDS
 org.quartz.dataSource.quartzDS.maxConnections = 15
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 ---
 
 ## Question 22: Tuning Batch Trigger Acquisition & Idle Wait Time
@@ -69,6 +81,18 @@ org.quartz.dataSource.quartzDS.maxConnections = 15
 > - `MISFIRE_INSTRUCTION_IGNORE_MISFIRE_POLICY` or `MISFIRE_INSTRUCTION_DO_NOTHING` drops the past executions and schedules the next normal run.
 >
 > In our architecture, we tuned `misfireThreshold` to 30,000ms and configured `batchTriggerAcquisitionMaxCount=20`. This ensures that even under temporary load spikes, pods acquire triggers in bulk batches, preventing triggers from aging past their misfire thresholds."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
 
 ---
 
@@ -137,6 +161,16 @@ public class JobStateMachineService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ## Question 24: Dual-Channel Communication (HTTP + Kafka) with Runtime Failover
@@ -194,6 +228,20 @@ public class DualChannelJobDispatcher {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ## Question 25: Isolating Slow Jobs via the Bulkhead Pattern
@@ -211,6 +259,17 @@ public class DualChannelJobDispatcher {
 > 3. **Semaphore Bulkhead for Concurrent Resources**: To prevent memory exhaustion, we restrict concurrent heavy jobs using a `Semaphore(3)`, ensuring that no more than 3 heavy memory-intensive jobs can run simultaneously across the pod.
 >
 > If the batch queue fills up, incoming batch jobs are rejected or scheduled for off-peak hours, while the Fast-Lane thread pool remains 100% idle and available for instant user notifications."
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 ---
 
@@ -257,6 +316,16 @@ public class GracefulQuartzShutdownConfig {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 27: Solving Quartz Trigger Misfires During DB Saturation
@@ -276,6 +345,18 @@ public class GracefulQuartzShutdownConfig {
 > Instead of firing 15 separate jobs for 15 missed minutes, Quartz fires **one single catch-up execution** immediately to reconcile the state, and then resumes normal cadence.
 >
 > By tuning `misfireThreshold=60000`, any job delayed by less than 60 seconds is treated as a normal minor delay and executed immediately, while anything beyond 60s triggers the disciplined misfire policy."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
 
 ---
 
@@ -326,6 +407,16 @@ else
 end
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ## Question 29: Zero-Downtime Liquibase/Flyway Schema Migrations on Active Tables
@@ -349,6 +440,19 @@ end
 >      `ALTER TABLE jobs ADD CONSTRAINT metadata_not_null CHECK (metadata IS NOT NULL) NOT VALID;`
 >      `ALTER TABLE jobs VALIDATE CONSTRAINT metadata_not_null;`"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    P1["1. EXPAND
+Add nullable new_col"] --> P2["2. DUAL-WRITE
+Write old + new, Backfill"]
+    P2 --> P3["3. SWITCH READS
+Verify parity"]
+    P3 --> P4["4. CONTRACT
+Drop old_col, Add NOT NULL"]
+```
+
 ---
 
 ## Question 30: Chained Job Execution: Compensating DAG Workflows
@@ -370,3 +474,22 @@ end
 >    - For instance, if Job B created a temporary cloud storage bucket, its compensating task deletes that bucket; if Job A debited an account, its compensating task credits the account.
 > 4. **Crash Recovery**:
 >    If the scheduler pod crashes while executing Job B, a startup recovery task scans the execution journal for jobs in `RUNNING` status without an active heartbeat, resubmitting them to the worker queue using their persistent checkpoint."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```

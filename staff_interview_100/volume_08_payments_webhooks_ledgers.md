@@ -76,6 +76,20 @@ public class PaymentWebhookController {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+```
+
 ---
 
 ## Question 72: Double-Entry Bookkeeping Ledger Database Schema
@@ -133,6 +147,19 @@ END;
 $$ LANGUAGE plpgsql;
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Tx["Payment Capture $100"] --> Entry["Single ACID TX (SUM Debits == SUM Credits)"]
+    Entry --> D1["Account_Buyer: DEBIT $100"]
+    Entry --> C1["Account_Escrow: CREDIT $97"]
+    Entry --> C2["Account_Fee: CREDIT $3"]
+    D1 --> Bal["Materialized Balance"]
+    C1 --> Bal
+    C2 --> Bal
+```
+
 ---
 
 ## Question 73: Idempotency Key Architecture: Preventing Double Charges
@@ -155,6 +182,18 @@ $$ LANGUAGE plpgsql;
 >
 > When the user clicks 'Pay' the second time, the system recognizes the idempotency key, skips the credit card charge, and returns the existing receipt, guaranteeing zero duplicate charges."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ## Question 74: Asynchronous Webhooks Arriving Before Frontend Redirects
@@ -174,6 +213,20 @@ $$ LANGUAGE plpgsql;
 > - **Client Hydration via Polling/WebSocket**: When the user lands on the success page, the frontend queries: `GET /api/orders/{sessionId}`.
 >   - If the webhook has already arrived, the order is `PAID`, and the receipt displays immediately.
 >   - If the webhook is still in flight (taking 1 to 2 seconds across the gateway), the order status is `PENDING`. The frontend displays a smooth 'Confirming your payment...' skeleton and polls every 1 second (up to 5 attempts) using TanStack Query, transitioning to confirmed the instant the webhook commits."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+```
 
 ---
 
@@ -196,6 +249,16 @@ $$ LANGUAGE plpgsql;
 >    The rule engine evaluates:
 >    $$\text{Count}(tx) \ge 3 \quad \text{AND} \quad \text{All}(amount \ge 9000 \text{ AND } amount < 10000) \quad \text{AND} \quad \sum amount > 25000$$
 >    If matched, an AML Suspicious Activity Report (SAR) case is automatically created in the Scenario Manager, the customer account is temporarily flagged for manual review, and the transaction is placed on hold."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pay["Inbound Payment / Entity"] --> Norm["Normalize + Transliterate"]
+    Norm --> Match["Fuzzy + Exact Match vs OFAC / Factiva"]
+    Match -->|"Score > Threshold"| Hold["Hold Payment + Open Compliance Case"]
+    Match -->|"Clear"| Settle["Release Settlement < 50ms"]
+```
 
 ---
 
@@ -222,6 +285,19 @@ $$ LANGUAGE plpgsql;
 >
 > If the merchant wins the dispute, the $100 is credited back; if lost, it transitions to `CHARGEBACK_LOST`. The parent order status is derived dynamically: `PARTIALLY_REFUNDED_UNDER_DISPUTE`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Tx["Payment Capture $100"] --> Entry["Single ACID TX (SUM Debits == SUM Credits)"]
+    Entry --> D1["Account_Buyer: DEBIT $100"]
+    Entry --> C1["Account_Escrow: CREDIT $97"]
+    Entry --> C2["Account_Fee: CREDIT $3"]
+    D1 --> Bal["Materialized Balance"]
+    C1 --> Bal
+    C2 --> Bal
+```
+
 ---
 
 ## Question 77: Two-Phase Commit (2PC) vs Saga: The Distributed Locking Trap
@@ -239,6 +315,25 @@ $$ LANGUAGE plpgsql;
 > While waiting, **those row locks remain held**. Any other customer attempting to transfer funds or query balances on those accounts blocks. Within seconds, database connection pools across all microservices saturate, threads back up, and the entire banking platform crashes in a domino cascade.
 >
 > The **Saga Pattern** solves this by abandoning distributed locks. Each microservice executes its local transaction immediately, commits, and releases its database locks in under 5ms. If a downstream step fails, the Saga emits compensating events that execute reverse business logic (e.g. issuing a refund), exchanging immediate consistency for **eventual consistency** and 100x higher availability."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 ---
 
@@ -302,6 +397,16 @@ public class DeadlockFreeTransferService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ## Question 79: Automated Daily Financial Reconciliation Cron Jobs
@@ -333,6 +438,17 @@ public class DeadlockFreeTransferService {
 >
 > An audit summary report is signed cryptographically and emitted to compliance archives."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ## Question 80: High-Concurrency Wallet Updates: OCC vs Pessimistic Locks
@@ -354,3 +470,13 @@ public class DeadlockFreeTransferService {
 >
 > **The Architect's Solution for 10,000 updates/sec**:
 > For ultra-high-contention wallets, we use neither raw OCC nor pessimistic database locks. We move wallet deductions into an **in-memory Redis queue executing atomic Lua scripts** (`redis.call('decrby', key, amt)`), and stream balance changes asynchronously to PostgreSQL in batched background intervals."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```

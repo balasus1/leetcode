@@ -34,6 +34,15 @@
 [Tier 3: EKS Compute State] ────> Reads VPC/Subnets, Deploys EKS & Karpenter
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
+
 ---
 
 ## Question 32: Remote State Backend Security & DynamoDB Locking
@@ -103,6 +112,16 @@ resource "aws_dynamodb_table" "terraform_locks" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
+
 ---
 
 ## Question 33: Automated Terraform Drift Detection in CI/CD
@@ -155,6 +174,15 @@ else
 fi
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Question 34: Zero-Downtime Resource Replacement: `create_before_destroy`
@@ -202,6 +230,14 @@ resource "aws_autoscaling_group" "eks_node_asg" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## Question 35: Managing Secrets in Terraform without Leaking into State Files
@@ -237,6 +273,14 @@ resource "aws_rds_cluster" "secure_banking_aurora" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## Question 36: Refactoring Production Terraform State with `moved` Blocks
@@ -260,6 +304,14 @@ resource "aws_rds_cluster" "secure_banking_aurora" {
 > 2. When CI/CD or another developer runs `terraform plan`, Terraform recognizes that the resource was not deleted. It reads the `from` address from the remote state file, updates the internal state pointer to the `to` address, and reports: *'0 to add, 0 to change, 0 to destroy.'*
 > 3. This eliminates human error, preserves resource uptime completely, and allows state refactoring to be reviewed as standard pull request diffs."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## Question 37: Terraform Import Blocks (Terraform 1.5+) for Legacy Cloud Resources
@@ -279,6 +331,14 @@ resource "aws_rds_cluster" "secure_banking_aurora" {
 > 2. We execute: `terraform plan -generate-config-out=generated_resources.tf`.
 > 3. Terraform queries the AWS API for the resource's current live configuration and **automatically generates the full HCL code definition** inside `generated_resources.tf`.
 > 4. We review the generated code, prune optional default arguments, commit both the `import` block and HCL to Git, and run `terraform apply`. The resource is now 100% managed by Terraform with zero downtime."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -326,6 +386,15 @@ resource "aws_s3_bucket" "dr_backup_bucket" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Question 39: Policy as Code (PaC) with Checkov, tfsec, and OPA/Conftest
@@ -365,6 +434,20 @@ allow {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ## Question 40: CI/CD for Infrastructure: Atlantis vs GitHub Actions vs Terraform Cloud
@@ -385,3 +468,12 @@ allow {
 >
 > **3. Native GitHub Actions / GitLab CI with OIDC:**
 > - **Our Recommended Enterprise Architecture:** We standardize on native GitHub Actions / GitLab CI using self-hosted runners inside our private management VPC. We authenticate to AWS exclusively via **OIDC (OpenID Connect)**—eliminating all static AWS IAM keys. Pull requests automatically generate and publish plan diffs, but `apply` is strictly restricted to merges to `main` following peer approvals and automated security checks."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```

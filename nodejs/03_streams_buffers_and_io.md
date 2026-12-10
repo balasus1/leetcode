@@ -16,6 +16,16 @@ console.log(buf.byteLength); // 24 bytes
 console.log(buf.buffer); // Underlying raw ArrayBuffer
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q52: What is the difference between `Buffer.alloc()`, `Buffer.allocUnsafe()`, and `Buffer.from()`?
@@ -34,6 +44,16 @@ const unsafe = Buffer.allocUnsafe(1024);
 
 // ✅ SAFE: Initialized with zeros
 const safe = Buffer.alloc(1024);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
 ```
 
 ---
@@ -55,6 +75,14 @@ const safe = Buffer.alloc(1024);
 | Transform Stream (zlib.createGzip, crypto.createCipheriv)       |
 | ---> Duplex stream where output is computed from input (filter)|
 +-----------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -91,6 +119,16 @@ function writeMillionRows(writer, data, encoding, callback) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q55: Why should `stream.pipeline` or `stream/promises` pipeline be used instead of `.pipe()`?
@@ -120,6 +158,15 @@ async function compressFile(sourcePath, destPath) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ### Q56: What is `highWaterMark` and how does it differ for binary streams vs. objectMode streams?
@@ -141,6 +188,14 @@ const objectTransformer = new Transform({
     callback();
   }
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -186,6 +241,14 @@ class CsvToJsonTransform extends Transform {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q58: What is the difference between Paused (Non-Flowing) and Flowing modes in Readable Streams?
@@ -208,6 +271,16 @@ readable.on('readable', () => {
     console.log('Pulled chunk:', chunk.length);
   }
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
 ```
 
 ---
@@ -234,6 +307,14 @@ const webStream = Readable.toWeb(nodeStream);
 const backToNode = Readable.fromWeb(webStream);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q60: How does `stream.finished()` work and why is it preferred over listening to `'end'` or `'close'`?
@@ -249,6 +330,15 @@ import fs from 'node:fs';
 const rs = fs.createReadStream('input.txt');
 await finished(rs);
 console.log('Stream completely and safely closed.');
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -279,6 +369,14 @@ stream.on('end', () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q62: What is the StringDecoder module and why is it required when decoding multi-byte UTF-8 character chunks?
@@ -298,6 +396,16 @@ const part2 = Buffer.from([0x9A, 0x80]); // Remaining 2 bytes
 console.log(part1.toString('utf8')); //  (Corrupted!)
 console.log(decoder.write(part1));   // '' (Buffered, waiting for rest)
 console.log(decoder.write(part2));   // '🚀' (Decoded perfectly!)
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
 ```
 
 ---
@@ -329,6 +437,14 @@ async function safeReadFile(path) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q64: How does `fs.watch()` differ from `fs.watchFile()` and what are their trade-offs?
@@ -354,6 +470,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ### Q65: What is Zero-Copy I/O in Node.js and how can `fs.copyFile` leverage OS copy-on-write?
 **Answer:**
 - Traditional file copying reads bytes into userland JS buffers and writes them back out via kernel syscalls (`read -> kernel -> userland -> kernel -> write`).
@@ -368,6 +493,16 @@ import { constants } from 'node:fs';
 
 // Fast APFS/Btrfs Copy-on-Write (Zero disk duplication until modified)
 await fs.copyFile('source.db', 'backup.db', constants.COPYFILE_FICLONE);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -407,6 +542,21 @@ http.createServer(async (req, res) => {
 }).listen(8080);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ### Q67: What is a `PassThrough` stream and what are its standard production use cases?
@@ -430,6 +580,14 @@ source.pipe(pass2);
 
 pass1.pipe(fs.createWriteStream('archive_replica_1.log'));
 pass2.pipe(fs.createWriteStream('archive_replica_2.log'));
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -458,6 +616,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ### Q69: How do you handle NDJSON (Newline Delimited JSON) streams efficiently in Node.js?
 **Answer:**
 Parsing multi-gigabyte JSON files with `JSON.parse()` fails because V8 strings have a 512MB max size limit and JSON.parse blocks the event loop. NDJSON processes objects line-by-line.
@@ -483,6 +650,16 @@ for await (const transaction of parseNdjson(fileStream)) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q70: What are TypedArrays and DataView and how do they interact with Node.js Buffers?
@@ -501,6 +678,16 @@ view.setInt32(0, 42000, false);
 // Node.js Buffer wrapping the same ArrayBuffer
 const nodeBuf = Buffer.from(ab);
 console.log(nodeBuf.readInt32BE(0)); // 42000
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
 ```
 
 ---
@@ -530,6 +717,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ### Q72: What is the difference between `fs.stat()`, `fs.lstat()`, and `fs.fstat()`?
 **Answer:**
 - `fs.stat(path)`: Follows symbolic links and returns stats of the **target file**.
@@ -552,6 +748,15 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ### Q73: How do you create an infinite readable stream that safely pauses and resumes?
@@ -579,6 +784,16 @@ class InfiniteCounterStream extends Readable {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q74: What is the `Blob` API in Node.js and how does it compare to `Buffer`?
@@ -591,6 +806,16 @@ Introduced in Node.js v18 (standard Web API):
   const blob = new Blob(['Hello World'], { type: 'text/plain' });
   const buf = Buffer.from(await blob.arrayBuffer());
   ```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
 
 ---
 
@@ -619,4 +844,14 @@ class ThrottleStream extends Transform {
 fs.createReadStream('large_file.iso')
   .pipe(new ThrottleStream(500 * 1024))
   .pipe(res);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
 ```

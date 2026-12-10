@@ -99,3 +99,11 @@ public class UserService {
 > "Standard Java DTOs deserialize omitted fields and explicit `null` fields both as `null`. To solve this:
 > 1. Use `JsonNode` or `Map<String, Object>` to inspect key presence with `.has("fieldName")`.
 > 2. Use `JsonNullable<T>` wrapper library (from Jackson / OpenAPI Tools) which differentiates between `undefined` (omitted) and `null`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```

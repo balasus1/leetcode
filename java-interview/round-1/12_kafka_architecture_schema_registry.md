@@ -91,3 +91,13 @@ public class OrderKafkaService {
 ### 2. "How do you guarantee Exactly-Once Processing (EOS) in Kafka?"
 **Answer:**
 > "By enabling `enable.idempotence=true` on the Producer, assigning a unique `transactional.id`, setting `isolation.level=read_committed` on the Consumer, and using Kafka Transactions (`@Transactional` with `KafkaTransactionManager`)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```

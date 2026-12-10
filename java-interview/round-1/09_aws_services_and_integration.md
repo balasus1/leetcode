@@ -82,3 +82,13 @@ public class OrderEventProcessingService {
 ### 2. "How do you handle SQS message failure and poison pills?"
 **Answer:**
 > "We configure a **Dead-Letter Queue (DLQ)** with a `maxReceiveCount` (e.g. 3 attempts). If a message fails processing 3 times due to business logic errors, SQS automatically moves it to the DLQ, triggering a CloudWatch Alarm for investigation."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```

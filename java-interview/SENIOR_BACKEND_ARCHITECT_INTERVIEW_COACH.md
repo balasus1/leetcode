@@ -20,6 +20,16 @@ Imagine you want to build a LEGO spaceship. Instead of you driving to five diffe
 * **Mechanism & Lifecycle:** The container scans configurations, registers bean definitions, instantiates objects, injects dependencies via constructors, and invokes lifecycle hooks (`BeanPostProcessor`, `@PostConstruct`, and `@PreDestroy`).
 * **Production & Interview Relevance:** IoC achieves loose coupling. Because dependencies are passed in from the outside, testing becomes trivial—you can inject mock services (`@MockBean`) into a controller without modifying production code. Centralized configuration makes changing implementations across entire microservices painless.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### 2. map vs flatMap in Java Streams
@@ -38,6 +48,14 @@ Imagine you want to build a LEGO spaceship. Instead of you driving to five diffe
 List<Item> allItems = orders.stream()
     .flatMap(order -> order.getItems().stream())
     .toList();
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
 ```
 
 ---
@@ -59,6 +77,20 @@ Authentication is the security guard checking your student ID card at the school
   * Method level: Enable `@EnableMethodSecurity` and annotate services with `@PreAuthorize("hasRole('ADMIN')")`.
 * **Behind the Scenes:** `AuthenticationManager` delegates to an `AuthenticationProvider`, which verifies credentials against a `UserDetailsService`, returning user identity loaded with a collection of `GrantedAuthority` records.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ### 4. Sealed Classes and Interfaces
@@ -77,6 +109,25 @@ public sealed interface PaymentResult permits Success, Declined, Pending {}
 Permitted subclasses must reside in the same package (or module) and must explicitly declare themselves as `final`, `sealed`, or `non-sealed`.
 * **Relevance & Exhaustiveness:** Sealed types provide algebraic data types (sum types) for closed domain models. When used with switch pattern matching, the compiler guarantees all permitted subtypes are covered, completely eliminating the need for defensive, dead `default` branches.
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 5. Synchronous vs Asynchronous in Microservices
@@ -94,6 +145,17 @@ Synchronous is ordering food at a drive-thru window where your car waits until t
 * **Asynchronous (Kafka, RabbitMQ, SQS):** The client publishes an event/message and moves on immediately without waiting for processing.  
   * *Strengths:* Temporal decoupling, resilience to downstream outages, traffic spike smoothing via consumer queue buffering.  
   * *Trade-offs:* Introduces eventual consistency, complex distributed tracing, poison-message handling, dead-letter queues, and mandatory deduplication/idempotency.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
 
 ---
 
@@ -114,6 +176,16 @@ An LLM is like a student taking a closed-book history test who occasionally make
 * **Security Pitfalls:** Indirect prompt injection embedded within retrieved corporate documents; unauthorized data exposure when chunk-level Access Control Lists (ACLs) are omitted; sensitive data exfiltration via LLM output citations.
 * **Cost Drivers & Mitigations:** Costs stem from embedding computation, vector index operations, context token size, and guardrail calls. Mitigations include semantic caching of common queries, using sub-billion-parameter models for classification guardrails, chunk-size optimization, and enforcing per-tenant rate/token quotas.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### 7. Authentication vs Authorization (Trap Question)
@@ -129,6 +201,20 @@ Authentication is showing your passport at airport security to prove who you are
 
 **Technical Mechanism:**  
 Both are casually abbreviated as "auth," creating a classic interview trap. Authentication (AuthN) resolves the question: *"Who is the caller?"* (handled via passwords, OAuth tokens, mTLS, or biometrics). Authorization (AuthZ) resolves: *"What is this caller permitted to execute?"* (evaluated via RBAC, ABAC, or scopes after identity is established).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
 
 ---
 
@@ -146,6 +232,17 @@ REST is mailing a standard letter in plain English. gRPC is sending a compressed
 * **Messaging (Kafka, RabbitMQ, SQS):** Asynchronous, event-driven pub/sub or queueing. Decouples producer from consumer availability, handles backpressure, and supports 1-to-N event fan-out.
 * **GraphQL:** Client-specified query protocol over HTTP. Solves over-fetching and under-fetching; well-suited for API Gateways or Backend-For-Frontend (BFF) aggregation.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
+
 ---
 
 ### 9. React Hooks vs Redux
@@ -162,6 +259,15 @@ Hooks are like keeping notes in your personal pocket notebook. Redux is like a g
 * **Redux (Redux Toolkit):** An external centralized state store operating via unidirectional data flow (Actions -> Reducers -> Immutable Store).  
   * *Strengths:* Predictable transitions, middleware interception (logging, thunks), time-travel debugging, and selector memoization via Reselect.
 * **Rule of Thumb:** Use Hooks and Context for localized UI states and light themes. Choose Redux (or modern alternatives like Zustand) when business logic spans disconnected views with high-frequency updates that require strict auditability.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
 
 ---
 
@@ -183,6 +289,18 @@ It is like a kitchen timer sitting next to a chore chart. When the timer hits 8:
   * *Quartz:* Enterprise-grade. Separates `JobDetail` from `Trigger`, persists state in database tables, supports clustered locking, handles misfire policies, and respects explicit time zones.
 * **Operational Considerations:** Prevent task overlap (`@DisallowConcurrentExecution`), configure misfire handling for server restarts, and avoid thread starvation.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 ---
 
 ### 11. Scheduler Timestamps Across Geographies (India Origin)
@@ -202,6 +320,14 @@ If you set a recurring alarm for 5:30 in India, it doesn't ring at 5:30 in Londo
      In Spring: explicitly configure the `ZoneId` on `TaskScheduler`.  
   3. *Safe Instant Conversion:* Calculate execution boundaries using `LocalDateTime.atZone(ZoneId.of("Asia/Kolkata")).toInstant()`. Never manually add/subtract hour/minute offsets, which fails across historical transitions or external DST shifts.  
   4. *Edge Presentation:* Convert UTC timestamps to local geographic time zones strictly at the UI and reporting boundaries.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
 
 ---
 

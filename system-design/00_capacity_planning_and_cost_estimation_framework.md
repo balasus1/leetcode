@@ -31,6 +31,15 @@ When evaluating staff and principal engineering candidates, interviewers do not 
    - **Indexing Overhead**: B-Tree indices, primary keys, and metadata add $20\% - 30\%$ on top of raw payload bytes.
    - **Network Egress Tolls**: Cloud providers (AWS, GCP, Azure) charge heavily for outbound internet egress ($~0.08 - 0.09 per GB); this is often the single highest line item on high-traffic systems.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## 2. Universal Constants & Conversions Cheatsheet
@@ -65,6 +74,15 @@ Bandwidth Conversion Rule:
 ================================================================================
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## 3. Latency Numbers Every Systems Architect Must Know
@@ -90,6 +108,16 @@ Read 1 MB sequentially from HDD                 20,000.0 µs (20 ms)
 Cross-Continent WAN Round-Trip (US East to West)40,000.0 µs (40 ms)
 Transatlantic WAN (US East to Europe)           80,000.0 µs (80 ms)
 ================================================================================
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ---
@@ -182,6 +210,15 @@ Scaling differs drastically depending on whether the system is **High-Contention
 3. **Partner API Circuit Breaking**:
    - External airline GDS endpoints frequently experience brownouts. Wrap every external partner integration in a **Resilience4j Circuit Breaker** with fallbacks to cached/stale fare indicators.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ## 5. Comprehensive Caching Architectures & Mechanisms
@@ -247,6 +284,15 @@ Scaling differs drastically depending on whether the system is **High-Contention
 +----------------------+-----------------------------------+------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ## 6. Circuit Breakers, Fault Tolerance & Error Processing
@@ -300,6 +346,17 @@ When a consumer encounters a malformed payload (poison pill) or unrecoverable bu
 3. Ack the original queue so the pipeline is not blocked.
 4. Alerts trigger on DLQ depth $> 0$; engineers inspect and replay messages via a DLQ Redrive worker once bug is fixed.
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## 7. Leader Election, Consensus & Distributed Coordination
@@ -330,6 +387,17 @@ In asynchronous networks, GC pauses or network partitions can make a node *think
   1. Old Leader (paused by GC) wakes up and writes to storage with Token `Epoch = 41`.
   2. Storage layer has already processed an update from New Leader with Token `Epoch = 42`.
   3. Storage layer **rejects Token 41** with `FencingTokenRejectedException`, preventing split-brain data corruption.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
+```
 
 ---
 
@@ -375,6 +443,14 @@ In asynchronous networks, GC pauses or network partitions can make a node *think
                                                  (Zero-Ops)        (Custom AMQP Routing)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ## 9. End-to-End Latency Budget Allocation (P99 Strategy)
@@ -394,6 +470,15 @@ In asynchronous networks, GC pauses or network partitions can make a node *think
 | --------------------------------------------------------------------------                       |
 | TOTAL P99 LATENCY BUDGET                                           = 100 ms                      |
 +--------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
 ```
 
 ---
@@ -463,4 +548,13 @@ STEP 6: CLOUD COST ESTIMATION WORKSHEET (AWS BASELINE)
 [5] Outbound Egress: Egress_TB * $90.00/TB
 [6] Surcharge: 15% Managed Services & Observability
 ================================================================================
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```

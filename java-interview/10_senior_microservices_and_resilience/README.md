@@ -22,6 +22,16 @@ A senior architectural guide covering rate limiting algorithms, Resilience4j cir
 > 1. **At the API Gateway / Edge**: Using **Redis-backed Token Bucket / Sliding Window algorithms** (e.g. Spring Cloud Gateway RequestRateLimiter / Bucket4j). This drops excessive requests early with HTTP `429 Too Many Requests` before hitting internal services.
 > 2. **At the Service Layer**: Enforcing tenant/tier limits (e.g., Free Tier: 100 req/min; Enterprise Tier: 10,000 req/min)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### 2. Comparing Rate Limiting Algorithms
@@ -43,6 +53,16 @@ public class RateLimiterConfig {
         return Bucket.builder().addLimit(limit).build();
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
 ```
 
 ---
@@ -79,6 +99,17 @@ public class OrderService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### 4. API Gateway vs Service Mesh (Istio / Envoy)
@@ -87,6 +118,21 @@ public class OrderService {
 >
 > - **API Gateway (North-South Traffic)**: Manages traffic **entering the cluster from external clients** (web/mobile). Focuses on client-facing concerns: API composition, authentication/JWT verification, rate limiting, and SSL termination.
 > - **Service Mesh (East-West Traffic, e.g. Istio / Linkerd)**: Manages **internal service-to-service communication** within the cluster using sidecar proxies (Envoy) injected into every Pod. Focuses on internal infrastructure concerns: mutual TLS (mTLS) encryption, fine-grained canary traffic routing, and distributed telemetry."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant SvcA as Order Service Pod
+    participant EnA as Envoy Sidecar A
+    participant EnB as Envoy Sidecar B
+    participant SvcB as Ledger Service Pod
+    SvcA->>EnA: Plain HTTP localhost:8080
+    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
+    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
+    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
+    SvcB-->>SvcA: 200 OK over mTLS tunnel
+```
 
 ---
 
@@ -97,6 +143,25 @@ public class OrderService {
 > 1. **Transactional Outbox Pattern**: Saves domain state and events atomically in the same local database transaction. Debezium CDC publishes the event to Kafka, ensuring zero message loss.
 > 2. **Saga Pattern (Orchestration or Choreography)**: Decomposes a multi-service workflow into local transactions. If step 3 fails, compensating transactions are executed in reverse order to rollback previous steps.
 > 3. **Idempotent Consumers**: Every consumer verifies message UUIDs against a processed-events deduplication table, ensuring duplicate message deliveries have zero adverse side-effects."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 ---
 
@@ -109,3 +174,12 @@ public class OrderService {
 > 3. **JVM Thread Contention & Garbage Collection**: Check Grafana for GC pause spikes (STW events) or run `jstack` / Arthas to detect thread deadlocks and lock contention.
 > 4. **Downstream Dependencies & Network**: Verify if external third-party APIs or microservices are degraded (triggering timeout retries).
 > 5. **Mitigate & Remediate**: Enable circuit breaker fallbacks, scale replicas via Kubernetes HPA, or adjust connection pool sizes before deploying a permanent code/index fix."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```

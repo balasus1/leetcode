@@ -38,6 +38,15 @@
 > 3. **Visibility**: Are state mutations made by one thread guaranteed to be visible to other threads via `volatile`, `synchronized`, locks, or explicit JMM Happens-Before edges?
 > 4. **Safe Publication**: Is the object fully constructed before its reference is exposed to other threads?"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### 2. Immutable Classes with Mutable Internal Fields
@@ -49,6 +58,18 @@
 > 3. **Defensive Copy in Getter**: Never return the raw internal reference. Return `Collections.unmodifiableList(new ArrayList<>(this.list))` or a fresh clone.
 > 4. **No Internal Mutations**: Never mutate the internal field after construction completes."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
+
 ---
 
 ### 3. The Synchronized Method Fallacy
@@ -56,6 +77,18 @@
 > "Making every individual method `synchronized` (like legacy `Vector` or `Hashtable`) **does NOT make the class thread-safe against compound operations**.
 >
 > While each individual method call is atomic, between two consecutive synchronized method calls (e.g. `if (!vector.contains(item)) { vector.add(item); }`), the lock is released. Another thread can interleave and mutate state during that gap, leading to classic race conditions. Thread safety requires atomicity across the **entire compound business operation**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
 
 ---
 
@@ -66,6 +99,17 @@
 > - **Thread-Safe Class**: Encapsulates mutable state and uses synchronization/locks internally to guarantee correctness under concurrent access.
 > - **Concurrent Class**: A specialized thread-safe class engineered for **high-throughput parallelism** using lock striping, CAS, or copy-on-write techniques rather than coarse global locks (e.g. `ConcurrentHashMap`)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ### 5. Reference Escape: Returning Internal Mutable Collections
@@ -73,6 +117,15 @@
 > "Returning an internal mutable collection directly from a getter causes a catastrophic **Reference Escape (Aliasing Bug)**.
 >
 > External callers can mutate the internal collection directly (`service.getUserList().clear()`) bypassing all class synchronization, validation, and invariants without the enclosing class ever knowing."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
+    JVM --> Data["Transactional Core / Kafka"]
+    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+```
 
 ---
 
@@ -84,6 +137,15 @@
 > 2. Elements *inside* the list can still be mutable objects whose internal states can be modified.
 >
 > **Solution**: Use `List.copyOf(collection)` (Java 10+) which creates a true, deeply detached unmodifiable list."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -100,12 +162,33 @@
 > }
 > ```"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### 8. `Collections.synchronizedList()` vs `CopyOnWriteArrayList`
 #### 🎙️ 60-Second Verbal Script
 > "- **`Collections.synchronizedList`**: Wraps an ArrayList with a mutex lock for every operation. Readers block writers, and writers block readers. Iteration requires explicit manual synchronization.
 > - **`CopyOnWriteArrayList`**: Reads and iterations are completely **lock-free and never throw `ConcurrentModificationException`**. Writes create a fresh cloned array copy. Ideal for read-heavy, write-rare workloads."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
 
 ---
 
@@ -115,6 +198,17 @@
 >
 > For example: `atomicX.incrementAndGet()` followed by `atomicY.decrementAndGet()` creates a window where intermediate invariants (such as $X + Y = 100$) are broken."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ### 10. Check-Then-Act & TOCTOU Races
@@ -122,6 +216,15 @@
 > "**Check-Then-Act** occurs when code observes a condition (e.g. `if (account.balance >= 100)`) and then acts on it (`account.withdraw(100)`).
 >
 > This creates a **Time-of-Check to Time-of-Use (TOCTOU)** race window: between the check and the act, another thread can alter the state, making the observed check invalid."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
+    JVM --> Data["Transactional Core / Kafka"]
+    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+```
 
 ---
 
@@ -139,6 +242,15 @@ cache.putIfAbsent(key, value);
 cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### 12. ConcurrentHashMap Misuse in Compound Operations
@@ -149,6 +261,17 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 >
 > **Fix**: Use atomic compound methods: `map.merge(key, 1L, Long::sum)` or `map.compute(key, (k, v) -> v == null ? 1 : v + 1)`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ### 13. When to Use `computeIfAbsent()`
@@ -157,6 +280,19 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 >
 > `computeIfAbsent` executes atomically per bucket: the mapping function is invoked **at most once per key**, completely eliminating duplicate redundant database queries and cache stampedes."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### 14. Thread-Safe Singleton Instantiation vs Unsafe State
@@ -164,6 +300,25 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 > "Yes! A singleton class can have completely thread-safe instantiation (e.g., via Bill Pugh or Spring `@Component` singleton scope), but if that singleton contains **unprotected mutable instance fields (e.g. `private int counter` or `private User currentUser`)**, concurrent requests will corrupt that shared state.
 >
 > Singleton thread safety applies strictly to its *creation*, NOT its internal state."
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -181,6 +336,15 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 >
 > Declaring `private static volatile Singleton instance;` introduces a memory barrier preventing instruction reordering."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### 16. Safe Publication & Partially Initialized Object Escape
@@ -195,6 +359,15 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 > 3. Making all fields `final`.
 > 4. Guarding access with a lock."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ### 17. Lambdas Capturing Mutable State
@@ -202,6 +375,15 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 > "Java requires captured local variables in lambdas to be 'effectively final' (the pointer cannot be reassigned).
 >
 > However, if the lambda captures a reference to a **mutable object** (e.g., an `AtomicInteger`, `List`, or custom POJO) and multiple threads execute that lambda asynchronously (e.g. in `CompletableFuture` or `parallelStream`), concurrent mutations on that captured object introduce race conditions."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
 
 ---
 
@@ -215,6 +397,16 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 > If a request sets `UserContext.set(user)` and fails to invoke `UserContext.remove()` inside a mandatory `finally` block:
 > 1. **Data Leak / Corruption**: The next incoming HTTP request handled by that same worker thread will inherit the previous user's credentials!
 > 2. **Memory Leak**: The thread's `ThreadLocalMap` retains strong references to large user objects, preventing garbage collection."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -235,6 +427,15 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 >    ```
 > 2. Optimistic reads acquire **zero CPU memory bus locks**, maximizing read throughput while guaranteeing consistency upon validation failure."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### 20. 🔥 Production Incident RCA: Users Receiving Another User's Data
@@ -246,3 +447,12 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 > 2. **Shared Mutable State in Spring Singletons**: A developer declared a private instance field (e.g. `private UserDto currentUser;`) on a Spring `@Service` or `@Controller` bean. Since Spring beans are singletons by default, all concurrent requests overwrite each other's field.
 > 3. **Improper Cache Keying**: Redis/Caffeine cache key was generated without tenant or user ID namespace (e.g. `@Cacheable(value="profile")` instead of `key="#userId"`).
 > 4. **Static ObjectMapper / Parser Pollution**: Misconfigured serialization state or thread-unsafe static date formatters (`SimpleDateFormat`)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

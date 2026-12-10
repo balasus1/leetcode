@@ -30,6 +30,16 @@ Node.js is an open-source, cross-platform JavaScript runtime built on Google Chr
 3. **C++ Bindings & Addons**: Exposes low-level OS operations, crypto primitives (OpenSSL), decompression (zlib), and parser (llhttp) to the JS layer.
 4. **Node.js Core Modules**: Standard libraries (`fs`, `http`, `stream`, `cluster`, `crypto`, `worker_threads`) written in JS and C++.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q2: How does the V8 Engine execute JavaScript code, and what are Ignition and TurboFan?
@@ -53,6 +63,16 @@ for (let i = 0; i < 1_000_000; i++) {
 
 // Polymorphic / Megamorphic deoptimization
 calculateTotal("100", "0.08"); // Forces deoptimization back to Ignition bytecode!
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ---
@@ -87,6 +107,16 @@ fs.readFile('large.log', () => console.log('Libuv threadpool file I/O finished')
 crypto.pbkdf2('pass', 'salt', 100000, 64, 'sha512', () => console.log('Libuv crypto task done'));
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q4: Which operations run on the Libuv Thread Pool vs. the OS Kernel (epoll/kqueue)?
 **Answer:**
 
@@ -118,6 +148,14 @@ fs.readFile('data.json', (err, data) => {}); // Threadpool
 dns.lookup('example.com', (err, address) => {}); // Threadpool (getaddrinfo(3))
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ### Q5: How do you configure and tune the Libuv Thread Pool (`UV_THREADPOOL_SIZE`), and what are the gotchas?
 **Answer:**
 By default, the Libuv thread pool size is **4**. In heavy I/O or crypto workloads, 4 threads can easily become saturated, blocking file operations and crypto hashing.
@@ -139,6 +177,16 @@ process.env.UV_THREADPOOL_SIZE = 64; // Libuv has already initialized its pool o
 **Capacity & Tuning Rules:**
 - Max value: 1024 (as of modern Libuv).
 - Sizing rule: Set according to available CPU cores and concurrent filesystem/crypto throughput. If you have 16 CPU cores doing heavy crypto or disk reads, set `UV_THREADPOOL_SIZE=16` to `32`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -166,6 +214,14 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
 }
 
 NODE_API_MODULE(addon, Init)
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -198,6 +254,16 @@ const server = http.createServer((req, res) => {
 server.listen(3000, () => console.log('Server accepting 10k+ concurrent sockets'));
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q8: What are Hidden Classes (Shapes) and Inline Caching in V8?
 **Answer:**
 Because JavaScript is a dynamically typed language where object properties can be added or deleted at runtime, accessing properties like `obj.x` would normally require an expensive dictionary lookup.
@@ -227,6 +293,16 @@ const u1 = {}; u1.a = 1; u1.b = 2; // Shape A -> Shape B
 const u2 = {}; u2.b = 2; u2.a = 1; // Shape A -> Shape C (Different Shape!)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q9: What is the differences between CommonJS (CJS) and ECMAScript Modules (ESM) in Node.js?
@@ -248,6 +324,15 @@ import { dirname } from 'node:path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
 ```
 
 ---
@@ -273,6 +358,15 @@ When `require(X)` is called:
 // Busting require cache (useful in dynamic plugin reloading)
 delete require.cache[require.resolve('./config.js')];
 const freshConfig = require('./config.js');
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -302,6 +396,16 @@ const timer = setInterval(() => {
 timer.unref();
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q12: What is the purpose of `process.binding()`, `process._linkedBinding()`, and internal Node.js C++ bindings?
@@ -326,6 +430,15 @@ try {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ### Q13: How does V8 handle Numbers (SMI vs. HeapNumber) and why does it matter for performance?
 **Answer:**
 JavaScript defines all numbers as 64-bit IEEE 754 floating-point values. However, allocating 64-bit heap objects for loop counters or IDs would destroy performance.
@@ -346,6 +459,16 @@ let sum = 0;
 for (let i = 0; i < 1_000_000; i++) {
   sum += (i & 0xFF); // SMI operations
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -373,6 +496,16 @@ readStream.on('data', (chunk) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q15: What is the role of `llhttp` in Node.js?
@@ -394,6 +527,15 @@ const server = http.createServer((req, res) => {
   res.end('HTTP parsing handled by llhttp engine');
 });
 server.listen(8080);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
 
 ### Q16: How does Node.js implement the global scope (`globalThis`, `global`) vs. the Browser `window`?
@@ -420,6 +562,14 @@ global.sharedConfig = { region: 'us-east-1' };
 console.log(globalThis.sharedConfig.region); // 'us-east-1' (Pollutes global scope)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ### Q17: What are Node.js conditional exports in `package.json`?
 **Answer:**
 Conditional exports allow a package to expose different entry points depending on how the package is imported or required:
@@ -444,6 +594,15 @@ Conditional exports allow a package to expose different entry points depending o
 ```
 Prevents consumers from accessing private internal files (`import 'my-package/dist/internal.js'` throws an error) and solves dual CommonJS/ESM publishing.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ---
 
 ### Q18: What is Node.js Sea (Single Executable Applications)?
@@ -464,6 +623,15 @@ node --experimental-sea-config sea-config.json
 cp $(command -v node) my-standalone-app
 # Inject blob using postject
 npx postject my-standalone-app NODE_SEA_BLOB sea-prep.blob     --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ---
@@ -507,6 +675,25 @@ function setupGracefulShutdown(server, dbPool) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ### Q20: What are `process.hrtime` and `process.hrtime.bigint()`, and why shouldn't `Date.now()` be used for micro-benchmarking?
@@ -529,6 +716,14 @@ const durationMs = Number(durationNs) / 1_000_000;
 console.log(`Execution time: ${durationMs.toFixed(3)} ms`);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q21: What is the difference between `setImmediate()` and `process.nextTick()`?
@@ -547,6 +742,16 @@ console.log('4. Synchronous');
 // 2. process.nextTick (Microtask)
 // 3. Promise.then (Microtask)
 // 1. setImmediate (Check Phase)
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ---
@@ -589,6 +794,15 @@ async function doDatabaseQuery() {
 server.listen(3000);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q23: What is the V8 Code Cache and how does Node.js utilize it to accelerate startup?
@@ -611,6 +825,16 @@ const cachedScript = new vm.Script(code, { cachedData });
 cachedScript.runInThisContext();
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q24: What is the Node.js Permission Model (`--experimental-permission`)?
@@ -629,6 +853,20 @@ if (process.permission.has('fs.write', '/tmp/output.log')) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ### Q25: How does Node.js implement OpenSSL integration and what is FIPS mode?
@@ -645,3 +883,11 @@ if (process.permission.has('fs.write', '/tmp/output.log')) {
   crypto.setFips(true);
   console.log('FIPS Enabled:', crypto.getFips());
   ```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```

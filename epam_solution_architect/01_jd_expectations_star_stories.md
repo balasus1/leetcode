@@ -70,6 +70,14 @@ The result: P99 state transitions went from 680 to 210 milliseconds, uptime stay
 
 **What I'd do better:** "I'd introduce a durable workflow engine such as **Temporal** for the chained, long-running jobs from day one. We hand-built checkpointing and retries that Temporal gives you out of the box. I'd also have defined SLOs per job tier earlier, instead of a single platform SLO."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Architecture Vision & Domain Events"] -->|"Strangler Fig + Build vs Buy Matrix"| Design["Event-Driven Core (Kafka + Bounded Services)"]
+    Design -->|"Paved Road Templates"| Exec["Incrementally Migrate & Measure SLOs"]
+```
+
 ---
 
 ## S2. Translating business requirements into scalable technical solutions ✅
@@ -95,6 +103,14 @@ The outcome was zero double-bookings, 99.99% inventory accuracy, and checkout P9
 | **R** | **0** double-bookings, **99.99%** accuracy, P99 **4.2 s → 240 ms** |
 
 **What I'd do better:** "I'd add a **virtual waiting room** (queue-based admission) for extreme peaks such as festival booking openings, rather than relying only on scaling. I'd also publish the event contracts to a schema registry from day one; we added it later after a breaking change."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -122,6 +138,15 @@ What this taught me as an architect is to **measure before you redesign**. The f
 
 **What I'd do better:** "Today I'd put **Kafka** in front of the writers for durability and replay. An in-memory buffer loses data if a JVM crashes before flush. We mitigated that with source re-reads, but a log is cleaner. And a small correction for anyone copying the config: for PostgreSQL the batch flag is `reWriteBatchedInserts=true`; `rewriteBatchedStatements` is the MySQL equivalent."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ## S4. Driving architecture discussions, technology selection & technical governance ✅
@@ -146,6 +171,16 @@ For governance, I keep it **lightweight and automated**: architecture principles
 
 **What I'd do better:** "Involve operations/SRE in the scoring earlier. Operability was under-weighted in the first matrix."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
+
 ---
 
 ## S5. Architectural modelling with C4 and 4+1 ✅🟡
@@ -162,6 +197,18 @@ I keep diagrams as code with Structurizr DSL or Mermaid in the repo, so they're 
 **What I'd do better:** "Generate container diagrams partly from deployment manifests to detect drift automatically."
 
 > Full C4 + 4+1 walkthrough with diagrams-as-code: see [10_architecture_modelling_governance.md](10_architecture_modelling_governance.md).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
 
 ---
 
@@ -182,6 +229,15 @@ The rule I follow is that each document must answer **one audience's questions**
 
 **What I'd do better:** "Replace long Word documents with a lean SAD and living docs-as-code; on earlier projects our LLDs drifted from reality within two sprints."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## S7. Distributed / service-oriented / event-driven design, modularization & decomposition ✅
@@ -200,6 +256,18 @@ For legacy systems I use the **strangler-fig pattern**: put a façade or gateway
 I'm also honest that sometimes the right answer is a **modular monolith**: clear module boundaries enforced with ArchUnit, one deployable. It's ideal when the team is small or the domain isn't stable yet. Microservices buy independent deployment and scaling at the cost of distributed complexity, so you need the operational maturity to pay that cost."
 
 **What I'd do better:** "On one migration we split by entity (customer service, order service) early on, which created chatty synchronous calls, a distributed monolith. We later merged services along capability lines. I now validate boundaries by counting cross-service calls per user journey before committing."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
+    GW --> BFF["BFF Aggregator"]
+    BFF -->|"Orders Context"| S1["Orders Service + DB"]
+    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
+    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
+    Kafka -.->|"Subscribe"| S2
+```
 
 ---
 
@@ -225,6 +293,17 @@ The result: downstream outages stopped cascading into the scheduler, uptime held
 
 **What I'd do better:** "Dual-channel adds two code paths to test. Today I'd make the integration **async-first** (outbox + Kafka) for jobs that don't need an immediate answer, and keep REST only for the few that do."
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## S9. Saga for distributed transactions ✅
@@ -249,6 +328,25 @@ The result was zero double-bookings and 99.99% inventory accuracy at peak."
 
 **What I'd do better:** "Choreography got hard to follow once we added refunds and partial cancellations. For the refund flow I'd use an **orchestrated** Saga (Temporal or a state-machine orchestrator) so the whole flow is visible in one place."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## S10. Choreography vs orchestration ✅
@@ -263,6 +361,25 @@ The scheduler's **chained jobs are orchestrated**. The scheduler is the orchestr
 My rule of thumb: choreography for **short, stable flows across team boundaries**; orchestration for **long, complex or frequently changing flows**, or anywhere you need visibility, timeouts and human steps. Many systems end up hybrid: an orchestrator inside a bounded context, events between contexts."
 
 **What I'd do better:** "Add a 'Saga monitor' read model (built from events) from day one for choreographed flows. Ops needed it within weeks of go-live."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 ---
 
@@ -279,6 +396,25 @@ So we used a Saga with compensations and idempotency, accepting brief **eventual
 
 Where would I still use 2PC? Inside a **single trusted boundary with low throughput**, for example a legacy app server writing to one database and one JMS queue, where XA is supported and correctness matters more than scale. Even there, the **outbox pattern** usually achieves the same thing with less risk."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## S12. CQRS ✅🟡
@@ -293,6 +429,15 @@ The trade-off is **eventual consistency**: a seat can show as available in searc
 I'm careful not to over-apply CQRS. It adds moving parts: projections, replays, lag monitoring. I use it where **read and write loads or models genuinely diverge**, not by default. And CQRS doesn't require event sourcing. We used ordinary state-based tables on the write side."
 
 **What I'd do better:** "Expose projection lag as a first-class SLO and show 'availability as of N seconds ago' in the UI during peaks."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 ---
 
@@ -311,6 +456,14 @@ For **AI enablement**, the modernization goal is often just to expose clean APIs
 
 **What I'd do better:** "Quantify the business case up front (cost of delay, incident cost) so modernization isn't the first thing cut when budgets tighten."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## S14. Defining & enforcing NFRs ✅🟡
@@ -321,6 +474,14 @@ For **AI enablement**, the modernization goal is often just to expose clean APIs
 Each NFR had **a way to verify it**: load tests in JMeter at 1.5× peak before every major release, chaos drills for availability, DR drills for RTO and RPO, static analysis and coverage gates for maintainability. I mapped each NFR to the architectural tactics that satisfy it in a **traceability matrix** inside the SAD. For example, 'zero double-bookings' maps to Redis TTL holds, the Saga, and idempotent consumers.
 
 Enforcement is automated wherever possible: performance budgets in CI, SLO dashboards in production, and an architecture review whenever a change touches an NFR."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -335,6 +496,16 @@ The error budget drives behaviour. If we burned it fast, we paused feature relea
 
 A common mistake is making SLA and SLO the same number. Then you have no early warning before you breach the contract."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## S16. CAP theorem in practice ✅
@@ -347,6 +518,17 @@ A common mistake is making SLA and SLO the same number. Then you have no early w
 **Live train movement and schedule data chose AP.** Showing a train position that's 10 seconds stale is far better than showing nothing. That data flowed through the socket-based streaming layer with client and server caches and CDN clustering, so it stayed available even when parts of the backend were degraded.
 
 I also use **PACELC** in discussions, because partitions are rare but latency trade-offs happen all the time. Even without a partition, you choose between latency and consistency. Search used cached, slightly stale data for low latency; booking paid the latency cost for consistency."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
+```
 
 ---
 
@@ -362,6 +544,14 @@ The API P99 climbed with load while CPU stayed moderate, which usually means **w
 The fixes were a composite index on the filter columns, a fetch-join to remove the N+1, a right-sized connection pool, and caching of reference data. Then I re-ran the same JMeter profile to prove the improvement. That's important: no tuning claim without before-and-after numbers.
 
 For **high availability** I design for failure: multiple replicas across zones, readiness probes with graceful shutdown, stateless services, database replicas with automated failover, and circuit breakers and timeouts at every dependency."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -380,6 +570,20 @@ The architectural point is matching the semantics. REST for commands needing imm
 
 **What I'd do better:** "For live train tracking today I'd use managed **WebSockets/SSE** behind an API gateway, or MQTT for device feeds, instead of raw Java sockets: less custom connection management. For the lakehouse, an open table format like **Apache Iceberg on S3** instead of HBase/Hive."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ## S19. API management, governance & enterprise integration patterns ✅
@@ -395,6 +599,16 @@ For integration I use **enterprise integration patterns** deliberately: content-
 
 getConsenso grew to 850 signed-up users and over 50,000 monthly visitors. I iterated it from early feedback into a team-first model with developer, reviewer and admin roles."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
+    Trade --> ARB["Architecture Review Board"]
+    ARB --> ADR["Immutable Git ADR"]
+    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+```
+
 ---
 
 ## S20. Integrating with enterprise systems, third-party platforms & SaaS ✅
@@ -404,6 +618,16 @@ getConsenso grew to 850 signed-up users and over 50,000 monthly visitors. I iter
 
 My standard checklist for any third-party integration: an **adapter or anti-corruption layer** so their model doesn't leak into ours; **timeouts, retries with jitter and circuit breakers**; **idempotency**; **contract tests** against their sandbox; **secrets in a vault**; and **observability** per partner, so we can show them evidence when their side fails."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Pay["Inbound Payment / Entity"] --> Norm["Normalize + Transliterate"]
+    Norm --> Match["Fuzzy + Exact Match vs OFAC / Factiva"]
+    Match -->|"Score > Threshold"| Hold["Hold Payment + Open Compliance Case"]
+    Match -->|"Clear"| Settle["Release Settlement < 50ms"]
+```
+
 ---
 
 ## S21. Enterprise security standards & compliance ✅
@@ -412,6 +636,16 @@ My standard checklist for any third-party integration: an **adapter or anti-corr
 "Security and compliance have run through my career. At the **IBM Java Technology Centre**, I implemented security API integration for IBM Tivoli using **PKCS#11 and JCA/JCE** cryptographic APIs on z/OS. That's hardware security modules and the Java cryptography architecture, where key handling mistakes are unforgivable. At **Detica**, I built modules of a credit-card **anti-money-laundering** platform, a regulated domain with strict audit trails. At Morgan Stanley, data had to be **audit-ready**. And in getConsenso I designed **tenant-aware audit logging** with `tenant_id` and `api_key_id` for GDPR.
 
 My approach for any solution is to identify the applicable frameworks early (GDPR, PCI-DSS for card data, SOC 2, ISO 27001 controls), then design controls into the architecture. That means data classification, encryption at rest with KMS and in transit with TLS, least-privilege IAM, secrets management, centralized audit logging, threat modelling with STRIDE, dependency and container scanning in CI, and evidence collection for auditors. **Compliance is easier when it's built into the pipeline, not bolted on before an audit.**"
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
 
 ---
 
@@ -430,6 +664,27 @@ My approach for any solution is to identify the applicable frameworks early (GDP
 
 On AWS, **IAM roles for service accounts** give pods cloud permissions without static keys."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
+
 ---
 
 ## S23. Hands-on coding, POCs & core framework components ✅
@@ -438,6 +693,16 @@ On AWS, **IAM roles for service accounts** give pods cloud permissions without s
 "I stay hands-on in code and reviews while owning the design decisions. A few concrete examples. In getConsenso I wrote a **circuit-breaker module for the contract SDK** with full Vitest coverage, plus the contract-validation engine and stub generators. For the scheduler I built the **reference vertical slice**: the state machine with lock-scoped transitions and the channel selector for REST/Kafka failover, which the team then extended. I built a **production RAG Document Q&A agent** with event-driven orchestration, step-level observability, retries, throttling and per-user rate limiting, containerised and deployed. And **ZeroMem**, an open-source agent-memory orchestrator with an MCP server.
 
 How I use coding as an architect: **POCs to retire the biggest risk first**, not to show off. **Reference implementations** that encode the standards (logging, error handling, security, tests), so teams copy good patterns. **Pairing on the hardest bugs**, like deadlocks or performance cliffs. And code reviews focused on design and failure handling, not formatting, which is the linter's job."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
 
 ---
 
@@ -451,6 +716,15 @@ What makes something **production-grade** rather than a POC comes down to six th
 That's the difference between a demo and something an enterprise can run."
 
 > Deep dives: [genai/](../genai/README.md) (24 GenAI architect Q&As, AWS edition, sidecar governance) and [11_production_ai_llmops.md](11_production_ai_llmops.md).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -469,6 +743,15 @@ That's the difference between a demo and something an enterprise can run."
 
 The measure of success is when the team makes good decisions without me in the room."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## S26. Resolving critical challenges & eliminating bottlenecks ✅
@@ -479,3 +762,12 @@ The measure of success is when the team makes good decisions without me in the r
 **One, stabilise first**: shed load or scale temporarily so the business keeps running. **Two, measure, don't guess**: metrics, thread dumps, profilers and query plans, to find where time is spent. In CRM it was lock contention and round trips, not CPU. **Three, fix the constraint, not the symptom**: we removed coordination with micro-batching, lock-free buffers and partitioning rather than adding servers. **Four, prove it**: rerun the same load profile and compare percentiles. **Five, prevent recurrence**: add the metric, the alert, and a performance test to CI.
 
 On **emerging technology adoption**, I follow the same evidence-first approach. When we introduced GenAI capabilities, we started with a read-only, eval-gated use case before allowing any agent to take actions."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

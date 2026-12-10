@@ -85,3 +85,22 @@ public class RecordsAndSealedDemo {
 ### 2. "Why can't a Record extend another class?"
 **Answer:**
 > "Because all Records implicitly extend `java.lang.Record`. Since Java does not support multiple class inheritance, a Record cannot extend another class, although it can implement multiple interfaces."
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```

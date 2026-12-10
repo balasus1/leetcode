@@ -29,6 +29,16 @@ The three pillars of production visibility for RAG are structured logging, quant
 #### Red Flags
 - ⚠️ *Relying purely on standard server CPU and RAM metrics without monitoring LLM token counts, similarity distributions, or distributed traces.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## A2 — How do you evaluate a RAG system?
@@ -52,6 +62,16 @@ I evaluate a production RAG system by mathematically decoupling the assessment i
 
 #### Red Flags
 - ⚠️ *Believing that evaluating a RAG system means casually typing five sample questions into a web UI and visually eyeballing the responses.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -77,6 +97,16 @@ You move from Chroma to Supabase with pgvector when transitioning from a local, 
 #### Red Flags
 - ⚠️ *Assuming that a specialized standalone vector database is always mandatory for production, ignoring the complexity and consistency risks of syncing two separate databases.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## A4 — pgvector index types: IVFFlat vs HNSW?
@@ -100,6 +130,16 @@ In pgvector, IVFFlat and HNSW represent two fundamentally distinct Approximate N
 
 #### Red Flags
 - ⚠️ *Recommending IVFFlat for a live, continuously updated production application without realizing that inserting new vectors without rebuilding causes severe recall degradation.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -125,6 +165,18 @@ The real costs of vector search comprise four distinct operational expenditures:
 #### Red Flags
 - ⚠️ *Believing that vector database hosting is the main financial driver of a RAG pipeline while ignoring the overwhelming cost of LLM context input tokens.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
+
 ---
 
 ## A6 — How do you scale a RAG system to millions of documents?
@@ -148,6 +200,16 @@ Scaling a RAG system to millions of documents requires decoupling high-throughpu
 
 #### Red Flags
 - ⚠️ *Suggesting that scaling to 50 million vectors simply involves running a larger single-node database without partitioning, quantization, or asynchronous ingestion queues.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -173,6 +235,16 @@ In an enterprise production RAG pipeline, I implement a multi-tiered caching arc
 #### Red Flags
 - ⚠️ *Assuming caching in RAG only refers to traditional exact-string HTTP caching without understanding semantic caching or LLM prompt caching.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## A8 — How do you implement multi-tenancy securely?
@@ -196,6 +268,16 @@ I implement multi-tenancy securely by enforcing hard server-side metadata isolat
 
 #### Red Flags
 - ⚠️ *Suggesting that tenant isolation can be achieved by asking the LLM in the system prompt to 'only answer using documents belonging to tenant X'.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -221,6 +303,16 @@ Prompt injection in RAG encompasses two attack vectors: direct prompt injection,
 #### Red Flags
 - ⚠️ *Assuming prompt injection only comes from the user prompt, completely ignoring indirect injection from untrusted documents uploaded to the vector store.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## A10 — What goes in a RAG security checklist?
@@ -244,6 +336,16 @@ A comprehensive production RAG security checklist covers seven mandatory operati
 
 #### Red Flags
 - ⚠️ *Omitting PII redaction or secret management from a security checklist and focusing solely on simple user authentication.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -269,6 +371,18 @@ You use LangGraph for a production agent because real-world enterprise RAG requi
 #### Red Flags
 - ⚠️ *Believing that a simple sequential chain is adequate for complex workflows requiring document grading, iterative query reformulations, or human approvals.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
+
 ---
 
 ## A12 — How do you design the FastAPI layer?
@@ -292,6 +406,15 @@ I design the FastAPI layer for a production RAG system by enforcing asynchronous
 
 #### Red Flags
 - ⚠️ *Writing blocking synchronous endpoints (`def` instead of `async def`) or buffering the entire LLM response in memory before returning it to the user.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
 
 ---
 
@@ -317,6 +440,16 @@ I reduce end-to-end RAG latency by optimizing every stage of the pipeline: paral
 #### Red Flags
 - ⚠️ *Assuming the only way to reduce latency is buying larger GPUs, ignoring bottlenecks in vector query execution, prompt size, and unparallelized I/O.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## A14 — How do you control LLM cost in production?
@@ -341,6 +474,15 @@ I control LLM cost in production through strict token budgeting, dynamic model r
 #### Red Flags
 - ⚠️ *Routing all queries unconditionally to the largest, most expensive frontier model regardless of question complexity.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
+    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
+    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+```
+
 ---
 
 ## A15 — How do you test a RAG system in CI?
@@ -364,6 +506,16 @@ I test a RAG system in CI/CD by building an automated, multi-layered testing pip
 
 #### Red Flags
 - ⚠️ *Having zero automated tests for RAG pipelines and deploying prompt updates directly to production based on manual ad-hoc testing.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 

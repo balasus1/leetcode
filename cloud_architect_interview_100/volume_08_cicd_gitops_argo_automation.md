@@ -29,6 +29,15 @@ PULL / GITOPS MODEL (Secure):
 [Git Repository] <───── (Outbound Poll Only) ───── [Argo CD inside Private EKS Cluster]
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Question 72: Argo CD ApplicationSets & Multi-Cluster Governance
@@ -86,6 +95,16 @@ spec:
           - CreateNamespace=true
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 73: Progressive Delivery: Canary Releases with Argo Rollouts & AWS ALB
@@ -133,6 +152,16 @@ spec:
         - pause: { duration: 5m }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 74: Pipeline Security: OIDC Federation with AWS IAM (Zero Static Keys)
@@ -175,6 +204,15 @@ spec:
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Question 75: Shift-Left Security in CI: SonarQube, Trivy, SBOM & Checkov
@@ -194,6 +232,14 @@ spec:
 >    - **Syft:** Generates a standardized CycloneDX or SPDX SBOM JSON artifact detailing every packaged component, uploaded to our security compliance archive.
 > 5. **Infrastructure as Code (IaC) Scanning:**
 >    - **Checkov & tfsec:** Scans Terraform and Kubernetes manifests for misconfigurations before terraform apply is even attempted."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -242,6 +288,19 @@ spec:
             - update
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    P1["1. EXPAND
+Add nullable new_col"] --> P2["2. DUAL-WRITE
+Write old + new, Backfill"]
+    P2 --> P3["3. SWITCH READS
+Verify parity"]
+    P3 --> P4["4. CONTRACT
+Drop old_col, Add NOT NULL"]
+```
+
 ---
 
 ## Question 77: Ephemeral Preview Environments in Amazon EKS
@@ -258,6 +317,16 @@ spec:
 >    Instead of provisioning expensive dedicated Aurora clusters for every PR, preview environments run lightweight containerized PostgreSQL instances populated with synthetic test data, or use shared multi-tenant databases with schema namespacing.
 > 4. **Automated Teardown:**
 >    When the PR is merged or closed, a webhook triggers a teardown workflow that deletes the namespace and removes the Route 53 DNS record. AWS ALB targets deregister automatically, eliminating cloud cost waste."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 ---
 
@@ -301,6 +370,15 @@ spec:
                     subject: "https://github.com/enterprise-banking/core-ledger/.github/workflows/deploy.yml@refs/heads/main"
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Question 79: Automated Canary Rollback via Prometheus Error Budget Burn Rates
@@ -319,6 +397,16 @@ spec:
 >    - A **6x Burn Rate over 6 hours** triggers a rollback and PagerDuty alert.
 > 3. The `AnalysisTemplate` evaluates this PromQL query every 60 seconds during canary phases. If the burn rate exceeds the threshold for 2 consecutive intervals, Argo Rollouts immediately resets ALB weights to 0% canary and marks the deployment as degraded."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Question 80: Enterprise Monorepo vs Polyrepo CI/CD Strategy & Docker Layer Caching
@@ -336,3 +424,12 @@ spec:
 >    `docker buildx build --cache-to type=registry,ref=<ecr-repo>:cache,mode=max --cache-from type=registry,ref=<ecr-repo>:cache ...`
 >    Buildx streams intermediate cached layers to/from AWS ECR directly over AWS's 25Gbps network backbone.
 > 3. This reduces container build times from **15 minutes down to 35 seconds**, even on completely fresh CI runner VMs."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```

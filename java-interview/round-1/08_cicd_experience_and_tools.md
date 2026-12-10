@@ -96,3 +96,12 @@ jobs:
 ### 2. "How do you manage environment secrets in CI/CD without committing them to Git?"
 **Answer:**
 > "We store build secrets in GitHub Encrypted Secrets or HashiCorp Vault. In production Kubernetes, we use **External Secrets Operator (ESO)** to dynamically synchronize secrets from **AWS Secrets Manager** or AWS SSM Parameter Store directly into Kubernetes Secrets at runtime."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```

@@ -57,6 +57,17 @@ $$\text{If } \mathbf{P} \text{ (Partition): Choose } \mathbf{A} \text{ or } \mat
 +---------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
+```
+
 ---
 
 ## 2. Consistency Models: From Linearizable to Eventual
@@ -80,6 +91,17 @@ $$\text{If } \mathbf{P} \text{ (Partition): Choose } \mathbf{A} \text{ or } \mat
 | [ Eventual Consistency ]                                                                          |
 |      * If no further updates occur, all replicas will eventually converge to the same state.      |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
 ```
 
 ---
@@ -118,6 +140,17 @@ Consensus is the process of getting a cluster of distributed nodes to agree on a
    - Leader executes command on its state machine and returns result to client.
 3. **Safety Invariants**:
    - **Election Restriction**: A follower will reject a candidate's vote request if the candidate's log is less up-to-date than its own (`Candidate.LastLogTerm < Follower.LastLogTerm` or shorter log). This guarantees a new leader already contains **all committed entries** from previous terms.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Part{"Network Partition P?"}
+    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
+    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
+    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
+Async Replica vs Sync Quorum"]
+```
 
 ---
 
@@ -159,6 +192,25 @@ In microservice architectures with separate databases per service, classical dat
 | **Throughput** | Low throughput; high latency ($P99 > 1000\text{ms}$). | Extreme throughput ($100\text{k}+$ QPS). |
 | **Production Fit** | Legacy single-datacenter relational clusters. | Modern distributed microservices & cloud architectures. |
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## 5. Transactional Outbox Pattern & Change Data Capture (CDC)
@@ -191,6 +243,17 @@ How do you atomically update a database and publish an event to Kafka without du
 |            ▼                         ▼                                                            |
 |     [ Payment Consumer ]     [ Notification Consumer ]                                            |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
 ```
 
 ---
@@ -264,4 +327,14 @@ export class SnowflakeIdGenerator {
     return id.toString();
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```

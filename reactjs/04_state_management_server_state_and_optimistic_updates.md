@@ -16,6 +16,15 @@ const { data: userProfile } = useQuery({
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q77: Why has the industry shifted from global Redux stores to Server State Managers (TanStack Query / SWR) + Minimal Client Stores (Zustand)?
@@ -40,6 +49,15 @@ export function useUserOrders(userId) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q78: How does Zustand implement high-performance state management without Context re-render bloat?
@@ -60,6 +78,14 @@ export function CartBadge() {
   const itemCount = useCartStore((state) => state.items.length);
   return <span className="badge">{itemCount}</span>;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -95,6 +121,16 @@ export function useUpdateTodo() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### Q80: What is State Normalization (Normalizr / Redux EntityAdapter) and why is it required in complex nested relational data?
@@ -113,6 +149,16 @@ const usersSlice = createSlice({
     usersReceived: usersAdapter.setAll
   }
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
 ```
 
 ---
@@ -138,6 +184,15 @@ export const store = configureStore({
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q82: What are Atomic State Managers (Jotai / Recoil) and how do they differ from Slice-based stores (Zustand / Redux)?
@@ -155,6 +210,15 @@ function Counter() {
 
   return <button onClick={() => setCount(c => c + 1)}>Count: {count} ({doubleCount})</button>;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
 ```
 
 ---
@@ -181,6 +245,17 @@ export function UserProvider({ children }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q84: What is the difference between Cache Invalidation (`queryClient.invalidateQueries`) and Cache Reset (`queryClient.resetQueries`)?
@@ -204,6 +279,15 @@ function CacheManager() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q85: How do you implement Infinite Query Pagination with Virtualization in TanStack Query?
@@ -222,6 +306,14 @@ export function useInfiniteFeed() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q86: How do you handle WebSocket / Server-Sent Events (SSE) live updates with TanStack Query Cache?
@@ -238,6 +330,19 @@ useEffect(() => {
 
   return () => sse.close();
 }, [queryClient]);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
 ```
 
 ---
@@ -266,6 +371,15 @@ const authFlowMachine = createMachine({
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q88: How do you build an Offline-First Sync queue in React?
@@ -290,6 +404,14 @@ window.addEventListener('online', async () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q89: How do you synchronize state between URL Search Parameters and React state (Nuqs / React Router)?
@@ -312,6 +434,15 @@ export function TabbedFilter() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q90: What is the Single Source of Truth principle and how do derived state anti-patterns violate it?
@@ -327,6 +458,15 @@ function UserCard({ user }) {
 function UserCardClean({ user }) {
   const fullName = `${user.firstName} ${user.lastName}`; // Always 100% in sync!
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -352,6 +492,15 @@ export function* rootSaga() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q92: What is Stale-While-Revalidate caching policy inside TanStack Query (`staleTime` vs `gcTime`)?
@@ -364,6 +513,16 @@ const { data } = useQuery({
   staleTime: 1000 * 60 * 5, // 5 min: considered fresh, 0 network calls on component remount
   gcTime: 1000 * 60 * 30    // 30 min: unused cache persists in RAM before garbage collection
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
 ```
 
 ---
@@ -391,6 +550,15 @@ channel.onmessage = (event) => {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q94: What is Server-Sent Query Hydration (`HydrationBoundary` / `dehydrate`) in TanStack Query?
@@ -410,6 +578,20 @@ export default async function Page() {
     </HydrationBoundary>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
 ```
 
 ---
@@ -434,6 +616,14 @@ export function HighPerformanceForm() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q96: What is Selector Memoization in Reselect (`createSelector`)?
@@ -450,6 +640,15 @@ export const selectCartTotal = createSelector(
   [selectItems, selectTaxRate],
   (items, taxRate) => items.reduce((sum, item) => sum + item.price, 0) * (1 + taxRate)
 );
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -483,6 +682,16 @@ export function useTimeTravel(initialPresent) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q98: How do you handle Global Modals and Notifications without Context re-renders?
@@ -501,6 +710,17 @@ export const useToast = create((set) => ({
 // Any function can call: useToast.getState().notify('Order Saved!')
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q99: What is the Immutability requirement in React state and why does direct mutation break React?
@@ -513,6 +733,17 @@ setUser(user);
 
 // ✅ CORRECT: New object reference triggers re-render:
 setUser({ ...user, name: 'Bob' });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -536,4 +767,13 @@ export const useSettings = create(
     }
   )
 );
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
 ```

@@ -53,6 +53,19 @@ export async function executeInTenantContext<T>(tenantId: string, action: () => 
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
+
 ---
 
 ## Question 32: Immutable HMAC-SHA256 Cryptographic Audit Hash Chains
@@ -113,6 +126,16 @@ public class AuditChainEngine {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
+
 ---
 
 ## Question 33: Tenant Cryptographic Key Shredding in AWS KMS for GDPR
@@ -132,6 +155,17 @@ public class AuditChainEngine {
 > The moment that key is deleted or disabled in KMS, the encrypted ciphertext across all production databases, read replicas, and 7-year cold S3 backups becomes mathematically undecipherable noise (entropy).
 >
 > This guarantees 100% GDPR compliance across all storage tiers instantaneously without mutating a single byte of backup storage."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
 
 ---
 
@@ -155,6 +189,19 @@ public class AuditChainEngine {
 >
 > In getConsenso, we adopted a **hybrid tiering model**: free and standard tier customers share a single database with Row-Level Security, while high-value enterprise tiers receive dedicated isolated databases."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
+
 ---
 
 ## Question 35: PKCS#11 Hardware Security Modules (HSM) vs Software JCA/JCE
@@ -171,6 +218,17 @@ public class AuditChainEngine {
 > - The HSM performs the cryptographic math internally using its secure hardware accelerator and returns only the resulting signature.
 >
 > In Java, the **Java Cryptography Architecture (JCA)** achieves this via the `SunPKCS11` provider (`Security.addProvider(new SunPKCS11(configPath))`). Application code writes standard JCA code (`Signature.getInstance('SHA256withRSA')`), but behind the scenes, JCA dynamically delegates the cryptographic operation via JNI to the native PKCS#11 library."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
 
 ---
 
@@ -227,6 +285,27 @@ export class HybridTokenValidator {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Browser SPA
+    participant BFF as API Gateway / BFF
+    participant IdP as Okta / IdP
+    participant API as Resource Service
+    User->>BFF: GET /auth/login
+    BFF->>IdP: Redirect with code_challenge S256 and state
+    IdP-->>User: Login and MFA then return auth code
+    User->>BFF: GET /callback with code and state
+    BFF->>IdP: POST /token with code, code_verifier and client_secret
+    IdP-->>BFF: ID Token, Access JWT and Refresh Token
+    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
+    User->>BFF: API Request with HttpOnly Cookie
+    BFF->>API: Forward with Authorization Bearer AccessJWT
+    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+```
+
 ---
 
 ## Question 37: Granular RBAC vs ABAC in API Governance (getConsenso)
@@ -250,6 +329,20 @@ export class HybridTokenValidator {
 >
 > This completely eliminates role explosion, allowing dynamic, context-aware security enforcement that evaluates in under 2 milliseconds."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ## Question 38: Mitigating Noisy-Neighbor Resource Starvation in Multi-Tenant APIs
@@ -266,6 +359,19 @@ export class HybridTokenValidator {
 >    If a tenant executes an un-indexed query scanning 10 million rows, PostgreSQL terminates the query after 2 seconds, freeing locks and CPU cycles.
 > 3. **HikariCP Connection Pool Quotas (Fair-Share Queuing)**: Instead of allowing Tenant A to consume all 20 connections in the HikariCP pool, we wrap connection checkouts in a semaphore or token bucket that limits any single tenant to at most 30% of the active connection pool.
 > 4. **Read/Write Workload Segregation**: Heavy reporting and analytics queries are forcefully routed to read-only replicas, ensuring the primary transactional database is reserved for real-time customer writes."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
 
 ---
 
@@ -317,6 +423,15 @@ public class ApiKeyAuthenticator {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## Question 40: Zero-Knowledge Agent Memory Architecture (ZeroMem)
@@ -335,3 +450,13 @@ public class ApiKeyAuthenticator {
 > 4. **Consistency Verification**: If an agent hallucinates or an unauthorized actor modifies a memory record on the user's database, the local hash re-computation fails to match the central audit chain, immediately triggering a drift alert.
 >
 > This gives enterprise teams the full power of agentic memory orchestration with mathematical certainty that their private data never leaves their perimeter."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```

@@ -32,6 +32,16 @@
 +───────────────────┴────────────────────────────────────────────┴──────────────────┴──────────────────+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ### Q222: How do you implement the Write-Through and Write-Behind (Write-Back) Caching Patterns in Node.js?
@@ -122,6 +132,16 @@ class WriteBehindCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ### Q223: What are the different Cache Eviction & Recency Algorithms (LRU, LFU, FIFO, 2Q, ARC, W-TinyLFU) and how do they differ?
@@ -150,6 +170,16 @@ class WriteBehindCache {
 | **W-TinyLFU**| Window-TinyLFU: Small LRU window + Bloom | O(1) High hit ratio  | High-throughput caches  |
 |              | filter frequency sketch + SLRU main space| low memory           | (Caffeine / Ristretto)  |
 +──────────────┴──────────────────────────────────────────┴──────────────────────┴─────────────────────────+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
 ```
 
 ---
@@ -233,6 +263,16 @@ class DoublyLinkedListLRUCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ### Q225: How do you implement an $O(1)$ Least Frequently Used (LFU) Cache in Node.js?
@@ -293,6 +333,16 @@ class LFUCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ### Q226: What is the difference between Absolute TTL vs. Sliding (Inactivity) TTL and how do you implement them?
@@ -318,6 +368,16 @@ class SlidingTTLCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q227: What is TTL Jitter and why is it essential to prevent Mass Cache Expiration Cascades?
@@ -333,6 +393,16 @@ function calculateJitteredTtl(baseTtlSeconds, jitterPercent = 0.15) {
 
 const ttl = calculateJitteredTtl(3600, 0.15); // 3060s to 4140s
 await redis.set(`catalog:${categoryId}`, JSON.stringify(data), 'EX', ttl);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ---
@@ -371,6 +441,19 @@ class XFetchCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q229: How do Active vs. Passive Cache Expiration work in Redis and In-Memory Caches?
@@ -396,6 +479,17 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ### Q230: How do you implement Multi-Tier Cache Synchronization (L1 Node.js In-Memory + L2 Distributed Redis) with Keyspace Notifications?
 **Answer:**
 Combines sub-microsecond L1 in-memory hits with distributed Redis L2, synchronized across 50+ pods via Redis Pub/Sub invalidations.
@@ -416,6 +510,18 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Trigger Service"] --> API["Notification API (Dedup + Prefs)"]
+    API --> P0["Kafka: High-Priority OTP"]
+    API --> P1["Kafka: Bulk Campaigns"]
+    P0 --> Workers["Adapters (SES / Twilio / FCM / APNS)"]
+    P1 --> Workers
+    Workers -->|"Outage"| Failover["Backup Vendor + DLQ"]
 ```
 
 ### Q231: How do you achieve a "Zero-Cache-Miss" Architecture using Stale-While-Revalidate (SWR) in Node.js?
@@ -469,6 +575,16 @@ class SWRCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### Q232: How does Change Data Capture (CDC via Debezium & Kafka) achieve Zero-Miss Push-Populated Caching?
@@ -488,6 +604,17 @@ Instead of traditional pull-based "Cache-Aside" (which suffers from initial cach
 **Benefits:**
 1. **100% Hit Rate (Zero Misses)**: The cache is populated proactively the millisecond a DB transaction commits, *before* any user requests it.
 2. **Zero Cache Invalidation Race Conditions**: Order of updates is strictly preserved by Kafka partition keys.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
 
 ---
 
@@ -513,6 +640,15 @@ async function warmHotCache(db, redis) {
   await pipeline.exec();
   console.log('[CacheWarming] Cache successfully primed. Ready for production traffic.');
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
 ```
 
 ---
@@ -566,6 +702,19 @@ class ResilientZeroMissCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q235: What are Bloom Filters and Cuckoo Filters and how do they eliminate Cache Penetration on Non-Existent Keys?
@@ -596,4 +745,17 @@ async function getUserSafely(userId, res) {
   const user = await cache.get(userId);
   return res.json(user);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
 ```

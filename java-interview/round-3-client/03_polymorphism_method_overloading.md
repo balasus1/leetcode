@@ -103,3 +103,11 @@ public class NotificationManager {
 ### 2. "What is Covariant Return Type in method overriding?"
 **Answer:**
 > "In Java 5+, an overriding method in a subclass is allowed to return a **more specific subtype** of the return type declared in the parent method. For example, if parent returns `Number`, child can override and return `Integer` or `Double`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```

@@ -28,6 +28,16 @@ function deepMerge(target, source) {
 2. Use objects with no prototype: `Object.create(null)` or `Map`.
 3. Freeze prototype: `Object.freeze(Object.prototype)` or launch Node with `--disable-proto=delete` or `--disable-proto=throw`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q167: What is Timing Attack and how do you use `crypto.timingSafeEqual()` to defend against it?
@@ -55,6 +65,20 @@ function secureCompare(userInput, secretToken) {
 
   return crypto.timingSafeEqual(userBuf, secretBuf);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
 ```
 
 ---
@@ -87,6 +111,16 @@ async function verifyPassword(password, storedHash) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ### Q169: What is ReDoS (Regular Expression Denial of Service) and how do you mitigate it?
@@ -103,6 +137,16 @@ evilRegex.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaX'); // Freezes Node process for m
 1. Audit regex with linters (`eslint-plugin-regexp`).
 2. Set regexp backtrack limits in V8.
 3. Use linear-time regular expression engines (e.g. `re2`).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -142,6 +186,16 @@ function decrypt({ encryptedData, iv, authTag }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
+
 ---
 
 ### Q171: How do you sign and verify JWTs using Asymmetric RS256/ES256 instead of Symmetric HS256?
@@ -170,6 +224,20 @@ function verifyPayload(data, signature) {
   verifier.update(JSON.stringify(data));
   return verifier.verify(publicKey, signature, 'base64url');
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
 ```
 
 ---
@@ -201,6 +269,15 @@ app.use(helmet({
 }));
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ### Q173: How do you prevent SQL Injection and NoSQL Injection in Node.js?
@@ -221,6 +298,16 @@ app.use(helmet({
      password: String(req.body.password)
    });
    ```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Need{"Access Pattern?"}
+    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
+    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
+    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+```
 
 ---
 
@@ -247,6 +334,20 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ### Q175: What is Server-Side Request Forgery (SSRF) and how do you prevent it in Node.js fetch clients?
 **Answer:**
 SSRF occurs when an attacker forces the Node.js server to make outbound HTTP requests to internal cloud metadata IP addresses (`http://169.254.169.254/latest/meta-data/`) or internal network IPs (`10.0.0.0/8`, `192.168.0.0/16`, `127.0.0.1`).
@@ -269,6 +370,20 @@ async function safeFetch(urlStr) {
 
   return await fetch(urlStr);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
 ```
 
 ---
@@ -298,6 +413,17 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
+    KMS -->|"Plaintext DEK + Encrypted DEK"| App
+    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
+Ciphertext + Encrypted DEK")]
+    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+```
+
 ### Q177: What is Dependency Confusion and Typosquatting in NPM and how do you protect against it?
 **Answer:**
 - **Dependency Confusion**: Attacker registers a public npm package with the same name as a company's internal private package. If npm registry resolution is misconfigured, npm pulls the malicious public package.
@@ -324,6 +450,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ### Q178: How do you sanitize HTML to prevent Stored & Reflected XSS using `DOMPurify` / `sanitize-html`?
 **Answer:**
 
@@ -340,6 +475,20 @@ const clean = sanitizeHtml(dirty, {
 console.log(clean); // <b>Hello</b> <a>Click</a>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ---
 
 ### Q179: What is the Node.js Policy System (`--experimental-policy`)?
@@ -354,6 +503,14 @@ Allows enforcing strict cryptographic integrity checks on every loaded module vi
     }
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -378,6 +535,20 @@ app.use(session({
     maxAge: 1000 * 60 * 60 // 1 hour expiration
   }
 }));
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
 ```
 
 ---
@@ -406,6 +577,15 @@ function serveUserFile(filename, res) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q182: What is AST Injection and Dynamic Code Execution vulnerability (`eval`, `new Function`, `vm`)?
@@ -432,6 +612,20 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ### Q183: How do you enforce Mutual TLS (mTLS) between Node.js Microservices?
 **Answer:**
 mTLS requires both client and server to present and verify each other's X.509 SSL certificates against a private Certificate Authority (CA).
@@ -455,6 +649,21 @@ const server = https.createServer({
 server.listen(443);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant SvcA as Order Service Pod
+    participant EnA as Envoy Sidecar A
+    participant EnB as Envoy Sidecar B
+    participant SvcB as Ledger Service Pod
+    SvcA->>EnA: Plain HTTP localhost:8080
+    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
+    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
+    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
+    SvcB-->>SvcA: 200 OK over mTLS tunnel
+```
+
 ---
 
 ### Q184: How do you securely generate Cryptographically Strong Random Identifiers in Node.js?
@@ -467,6 +676,14 @@ import crypto from 'node:crypto';
 
 const uuid = crypto.randomUUID(); // Fast v4 UUID
 const randomToken = crypto.randomBytes(32).toString('hex'); // 256-bit cryptographically secure token
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -489,5 +706,19 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
 ```
 

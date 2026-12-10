@@ -57,6 +57,19 @@ CREATE TABLE chat_messages (
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ## 2. Design Social Newsfeed Architecture (Twitter / Instagram)
@@ -81,6 +94,16 @@ CREATE TABLE chat_messages (
 | 2. When a user opens feed: Fetch user's pre-computed Redis timeline + Merge & Sort live tweets    |
 |    from all followed celebrities on-the-fly.                                                      |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Post["New Post"] --> Check{"Followers < 10K?"}
+    Check -->|"Yes: Fan-out-on-Write"| Async["Push to Follower Redis Lists"]
+    Check -->|"Celebrity: Fan-out-on-Read"| DB[("Author Timeline DB")]
+    Read["Read Feed"] --> Merge["Merge Redis List + Celebrity Posts"]
 ```
 
 ---
@@ -118,6 +141,16 @@ CREATE TABLE chat_messages (
 +---------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Clients"] --> Edge["DNS / CDN / L7 LB + Rate Limit"]
+    Edge --> Svc["Stateless Services"]
+    Svc --> Cache["Distributed Cache (Redis)"]
+    Svc --> Store["Sharded DB + Async Kafka"]
+```
+
 ---
 
 ## 4. Design Video Transcoding & Streaming (YouTube / Netflix)
@@ -152,17 +185,63 @@ CREATE TABLE chat_messages (
 +---------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ## 5. Design a Distributed Unique ID Generator (Twitter Snowflake)
 *Covered in detail with complete TypeScript code in [Module 05: Distributed Systems, Consensus & Transactions](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/05_distributed_systems_cap_pacelc_consensus_and_transactions.md).*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
 ## 6. Design a Distributed Rate Limiter
 *Covered in detail with complete Redis Lua scripts in [Module 03: Reliability, Fault Tolerance & Resilience Patterns](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/03_reliability_fault_tolerance_and_resilience_patterns.md).*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ## 7. Design a Global URL Shortener Service (TinyURL)
 *Covered in detail with complete base62 encoding and capacity planning in [Module 01: URL Shortener Service](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/01_url_shortener_service.md).*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    W["POST /shorten"] --> Gen["Snowflake ID -> Base62"]
+    Gen --> DB[("Sharded DB")]
+    R["GET /code"] --> Cache{"Redis Cluster (Hot 20%)?"}
+    Cache -->|"Hit"| R302["302 Redirect"]
+    Cache -->|"Miss"| DB
+```

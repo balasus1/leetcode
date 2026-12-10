@@ -62,3 +62,13 @@
 ### 2. "Why does Reference Counting fail in Java, and why is Tracing preferred?"
 **Answer:**
 > "Reference counting cannot detect **Cyclic References** (e.g. Object A points to Object B, and Object B points to Object A, but neither is reachable from the application). GC Root Tracing starts strictly from external roots, correctly identifying disconnected cyclic graphs as garbage."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```

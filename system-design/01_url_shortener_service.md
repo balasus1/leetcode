@@ -46,6 +46,17 @@ Where $p$ is the probability of an individual microservice being slow (e.g., $p 
 - **Singleflight / Request Coalescing**: When a cache key expires and thousands of concurrent requests miss the cache simultaneously, Singleflight ensures only **one** upstream query hits the database while the remaining requests wait and share the single result, eliminating the Thundering Herd / Cache Stampede problem.
 - **Transactional Outbox Pattern**: An architectural pattern where database mutations and outgoing event messages are saved atomically within the same local DB transaction. A separate Change Data Capture (CDC) worker asynchronously reads the outbox table and publishes events to Kafka, guaranteeing *At-Least-Once* delivery without 2-Phase Commit (2PC).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ## 2. Requirements & System Scope
@@ -69,6 +80,14 @@ Where $p$ is the probability of an individual microservice being slow (e.g., $p 
 ### 2.3 Out of Scope
 - Full enterprise multi-tenant RBAC platform (user teams, SSO, billing).
 - Complex real-time BI dashboard analytics (deferred to asynchronous OLAP data warehouse / ClickHouse pipeline).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
 
 ---
 
@@ -211,6 +230,15 @@ TOTAL ESTIMATED ANNUAL CLOUD SPEND                                      ≈ $3,5
 ================================================================================
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## 4. Architectural Alternatives Deep-Dive (Trade-offs & Blast Radius)
@@ -350,6 +378,15 @@ To guarantee that high-traffic viral links never experience cache miss spikes, t
 $$\Delta - \beta \times \ln(\text{rand}()) > \text{TTL}$$
 
 Where $\Delta$ is the execution time to compute/fetch the value from DB, $\beta > 0$ is an aggressiveness factor, and $\text{rand}() \in (0, 1]$. As TTL approaches zero, the probability of a background thread proactively refreshing the cache before expiration approaches $1.0$.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
 
 ---
 
@@ -539,6 +576,16 @@ public class ObfuscatedBase62Encoder {
         return ((val * 0x45A3) ^ key) >>> 3;
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
 ```
 
 ---
@@ -777,6 +824,17 @@ else
 end
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ## 8. Deployment, CI/CD & Observability
@@ -826,6 +884,15 @@ jobs:
           echo "Triggering helm rolling upgrade on prod cluster..."
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## 9. Pros, Cons & System Limitations
@@ -838,3 +905,12 @@ jobs:
 ### Cons & Limitations
 - **Sequential ID Enumeration**: Pure sequential IDs allow automated crawlers to discover short links. *Mitigation*: Feistel cipher or Skip32 ID shuffling before Base62 encoding.
 - **Single Point of Failure in Redis Token Dispenser**: *Mitigation*: Partitioned ID range allocation or distributed Snowflake workers.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```

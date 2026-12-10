@@ -86,6 +86,15 @@ public class HighThroughputBatchIngestor {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ## Question 2: HikariCP Connection Pool Sizing & Starvation Under Spikes
@@ -144,6 +153,15 @@ public class OptimizedDataSourceConfig {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## Question 3: Java Memory Model (JMM), `volatile` & AtomicReference CAS
@@ -194,6 +212,15 @@ public class LockFreeMetricsCounter {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
+
 ---
 
 ## Question 4: CPU Cache Line Bouncing, False Sharing & `@Contended`
@@ -239,6 +266,14 @@ public class FalseSharingBenchmark {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## Question 5: Diagnosing G1GC Mixed Collection Stalls vs ZGC Low-Latency Tuning
@@ -259,6 +294,16 @@ public class FalseSharingBenchmark {
 > 2. Initiate marking earlier: `-XX:InitiatingHeapOccupancyPercent=40` (down from default 45) to give background concurrent marking enough head-start before old gen fills.
 >
 > However, for modern ultra-low-latency requirements, the definitive upgrade is migrating to **Generational ZGC** (available in JDK 21 via `-XX:+UseZGC -XX:+ZGenerational`). Generational ZGC performs concurrent marking, relocation, and reference processing concurrently with application execution via colored pointers and load barriers, keeping pause times sub-millisecond (< 1ms) even on a 32GB heap."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -281,6 +326,17 @@ public class FalseSharingBenchmark {
 > By opening the resulting interactive HTML Flame Graph:
 > - Wide plateaus at the top indicate methods monopolizing CPU cycles (e.g. inefficient regex parsing, redundant JSON serialization, or un-indexed collections).
 > - We can switch the event mode to `-e lock` to isolate lock contention, or `-e alloc` to pinpoint the exact line allocating millions of transient objects."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
 
 ---
 
@@ -326,6 +382,16 @@ public class ZeroCopyDirectBuffer {
         }
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -376,6 +442,15 @@ public class LoomSafeService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+```
+
 ---
 
 ## Question 9: Preventing ThreadLocal Memory Leaks in Pooled Application Servers
@@ -422,6 +497,16 @@ public class SecurityContextFilter implements Filter {
         return TENANT_CONTEXT.get();
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -474,4 +559,13 @@ public class IsolatedParallelStreamRunner {
         item.hashCode();
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
 ```

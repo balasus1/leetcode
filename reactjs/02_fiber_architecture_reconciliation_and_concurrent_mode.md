@@ -36,6 +36,17 @@ const fiberNode = {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q27: How does Double Buffering work in React Fiber (`current` vs `workInProgress` tree)?
@@ -53,6 +64,17 @@ function commitRoot(root) {
   // 2. Atomic Pointer Swap (Instant transition to new screen state with 0 visual tearing)
   root.current = finishedWork;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -78,6 +100,17 @@ function commitPhase(finishedWork) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q29: What is the Lane Model in React and how does Bitmask Priority scheduling work?
@@ -94,6 +127,16 @@ const IdleLane            = 0b0100000000000000000000000000000; // Low-priority b
 // Bitwise operations:
 const isHighPriority = (pendingLanes & (SyncLane | InputContinuousLane)) !== 0;
 const highestPriorityLane = pendingLanes & -pendingLanes; // O(1) isolation of lowest set bit
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ---
@@ -126,6 +169,18 @@ channel.port1.onmessage = function performWorkUntilDeadline() {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
+
 ---
 
 ### Q31: What is the Diffing Algorithm in React and what are the 3 foundational heuristic assumptions?
@@ -150,6 +205,17 @@ function reconcileChildren(current, workInProgress, nextChildren) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q32: Why is using array index as a `key` dangerous in dynamic lists?
@@ -166,6 +232,17 @@ function reconcileChildren(current, workInProgress, nextChildren) {
 {items.map((item) => (
   <TodoItem key={item.uniqueId} item={item} />
 ))}
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -200,6 +277,17 @@ function reconcileChildrenArray(returnFiber, currentFirstChild, newChildren) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q34: What are Fiber WorkTags and what is the difference between `HostComponent`, `HostRoot`, and `FunctionComponent`?
@@ -214,6 +302,17 @@ export const HostComponent = 5;     // Native HTML nodes ('div', 'span')
 export const HostText = 6;          // Raw text strings
 export const SuspenseComponent = 13;// <Suspense> boundaries
 export const OffscreenComponent = 22; // <Activity mode="hidden">
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -235,6 +334,17 @@ function workLoopConcurrent() {
     performUnitOfWork(workInProgress);
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -260,6 +370,17 @@ function performUnitOfWork(unitOfWork) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q37: What is Selective Hydration and how does React prioritize user interactions on un-hydrated components?
@@ -280,6 +401,20 @@ function dispatchDiscreteEvent(domEvent) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ### Q38: What are React Fiber Flags (formerly `effectTag`) and how are they committed to the DOM?
@@ -293,6 +428,14 @@ export const Update          = 0b00000000000000000100; // commitUpdate (props/te
 export const Deletion        = 0b00000000000000001000; // removeChild
 export const Passive         = 0b00000000000010000000; // useEffect callback
 export const Layout          = 0b00000000000001000000; // useLayoutEffect callback
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -329,6 +472,16 @@ export function ThemeWatcher() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q40: How does `useDeferredValue` differ from `useTransition` and standard Debouncing?
@@ -361,6 +514,15 @@ export function SearchDashboard({ fullData }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q41: How does React manage the Hook Linked List inside `fiber.memoizedState`?
@@ -380,6 +542,17 @@ const hook = {
   },
   next: null                // Pointer to next hook in component!
 };
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -411,6 +584,14 @@ export function TabSwitcher() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q43: How does React handle Synthetic Events and Event Delegation in React 18 & 19?
@@ -425,6 +606,15 @@ function listenToAllSupportedEvents(rootContainerElement) {
     rootContainerElement.addEventListener(eventType, dispatchSyntheticEvent);
   });
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -449,6 +639,15 @@ export function AutoScrollChat() {
     chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -485,6 +684,20 @@ export class GlobalErrorBoundary extends React.Component {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ### Q46: What is the difference between `useLayoutEffect` and `useEffect` execution timing?
@@ -515,6 +728,15 @@ export function TooltipPositioner({ targetRect }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q47: How does React deduplicate multiple setState calls inside the same tick?
@@ -539,6 +761,18 @@ function processUpdateQueue(workInProgress, props, queue, renderLanes) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### Q48: What is the role of `React.Children` and why is it discouraged in modern React 19?
@@ -557,6 +791,16 @@ const TabContext = createContext({ active: false });
 function ModernTabs({ children }) {
   return <TabContext value={{ active: true }}>{children}</TabContext>;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Tenant["Tenant Theme Manifest (Tokens + Flags)"] --> Root[":root CSS Variables"]
+    Headless["Headless Hook (Keyboard Nav + ARIA)"] --> Table["Reusable DataTable (Virtual Scroll)"]
+    Root --> Table
+    CI["CI Gate: axe-core + Playwright a11y"] --> Table
 ```
 
 ---
@@ -578,6 +822,17 @@ function ensureRootIsScheduled(root) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q50: How does Concurrent Mode prioritize User Input over Data Fetching?
@@ -596,4 +851,13 @@ function requestUpdateLane(fiber) {
   }
   return DefaultLane;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
 ```

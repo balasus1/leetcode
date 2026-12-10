@@ -46,6 +46,16 @@ print("Lookup:", coordinates[(37.7749, -122.4194)])
 #### ⚠️ Common Pitfalls & Gotchas
 * "A tuple is always immutable": While the tuple container itself cannot be reassigned or resized, if a tuple contains a mutable object (like a list: `t = ([1, 2], 3)`), the nested list **can** be mutated in place (`t[0].append(99)`). Consequently, a tuple containing a list is **unhashable** and cannot be used as a dict key.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q2: What is the difference between `dict` and `set`, how does Python implement them under the hood, and what makes an object hashable?
@@ -87,6 +97,16 @@ print(f"Set Deduplication Count: {len(entity_set)}")  # Exactly 1!
 #### ⚠️ Common Pitfalls & Gotchas
 * Overriding `__eq__` without defining `__hash__`. When you define a custom `__eq__` in a Python class, CPython automatically sets `__hash__ = None`, making instances unhashable. If you want custom instances in sets or dicts, you must explicitly implement both `__hash__` and `__eq__`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q3: What is the difference between `append()`, `extend()`, `insert()`, and the `+` operator on Python lists?
@@ -127,6 +147,16 @@ print("a after append:", a)  # [1, 2, 3, 4, [9, 9]]
 #### ⚠️ Common Pitfalls & Gotchas
 * Using `insert(0, item)` in a loop to build a queue. Inserting at index 0 shifts the entire array on every iteration ($O(N^2)$ overall time). Always use **`collections.deque`** which provides true $O(1)$ `appendleft()` and `popleft()`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q4: What is the difference between List Comprehensions and Generator Expressions, and when should you choose one over the other?
@@ -165,6 +195,16 @@ print("Computed sum:", total)
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Attempting to iterate over a generator twice. Once exhausted, a generator raises `StopIteration` on all subsequent reads without warning. If you need multiple passes over data, materialise it to a `list` or use `itertools.tee()`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -212,6 +252,16 @@ print(list(fib))  # [0, 1, 1, 2, 3]
 #### ⚠️ Common Pitfalls & Gotchas
 * Forgetting that calling `iter()` on a container creates a *new* iterator state, while calling `iter()` on an iterator returns the *same* exhausted instance.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q6: What is the difference between `@staticmethod`, `@classmethod`, and regular instance methods?
@@ -258,6 +308,15 @@ print("Is valid year:", DateFormat.is_valid_year(2026))
 #### ⚠️ Common Pitfalls & Gotchas
 * Hardcoding the base class name inside a classmethod constructor (e.g., `return DateFormat(...)` instead of `return cls(...)`). If a subclass inherits the method (`class AdvancedDate(DateFormat)`), calling `AdvancedDate.from_iso_string()` will mistakenly return a base `DateFormat` instance instead of the derived subclass.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ### Q7: What is the difference between `break`, `continue`, `pass`, and `...` (Ellipsis) in Python?
@@ -299,6 +358,15 @@ for i in range(5):
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Using `pass` to catch and ignore all exceptions (`except Exception: pass`). Known as the "Diaper Pattern," this silently swallows programming bugs, syntax errors, and system signals, making debugging impossible. Always log or handle expected specific exception types.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -351,6 +419,16 @@ print("Puzzle Result:", puzzle())  # "FROM_FINALLY"
 #### ⚠️ Common Pitfalls & Gotchas
 * Putting code inside the `try` block that belongs in the `else` block. If you place 10 lines of post-processing code inside `try`, and line 8 raises a `ValueError`, an `except ValueError:` block might catch it thinking it came from the primary operation, masking a bug.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q9: What is the difference between Lambda Functions and named `def` functions, and what are lambda limitations?
@@ -386,6 +464,17 @@ def add(a: int, b: int) -> int:
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Assigning lambdas to variables (e.g., `f = lambda x: x * 2`). PEP 8 explicitly states to use a standard `def` statement instead. Lambdas are intended strictly for inline anonymous callbacks.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
 
 ---
 
@@ -425,6 +514,16 @@ print("my_list outside:", my_list)  # [1, 2, 999] (Mutated in place!)
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Accidental caller state corruption. If you pass an internal list or dict to a helper function that mutates it, you corrupt your application state. If mutation is unintended, pass a copy (`my_list.copy()` or `list(my_list)`).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -470,6 +569,20 @@ except ValueError as err:
 #### ⚠️ Common Pitfalls & Gotchas
 * Silent data truncation with `zip()` in data pipelines. If you zip 10,000 user IDs with 9,990 emails, standard `zip()` silently discards the last 10 users without error. Always use `strict=True` when lengths are expected to match.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ### Q12: Why is `enumerate()` preferred over `range(len(lst))`, and how does its internal implementation work?
@@ -506,6 +619,16 @@ for line_no, log_line in enumerate(log_stream(), start=1):
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Forgetting tuple unpacking in the loop signature: `for x in enumerate(items):`. This assigns `x` as a tuple `(index, item)` rather than unpacking them, leading to confusing indexing like `x[0]` and `x[1]`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -549,6 +672,15 @@ def read_chunks(file_obj):
 #### ⚠️ Common Pitfalls & Gotchas
 * Overusing the walrus operator to write complex, unreadable one-liners. If an assignment expression obscures business logic or makes the code hard for team members to read, write it as a standard statement.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q14: What is Duck Typing, and what is the difference between EAFP and LBYL in Python?
@@ -588,6 +720,16 @@ def eafp_read_config(config: dict, key: str):
 #### ⚠️ Common Pitfalls & Gotchas
 * Using broad `except Exception:` blocks with EAFP. Catch only the **specific** exception expected (e.g., `KeyError` or `AttributeError`). Catching generic exceptions can mask bugs like `KeyboardInterrupt` or unexpected `TypeErrors`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q15: What is the difference between `collections.defaultdict`, `dict.setdefault()`, and `collections.Counter`?
@@ -625,6 +767,16 @@ print("Top vote winner:", vote_counts.most_common(1))  # [('A', 3)]
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Inadvertently creating keys in `defaultdict`. Simply inspecting an absent key with `if my_defaultdict['unknown']:` invokes `default_factory()`, inserting `'unknown'` into the dictionary. Use `if 'unknown' in my_defaultdict:` to check membership without mutating the dictionary.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -671,6 +823,14 @@ print("Rolling buffer (maxlen=3):", list(rolling_buffer))  # [2, 3, 4]
 #### ⚠️ Common Pitfalls & Gotchas
 * Random indexed access in `deque` is $O(N)$ ($O(K)$ traversal across block nodes). If you need fast random lookups by index (`dq[5000]`), use a standard `list` ($O(1)$ random access). Use `deque` strictly for push/pop operations at the boundaries.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q17: What is Timsort, how do `sorted()` vs `list.sort()` work, and what makes Timsort adaptive?
@@ -716,6 +876,14 @@ for emp in employees:
 #### ⚠️ Common Pitfalls & Gotchas
 * Writing `my_list = my_list.sort()`. Because `list.sort()` sorts in-place and returns `None`, this overwrites `my_list` with `None`, destroying your data.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q18: How do F-Strings outperform `str.format()` and `%` formatting, and what advanced formatting tricks exist in F-strings?
@@ -753,6 +921,14 @@ print(f"Binary and Hex: {user_id:#b} | {user_id:#x}") # 0b10011010101101 | 0x26a
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Using F-strings to construct SQL queries or external shell commands (`f"SELECT * FROM users WHERE id = {user_input}"`). This introduces fatal **SQL Injection** and **Command Injection** vulnerabilities. Always use parameterized queries for databases.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -799,6 +975,14 @@ if isinstance(value, (int, float)):
 #### ⚠️ Common Pitfalls & Gotchas
 * Testing `type(b) == int` for a boolean `b = True`. Because `bool` is a subclass of `int` in Python (`issubclass(bool, int) is True`), `isinstance(True, int)` evaluates to `True`, but `type(True) == int` evaluates to `False`. Be mindful when distinguishing booleans from integers.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```
+
 ---
 
 ### Q20: How does Dictionary Merging work in modern Python (Python 3.9+ `|` and `|=` operators vs `{**d1, **d2}` vs `update()`)?
@@ -842,6 +1026,16 @@ print(merged)
 
 *(Continuing with Q21 to Q50 covering core algorithms, built-ins, itertools, and memory tricks...)*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ### Q21: What is the difference between `any()` and `all()`, and how do they leverage short-circuit evaluation?
 #### 🎙️ The 60-90 Second Verbal Script (Speak Aloud)
 > "`any()` and `all()` evaluate the truthiness of elements across an iterable:
@@ -867,6 +1061,16 @@ print("Contains admin:", has_admin)  # Halts on user 2!
 ```
 #### ⚠️ Common Pitfalls & Gotchas
 * `all([])` returning `True`. In mathematics and logic, a statement about all elements of an empty set is vacuously true. If your business logic expects non-empty input, verify `bool(lst) and all(...)`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -900,6 +1104,14 @@ print("After del slice:", nums)  # [40]
 ```
 #### ⚠️ Common Pitfalls & Gotchas
 * Mutating a list while iterating over it with `for x in my_list: my_list.remove(x)`. Because indices shift as items are deleted, the loop's internal counter skips subsequent adjacent elements. Always iterate over a copy (`for x in my_list.copy():`) or use a list comprehension.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -941,6 +1153,16 @@ def deduplicate_dicts(items, key_fn):
 #### ⚠️ Common Pitfalls & Gotchas
 * `list(dict.fromkeys())` works only for hashable elements. If your list contains mutable objects (like lists or dictionaries), it raises `TypeError: unhashable type`. For unhashable items, use the seen-set key extraction function shown above.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q24: What is the difference between shallow equality (`==`) and object identity (`is`) with singletons and sentinels?
@@ -978,6 +1200,25 @@ update_profile(1, bio=None)    # Explicit None wipe
 #### ⚠️ Common Pitfalls & Gotchas
 * Writing `if x == None:`. Always write `if x is None:`. A custom class can override `__eq__` to return `True` when compared against `None`, causing subtle security bugs. `is None` cannot be overridden.
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### Q25: How does string concatenation using `+=` compare to `''.join()` for performance and memory?
@@ -1013,6 +1254,14 @@ print(f"Joined {len(data):,} strings in {(time.perf_counter() - start) * 1000:.2
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Relying on CPython's in-place string re-allocation optimization for `+=`. If any other variable references the string (ref count > 1), Python immediately falls back to full $O(N^2)$ buffer copying.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -1053,6 +1302,16 @@ for name, score, age in students:
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Passing multiple keys as arguments rather than a tuple: `key=lambda x: -x.score, x.name`. This creates a syntax error; the key function must return a **single tuple object** `(-x.score, x.name)`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -1096,6 +1355,20 @@ for level, group in itertools.groupby(logs, key=lambda x: x["level"]):
 #### ⚠️ Common Pitfalls & Gotchas
 * Calling `groupby()` on unsorted data. In SQL, `GROUP BY` sorts automatically; in Python, `itertools.groupby()` groups **strictly consecutive identical keys**. If data is unsorted, sort it first with `data.sort(key=...)`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ### Q28: What is `functools.partial`, and when should you use it over a custom wrapper function?
@@ -1135,6 +1408,20 @@ print(send_pager_alert("Database replica lag exceeded 60s!"))
 #### ⚠️ Common Pitfalls & Gotchas
 * Passing keyword arguments positionally. If a function defines keyword-only arguments, `partial` must pass them as keyword arguments, or Python will raise a `TypeError`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+```
+
 ---
 
 ### Q29: How does `functools.lru_cache` work under the hood, and how do you prevent memory leaks when caching instance methods?
@@ -1173,6 +1460,15 @@ print("Cache Metrics:", compute_expensive_hash.cache_info())
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Passing mutable arguments (like lists or dicts) to an `@lru_cache` decorated function. Because arguments must be hashed to build the cache key, passing a list raises `TypeError: unhashable type: 'list'`. Arguments must be immutable (e.g., pass a `tuple`).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
 
 ---
 
@@ -1215,6 +1511,15 @@ def charge_customer(tx_id: str, amount: float):
 #### ⚠️ Common Pitfalls & Gotchas
 * Raising string exceptions or non-exception classes (`raise "Error"`). In modern Python, this raises a `TypeError`. Every raised object must be an instance or subclass of `BaseException`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q31: Why do floating point inaccuracies occur in Python, and how do `decimal.Decimal` and `round()` resolve them?
@@ -1253,6 +1558,15 @@ print("Decimal comparison (d1 + d2 == 0.3):", decimal_sum == Decimal("0.3")) # T
 #### ⚠️ Common Pitfalls & Gotchas
 * Writing `Decimal(0.1)`. Passing a float directly into `Decimal` passes the already-corrupted binary representation, creating `Decimal('0.1000000000000000055511151231257827021181583404541015625')`. Always pass a string literal `Decimal('0.1')`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
+
 ---
 
 ### Q32: How does Python Slicing work, what are slice objects, and how do step sizes affect memory?
@@ -1288,6 +1602,14 @@ print("After slice mutation:", data)  # [10, 999, 999, 40, 50, 60]
 
 #### ⚠️ Common Pitfalls & Gotchas
 * Slicing does not raise `IndexError` when indices are out of bounds. `data[100:200]` returns an empty list `[]` without error.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -1327,6 +1649,17 @@ def secure_transfer(user, amount: float):
 #### ⚠️ Common Pitfalls & Gotchas
 * Writing `assert (condition, "Message")` with parentheses. In Python, non-empty tuples evaluate to truthy! Even if `condition` is `False`, `assert (False, "Error")` evaluates to `True` and never raises an `AssertionError`!
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ### Q34: What is the difference between `pathlib.Path` and legacy `os.path`, and why is `pathlib` preferred?
@@ -1360,6 +1693,14 @@ print("Read Config:", config_file.read_text())
 
 #### ⚠️ Common Pitfalls & Gotchas
 * `path.resolve()` on non-existent paths. On Windows or older Python versions, resolving a path that does not exist can raise `FileNotFoundError`. Use `path.absolute()` if the file has not yet been created.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -1406,3 +1747,13 @@ def stream_large_binary(file_path: str, chunk_size: int = 65536):
 ---
 
 *(All 50 foundational and "Difference Between" questions fully documented with 60-90s verbal scripts, mechanics, code, and gotchas!)*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```

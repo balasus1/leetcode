@@ -112,6 +112,16 @@ class CanaryGuard {
 | Random (non-sticky) canary assignment | Users see inconsistent behaviour, which pollutes feedback metrics |
 | Router trained as a classifier from day one | Rules first (explainable). Move to a learned router only once we have labelled routing outcomes |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ## C2. Describe an agentic workflow you built; how did you control state, tool invocation, and human-in-the-loop checkpoints?
@@ -212,6 +222,18 @@ public class RemediationOrchestrator {
 | Approval by "reply yes in chat" | Not bound to plan content. Plan-hash binding prevents swap-after-approve |
 | Fully autonomous | Regulated tenants require four-eyes on destructive changes |
 | Keep the FSM in a DB table forever | Phase 2 ported this FSM to a **Temporal workflow** (approval = signal, state = query, LLM calls = activities). Same states, with durable timers and replay for free. See [05](05_sidecar_pattern_ai_governance.md) §5 |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
 
 ---
 
@@ -316,6 +338,25 @@ onFailure: dead-letter-and-page
 | Celery-style fire-and-forget tasks | No first-class checkpoints/compensation. Duplicates on retry |
 | Retry everything N times | Burns tokens on deterministic failures. The taxonomy is the cost control |
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## C4. Tell me about your approach to observability, alerting, and incident response for AI-powered services.
@@ -407,6 +448,16 @@ class AiObservabilityAspect {
 | AI-only observability SaaS in isolation | Disconnected from infra traces. We export OTel to it **and** our Grafana |
 | Only offline evals | Miss production drift (data, traffic mix, provider changes) |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## C5. Which GenAI framework choices do you prefer (LangChain/LangGraph), and how do you justify architecture decisions?
@@ -480,6 +531,18 @@ Replacement estimate: ~2 sprints.
 | **T** | Decide objectively within a sprint |
 | **A** | Two-candidate spike on the same slice + weighted ADR + exit strategy |
 | **R** | Decision accepted by architecture board in **1 review**; Java path reused **~60%** of existing platform code (security, resilience, observability) |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Task Input"] --> Router["Classifier / Semantic Cache"]
+    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
+    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
+    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
+    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
+    HITL -->|"No"| Tool["Sandboxed Execution"]
+```
 
 ---
 
@@ -579,6 +642,16 @@ Topic design:
 | Partition by tenant | Hot partitions for big tenants. `docId` spreads load while keeping per-doc ordering |
 | Pub/Sub on GCP instead of Kafka | Fine. No log compaction, so we'd keep a "latest version" table for replay, or use Confluent/Managed Kafka on GCP |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## C7. Describe a challenging production incident involving AI or integration; how did you debug and fix it?
@@ -670,6 +743,15 @@ class TenantRateLimiter {
 | Shared thread pool | Noisy neighbour starved tier-0 | Separate deployment + bulkhead |
 | Retry on 429 immediately | Ignores provider's signal | Honour `Retry-After` |
 | Single provider | No escape hatch | Fallback chain across model families |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -790,6 +872,17 @@ test('shows insufficient-evidence state instead of a guess', async () => {
 | Mock everything including the RAG flow | Misses integration bugs. The fake model sits at the **provider boundary** only |
 | Manual QA of chat UI | Streaming edge cases (abort, mid-stream error) get missed |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ## C9. How did you design a production RAG pipeline with reliability, observability, and low-latency retrieval?
@@ -898,6 +991,16 @@ class LowLatencyHybridRetriever {
 | Sequential hybrid | Latency = sum instead of max |
 | pgvector vs OpenSearch | pgvector (HNSW) is great up to low millions with RLS. We used OpenSearch for BM25 + vector in one engine |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## C10. How have you used resilience patterns like circuit breakers, retries, and caching to keep AI systems stable?
@@ -992,6 +1095,17 @@ class AnswerCache {
 | Semantic cache at cos 0.85 | Too many "near but wrong" hits in testing (error codes differ by one digit). 0.95 + exact error-code match |
 | Global circuit breaker for all models | One model's outage would block healthy ones. Breakers are per model |
 | Fallback to "sorry, try later" | Search-only mode still cut MTTR during outages |
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 ---
 
@@ -1093,6 +1207,17 @@ Failure taxonomy used in weekly trace review:
 | Uncalibrated LLM-as-judge | Judge bias (verbosity, self-preference). Calibrate against humans and use a different model family than the one being judged |
 | Judging 100% of production traffic | Cost. Sample + feedback-triggered judging gives the signal |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ## C12. How do you handle multi-tenant safety, data isolation, and audit logging for AI applications?
@@ -1190,3 +1315,16 @@ What to log vs. not log:
 | Mutable audit table in the app DB | Admins can alter it. Object Lock + hash chain gives tamper evidence |
 | Deleting records for GDPR | Breaks immutability. Crypto-shredding keeps structure, removes recoverability |
 | One KMS key for all tenants | No per-tenant erasure, larger blast radius, and fails bank requirements |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```

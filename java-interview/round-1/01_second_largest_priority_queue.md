@@ -77,3 +77,11 @@ public class SecondLargestPriorityQueue {
 ### 2. "Why use PriorityQueue over simple variables if $K=2$?"
 **Answer:**
 > "While two variables are optimal for $K=2$, the PriorityQueue solution is **extensible to finding the $K$-th largest element** in a streaming data scenario where $K$ is dynamic or large, maintaining a clean $O(N \log K)$ bound."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```

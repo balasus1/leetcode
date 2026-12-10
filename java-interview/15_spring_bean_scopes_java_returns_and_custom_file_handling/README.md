@@ -25,6 +25,15 @@ Deep-dive answers, 60-second verbal scripts, memory management, and code example
 > 5. **`application` (Web-aware)**: Scoped to the lifecycle of a `ServletContext` (shared across multiple servlet applications).
 > 6. **`websocket` (Web-aware)**: Scoped to the lifecycle of a single WebSocket session."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### 2. Prototype Scope & The "Prototype-in-Singleton" Injection Trap
@@ -77,6 +86,25 @@ public abstract class ReportLookupService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 3. Java 8: Calculating Frequency of All Elements in a List
@@ -114,6 +142,15 @@ public class ElementFrequencyDemo {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ### 4. Mechanics of the `return` Statement in Java
@@ -126,6 +163,15 @@ public class ElementFrequencyDemo {
 >
 > **The `finally` Override Trap**:
 > If a `try` or `catch` block executes a `return` statement, the value is evaluated and held. However, the `finally` block **always executes before returning**. If the `finally` block itself contains a `return` statement, it will silently **override and discard** the return value (or exception) from the `try` block."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -176,4 +222,13 @@ public class DynamicReportController {
                 .body(responseBody);
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
 ```

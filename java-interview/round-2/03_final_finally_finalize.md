@@ -84,3 +84,11 @@ public class FinalFinallyFinalizeDemo {
 > 1. There is no guarantee *when* or *if* `finalize()` will be executed by GC.
 > 2. Slow finalizers block the JVM Finalizer thread, causing catastrophic `OutOfMemoryError`s.
 > 3. An object can resurrect itself inside `finalize()` by assigning `this` to a static reference, confusing the GC."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
+    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+```

@@ -39,6 +39,15 @@ When multiple components interact in a distributed path:
    *Example*: Two redundant database replicas, each $99.0\%$ available:
    $$A_{\text{parallel}} = 1 - (1 - 0.99)^2 = 1 - (0.01)^2 = 1 - 0.0001 = 0.9999 \quad (99.99\% \text{ Availability})$$
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ## 2. Circuit Breaker Pattern: State Machine & Failure Isolation
@@ -76,6 +85,17 @@ When a downstream dependency (e.g., third-party payment gateway, recommendation 
 3. **Half-Open (Canary Testing)**: After a sleep duration (e.g., 10 seconds), the breaker transitions to `HALF-OPEN`. It permits a small bounded number of trial requests (e.g., 5 probe requests).
    - If trial requests succeed, the breaker returns to `CLOSED`.
    - If any trial request fails, it immediately returns to `OPEN` for another sleep cycle.
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 ---
 
@@ -116,6 +136,18 @@ export class RetryPolicy {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ## 4. Bulkhead Pattern: Thread & Resource Isolation
@@ -137,6 +169,17 @@ Named after the watertight bulkheads in naval ships (which prevent a hull breach
 |  * If Analytics degrades, its 20 threads fill up and reject with HTTP 429.                        |
 |  * Checkout & Auth continue operating at 100% throughput and zero impact.                         |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
 ```
 
 ---
@@ -205,6 +248,16 @@ else
 end
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ## 6. Health Checks & Kubernetes Probes: Liveness vs Readiness vs Startup
@@ -228,4 +281,13 @@ end
 |      If DB goes down, every pod's liveness probe fails, restarting all pods in a catastrophic      |
 |      global crash loop!                                                                           |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
 ```

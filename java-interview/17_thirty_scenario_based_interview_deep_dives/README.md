@@ -87,6 +87,17 @@ public class ThreadSafeCacheService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
+    Idx --> Empty["LinkedList Node (< 8)"]
+    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
+    CHM["ConcurrentHashMap:
+CAS Empty Bucket + Lock Head Only"] --> Idx
+```
+
 ---
 
 ### 02. A race condition causes duplicate payments. How would you solve it?
@@ -154,6 +165,16 @@ public class PaymentProcessingService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### 03. Thousands of threads are created and CPU usage spikes. What would you do?
@@ -196,6 +217,14 @@ public class ConcurrencyConfig {
         return Executors.newVirtualThreadPerTaskExecutor();
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
 ---
@@ -271,6 +300,15 @@ public class AggregatorService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### 05. Multiple threads update the same record. How would you maintain consistency?
@@ -309,6 +347,16 @@ public interface AccountRepository extends JpaRepository<AccountEntity, Long> {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
+
 ---
 
 # 🍃 Part 2: Spring Boot & JPA/Hibernate
@@ -344,6 +392,15 @@ spring.main.lazy-initialization=false
 
 # 2. Expose startup endpoint
 management.endpoints.web.exposure.include=health,info,startup
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ---
@@ -389,6 +446,15 @@ public class NotificationService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ### 08. API works locally but fails in production with LazyInitializationException.
@@ -422,6 +488,15 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
            "FROM OrderEntity o JOIN o.customer c WHERE o.id = :id")
     Optional<OrderSummaryDTO> findSummaryById(@Param("id") Long id);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
 ```
 
 ---
@@ -459,6 +534,16 @@ public class OrderService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### 10. Application suddenly throws OutOfMemoryError. How would you debug it?
@@ -483,6 +568,16 @@ java -XX:+UseG1GC \
      -XX:HeapDumpPath=/var/log/app/heap_dump.hprof \
      -XX:+ExitOnOutOfMemoryError \
      -jar app.jar
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -545,6 +640,17 @@ public class ServiceBClient {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### 12. Same payment gets processed twice. How do you prevent duplicate processing?
@@ -579,6 +685,18 @@ public class IdempotencyRepository {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ### 13. One microservice becomes slow and affects the entire system. What patterns would you use?
@@ -592,6 +710,17 @@ public class IdempotencyRepository {
 > 3. **Reactive Backpressure / Rate Limiting**: Use Token Bucket rate limiters at the API Gateway to shed excess load (HTTP 429).
 > 4. **Asynchronous Decoupling**: Transition synchronous REST calls to Kafka or AWS SQS event queues.
 > 5. **Client-Side Load Balancing with Outlier Detection**: Using Envoy or Spring Cloud LoadBalancer, automatically evict slow instance pods from the routing pool."
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 ---
 
@@ -618,6 +747,16 @@ public class IdempotencyRepository {
 </configuration>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### 15. REST, Kafka or gRPC — which would you choose and why?
@@ -636,6 +775,16 @@ public class IdempotencyRepository {
 > - Use **REST** for public customer-facing APIs and third-party integrations.
 > - Use **gRPC** for internal, low-latency, high-throughput synchronous service-to-service RPC calls where both services must participate in real-time.
 > - Use **Kafka** for domain events (e.g., `OrderPlaced`), state synchronization, audit logging, and asynchronous eventual consistency."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -684,6 +833,16 @@ public class OrderEventConsumer {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 17. One partition has much higher traffic than others. How would you fix it?
@@ -726,6 +885,16 @@ public class SaltedKeyPartitioner implements Partitioner {
     @Override public void close() {}
     @Override public void configure(Map<String, ?> configs) {}
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -783,6 +952,16 @@ public class KafkaRetryConfig {
 >    - Set `max.in.flight.requests.per.connection=5` (with idempotence enabled) or `1` (without idempotence) to prevent out-of-order writes when retrying batch failures over the network.
 > 3. **Consumer Single-Threaded Processing**: Ensure that the consumer processes events sequentially for that partition. Never dispatch partition records to an asynchronous uncoordinated thread pool."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 # 🗄️ Part 5: Database Engineering & SQL Optimization
@@ -814,6 +993,16 @@ FROM pg_stat_activity
 WHERE state != 'idle' AND (now() - pg_stat_activity.query_start) > interval '5 seconds';
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### 22. Database CPU reaches 100% during peak hours. What steps would you take?
@@ -826,6 +1015,16 @@ WHERE state != 'idle' AND (now() - pg_stat_activity.query_start) > interval '5 s
 > 2. **Enable Read Replicas (CQRS Split)**: Direct all read-heavy traffic (`@Transactional(readOnly = true)`) to read replicas via Spring Routing DataSource / AWS Aurora Reader Endpoints.
 > 3. **Implement Redis Caching for Hot Keys**: Cache the top 5 most frequently executed query results with short TTLs (30s) to absorb peak read spikes.
 > 4. **Connection Pool Clamping**: If 500 app instances open 50 connections each, 25,000 DB connections cause severe CPU context thrashing. Put **AWS RDS Proxy** or **PgBouncer** in front to multiplex connections to a size matching `CPU Cores * 2`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -840,6 +1039,16 @@ WHERE state != 'idle' AND (now() - pg_stat_activity.query_start) > interval '5 s
 > 1. **Optimistic Locking**: Best for high-read, low-write contention. Check `@Version` column.
 > 2. **Pessimistic Locking (`SELECT ... FOR UPDATE`)**: Best for financial balance deductions where conflicts must queue sequentially.
 > 3. **Atomic Delta SQL Updates**: Execute `UPDATE wallet SET balance = balance - 50 WHERE id = 1 AND balance >= 50`. The database engine applies row locks internally for microseconds, achieving maximum throughput."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
 
 ---
 
@@ -875,6 +1084,14 @@ ORDER BY id ASC
 LIMIT 20;
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### 25. Optimistic or pessimistic locking for an inventory system — which one and why?
@@ -903,6 +1120,16 @@ else
 end
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Opt["Optimistic Locking
+(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
+    Pess["Pessimistic Locking
+(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+```
+
 ---
 
 # ☁️ Part 6: System Design, AWS & Production Reliability
@@ -920,6 +1147,16 @@ end
 > 3. **Application Tier**: Stateless Spring Boot instances with Java 21 Virtual Threads and embedded Caffeine L1 cache.
 > 4. **Caching Tier**: Multi-node **Redis Cluster (AWS ElastiCache)** for distributed session and hot data caching.
 > 5. **Database Tier**: **AWS Aurora PostgreSQL** with 1 Primary Writer and 2 Reader instances with Auto-scaling, sitting behind **RDS Proxy** for connection pooling."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -953,6 +1190,16 @@ spring:
                 redis-rate-limiter.replenishRate: 100   # 100 tokens per second
                 redis-rate-limiter.burstCapacity: 200   # Max 200 tokens burst
                 key-resolver: "#{@userKeyResolver}"
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
 ```
 
 ---
@@ -1004,6 +1251,19 @@ public class ProductService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### 29. EC2 needs secure access to S3. How would you configure it without storing credentials?
@@ -1045,6 +1305,15 @@ public class AwsS3Config {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### 30. A deployment causes increased latency. How would you find the root cause and roll back safely?
@@ -1059,6 +1328,15 @@ public class AwsS3Config {
 >    - Did JVM GC pause time spike? (Memory leak or high allocation rate in new code).
 >    - Did lock contention increase? (Synchronized block or database row locks).
 > 3. **Thread Dump & Async-Profiler Analysis**: On a canary pod, run `async-profiler` to identify CPU flamegraph hotspots or lock bottlenecks before destroying the container."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 

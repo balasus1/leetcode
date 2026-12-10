@@ -40,6 +40,16 @@ console.log(process.memoryUsage());
 */
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q102: How does the V8 Generational Garbage Collector (Scavenger vs. Major GC) work?
@@ -79,6 +89,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ### Q103: What are Concurrent Marking, Incremental Marking, and Parallel Scavenging in V8?
 **Answer:**
 To avoid "Stop-the-World" pauses that freeze HTTP request processing for hundreds of milliseconds:
@@ -104,6 +124,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q104: How do you configure and increase the V8 Max Heap Size (`--max-old-space-size`) in production?
 **Answer:**
 By default, 64-bit Node.js processes limit old space to approximately **1.4 GB to 2 GB** (depending on version and physical memory detection).
@@ -115,6 +145,16 @@ node --max-old-space-size=8192 server.js
 
 **Production Kubernetes Rule:**
 If a container has a memory limit of `10Gi`, set `--max-old-space-size=8192` (8GB), leaving 2GB headroom for `rss` overhead, C++ Buffers, Libuv threads, and kernel page tables. Otherwise, the Kubernetes OOM-Killer (`OOMKilled - Exit Code 137`) will abruptly terminate the container.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -137,6 +177,16 @@ const spaces = v8.getHeapSpaceStatistics();
 // Details on: new_space, old_space, code_space, map_space, large_object_space
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q106: What are the most common causes of Memory Leaks in Node.js applications?
@@ -157,6 +207,15 @@ const spaces = v8.getHeapSpaceStatistics();
    Accidentally capturing large buffers or request objects in long-lived callback functions.
 5. **Detached DOM/Buffer References & Circular Structures**:
    Retaining references to parent objects in long-lived caches.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
 
 ---
 
@@ -188,6 +247,15 @@ function replaceThing() {
 setInterval(replaceThing, 10); // 💥 Crashes process in seconds!
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q108: How do you take and analyze a Heap Snapshot using Chrome DevTools or `v8.writeHeapSnapshot()`?
@@ -215,6 +283,16 @@ if (process.memoryUsage().heapUsed > 1024 * 1024 * 1024) {
 2. Go to "Memory" tab -> Click "Load" -> Select `.heapsnapshot` file.
 3. Compare two snapshots (Snapshot 1 vs. Snapshot 2) in **Comparison View** sorted by **# Alloc** and **Size Delta**.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q109: What is the difference between Shallow Size and Retained Size in Heap Profiling?
@@ -240,6 +318,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ### Q110: What are `WeakMap`, `WeakSet`, and `WeakRef` and how do they prevent Memory Leaks?
 **Answer:**
 - **`WeakMap` / `WeakSet`**: Hold "weak" references to key objects. If no other references to the key object exist, the entry is automatically collected by GC without manual deletion.
@@ -258,6 +346,15 @@ let user = { id: 101, name: 'Alice' };
 trackUser(user);
 
 user = null; // user object and its entry in userMetadataCache are both freed by GC!
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -279,6 +376,15 @@ node --prof-process isolate-0x*.log > processed_profile.txt
 ```
 The output identifies the top C++ and JavaScript "Hot Spots" consuming CPU ticks.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q112: How do you configure `node --inspect` and connect remote debugging securely in Kubernetes/Production?
@@ -294,6 +400,16 @@ kubectl port-forward pod/my-node-pod-6f5d 9229:9229
 
 # 3. Connect Chrome:
 # Open chrome://inspect -> Target localhost:9229
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
 ```
 
 ---
@@ -316,6 +432,15 @@ process.report.writeReport();
 CLI flags:
 ```bash
 node --report-uncaught-exception --report-on-signal --report-on-fatalerror app.js
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
 ```
 
 ---
@@ -344,6 +469,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ### Q115: What is Garbage Collection Thrashing and how do you diagnose it?
 **Answer:**
 GC Thrashing occurs when the application allocates short-lived objects so rapidly that the GC spends 30-80% of total CPU time continuously running Scavenge and Mark-Sweep cycles, leaving minimal CPU for application logic.
@@ -353,6 +488,16 @@ GC Thrashing occurs when the application allocates short-lived objects so rapidl
 node --trace-gc --trace-gc-nvp app.js
 ```
 Shows frequency, duration, and memory reclaimed per GC pause.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -389,6 +534,16 @@ class LRUCache {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
+
 ---
 
 ### Q117: What is Object Pooling and how does it reduce V8 GC pressure in high-throughput servers?
@@ -420,6 +575,15 @@ class RequestContextPool {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q118: How do String Interning and String Slicing affect memory in V8?
@@ -443,6 +607,16 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ### Q119: What is `gc()` in Node.js and why should `--expose-gc` never be used in production?
@@ -469,6 +643,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ### Q120: How do you detect native memory leaks in C++ Addons using Valgrind or ASan (AddressSanitizer)?
 **Answer:**
 
@@ -482,6 +666,15 @@ npm rebuild
 ASAN_OPTIONS=detect_leaks=1 node test_addon.js
 ```
 ASan prints the exact C++ source line, file, and call stack where un-freed `malloc`/`new` memory was allocated.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
 
 ---
 
@@ -505,6 +698,15 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
 ```
 
 ### Q122: What is the impact of JSON parsing on memory allocation and how can large payloads cause crashes?
@@ -533,6 +735,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q123: What are Finalizers and the `node:v8` Startup Snapshot API?
 **Answer:**
 Introduced in Node.js v18.6+:
@@ -555,6 +767,15 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ### Q124: How does V8 handle Large Object Space (LOS)?
@@ -580,6 +801,16 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ### Q125: What is the Memory Cost of Async Stack Traces (`Error.stackTraceLimit`)?
 **Answer:**
 `Error.stackTraceLimit` controls how many stack frames V8 captures when `new Error()` is constructed (default: 10).
@@ -599,5 +830,13 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 

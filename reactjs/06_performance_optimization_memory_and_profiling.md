@@ -12,6 +12,14 @@ function onProfileRender(id, phase, actualDuration, baseDuration) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q127: What is the difference between Component Render Time (Self Duration) and Subtree Duration (Base Duration)?
@@ -28,6 +36,15 @@ function onProfileRender(id, phase, actualDuration, baseDuration) {
 </Profiler>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q128: What are the primary causes of Unnecessary Re-Renders in React applications?
@@ -40,6 +57,17 @@ function onProfileRender(id, phase, actualDuration, baseDuration) {
 // ✅ Fix: Move static objects outside component or use React Compiler:
 const STATIC_CONFIG = { theme: 'dark', role: 'admin' };
 <UserProfile config={STATIC_CONFIG} />
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
 ```
 
 ---
@@ -75,6 +103,14 @@ export function VirtualizedList({ items }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q130: How do you offload heavy CPU computation (e.g. Data Parsing, Image Processing) to Web Workers in React?
@@ -85,6 +121,15 @@ export function VirtualizedList({ items }) {
 const worker = new Worker(new URL('./filterWorker.js', import.meta.url));
 worker.postMessage({ dataset: raw100kRows, query: 'searchTerm' });
 worker.onmessage = (e) => setFilteredResults(e.data);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -98,6 +143,15 @@ useEffect(() => {
   window.addEventListener('resize', onResize);
   // Missing return () => window.removeEventListener('resize', onResize);
 }, []);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -118,6 +172,17 @@ function CounterWrapper({ children }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q133: How does React Batching work in React 18 & 19 and how does it optimize network rendering?
@@ -133,6 +198,17 @@ setTimeout(() => {
 }, 100);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q134: What is CSS `content-visibility: auto` and how does it supercharge large React page rendering?
@@ -144,6 +220,15 @@ setTimeout(() => {
   content-visibility: auto;
   contain-intrinsic-size: 0 400px;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -161,6 +246,15 @@ function onSearchTyping(text) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q136: How do you use the `<Profiler>` component in React for programmatic performance telemetry?
@@ -172,6 +266,14 @@ function onSearchTyping(text) {
 }}>
   <CheckoutForm />
 </Profiler>
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -188,6 +290,15 @@ function onSearchTyping(text) {
 <MemoizedListItem onSelect={handleSelect} itemId={item.id} />
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q138: How do you optimize React SVGs: Inline SVG vs. Icon Fonts vs. Sprite Sheets?
@@ -196,6 +307,16 @@ function onSearchTyping(text) {
 ```html
 <!-- SVG Sprite Sheet (0KB JS bundle overhead): -->
 <svg className="icon-star"><use href="/icons.svg#star" /></svg>
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
 
 ---
@@ -211,6 +332,14 @@ function onSearchTyping(text) {
 import { StarIcon } from '@/icons/StarIcon';
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q140: How do you measure and prevent Memory Leaks with Detached DOM Nodes?
@@ -223,6 +352,15 @@ useEffect(() => {
     cachedDOMElementRef.current = null; // Release pointer for V8 Garbage Collector!
   };
 }, []);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```
 
 ---
@@ -243,6 +381,14 @@ export function AppProviders({ children }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q142: How do you optimize React State Updates during rapid drag-and-drop or scroll events?
@@ -253,6 +399,14 @@ export function AppProviders({ children }) {
 function onDrag(e) {
   elementRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -266,6 +420,14 @@ export const MemoUserRow = React.memo(UserRow, (prev, next) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
+
 ---
 
 ### Q144: How does `useCallback` sometimes degrade performance instead of improving it?
@@ -275,6 +437,14 @@ export const MemoUserRow = React.memo(UserRow, (prev, next) => {
 // ❌ Wasteful: Child is not memoized, so useCallback adds pure array/closure allocation overhead:
 const handleClick = useCallback(() => console.log('clicked'), []);
 <StandardUnmemoizedButton onClick={handleClick} />
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -304,6 +474,15 @@ export function useFPSMonitor() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q146: What is the impact of Unchecked Dependency Arrays on CPU and Memory?
@@ -316,6 +495,17 @@ useEffect(() => {
 }); // Missing [] !
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
+    Sched --> Render["Render Phase (Interruptible)
+Build workInProgress Tree"]
+    Render --> Commit["Commit Phase (Sync)
+Swap current <-> workInProgress + DOM"]
+```
+
 ---
 
 ### Q147: How do you profile React Component Memory Footprints with Chrome DevTools Heap Snapshots?
@@ -324,6 +514,16 @@ useEffect(() => {
 ```javascript
 // Identify retained Fiber instances in Chrome Memory Profiler by constructor:
 // Filter by 'FiberNode' and inspect 'Retained Size'
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -344,6 +544,15 @@ el1.style.width = w1 + 'px';
 el2.style.width = w2 + 'px';
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ### Q149: How do you optimize React Animations using Framer Motion / Web Animations API (WAAPI)?
@@ -352,6 +561,14 @@ el2.style.width = w2 + 'px';
 ```javascript
 // GPU Accelerated CSS Transforms (Zero layout recalcs):
 <motion.div animate={{ x: 100, opacity: 1 }} transition={{ duration: 0.3 }} />
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -373,4 +590,13 @@ function CompiledComponent(props) {
   }
   return <div>{formatted}</div>;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
 ```

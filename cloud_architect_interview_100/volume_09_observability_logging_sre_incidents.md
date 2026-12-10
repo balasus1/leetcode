@@ -35,6 +35,16 @@
    (Real-Time Metrics)           (Real-Time Logs/Traces)      (7-Year Compliance)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Question 82: EKS Logging at Scale: Fluent Bit, Multiline Stack Traces & Buffer Limits
@@ -52,6 +62,16 @@
 >    Fluent Bit buffers excess logs directly to the worker node's NVMe disk (`/var/log/fluentbit-buffer/`), providing gigabytes of resilient headroom during network outages without consuming node RAM.
 > 3. **Log Volume Reduction & Filtering:**
 >    We deploy Lua filter scripts directly inside Fluent Bit to drop noisy HTTP 200 health check logs (`/actuator/health`) and strip sensitive PII (credit card PANs, SSNs) using regex masking before logs leave the node."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
 
 ---
 
@@ -119,6 +139,14 @@ public class CloudWatchEmfMetricsService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ## Question 84: Continuous Profiling in Production: Identifying JVM Lock Contention
@@ -138,6 +166,17 @@ public class CloudWatchEmfMetricsService {
 > 3. **Locating the Lock:**
 >    By switching the Flame Graph to 'Blocked Time', the widest frame immediately pinpoints the exact synchronized block or reentrant lock (e.g. `java.util.concurrent.locks.ReentrantLock` or HikariCP `getConnection()`) where threads are serialized waiting for a mutex.
 > 4. We refactor the bottleneck to use non-blocking data structures (e.g. `ConcurrentHashMap` or LongAdder) or resize connection pools accordingly."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
 
 ---
 
@@ -188,6 +227,16 @@ groups:
           description: "Payment API 5xx error rate is currently burning budget at 14.4x rate."
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Question 86: Live Severity-1 Triage: Simulating AWS Availability Zone Degradation
@@ -208,6 +257,16 @@ groups:
 > 4. **Cluster Node Evacuation (Minutes 6-10):**
 >    - We cordon all EKS worker nodes in `ap-south-1a`: `kubectl cordon -l topology.kubernetes.io/zone=ap-south-1a`.
 >    - Karpenter immediately provisions replacement capacity in AZs b and c to maintain total cluster capacity."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
 
 ---
 
@@ -231,6 +290,15 @@ groups:
 >    Every FIS experiment attaches a CloudWatch Alarm stop condition: if real customer transaction error rates spike above 1%, FIS immediately halts the experiment and rolls back network states within 10 seconds.
 > 4. **GameDays & Post-Mortem Documentation:**
 >    We conduct bi-monthly Chaos GameDays, producing compliance-ready audit reports demonstrating zero-downtime resilience."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
 
 ---
 
@@ -275,6 +343,16 @@ groups:
 </configuration>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Question 89: Proactive Synthetic Monitoring with CloudWatch Synthetics Canaries
@@ -295,6 +373,15 @@ groups:
 >    - Asserts HTTP 200 responses and captures DOM UI screenshots.
 > 3. **Immediate Proactive Paging:**
 >    If any step in the multi-step journey times out (> 3 seconds) or fails an assertion, the canary immediately captures a HAR network log, screenshot, and console logs, and trips a CloudWatch Alarm paging the SRE on-call team before a single real customer is impacted."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -317,3 +404,13 @@ groups:
 >    - It detects silent hardware failures that the standard `kubelet` misses: kernel deadlocks, corrupted filesystems, Docker/containerd daemon unresponsive states, and hardware memory errors.
 >    - When NPD detects a problem, it sets a **Node Condition** (e.g. `KernelDeadlock = True`).
 >    - A remediation controller drains the node automatically and alerts operations."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```

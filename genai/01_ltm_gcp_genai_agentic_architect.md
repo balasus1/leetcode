@@ -131,6 +131,16 @@ Prometheus alert on quality drift (not just errors):
 - *"What other silent failures do you watch?"* Chunker changes (avg chunk length drift), prompt-version drift, rising refusal rate, and a falling citation coverage rate.
 - *"How do you avoid alert fatigue?"* Burn-rate alerts on quality SLOs, not raw thresholds. Pages only for user-impacting drift.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## Q2. Describe your approach to building RAG pipelines with strong evaluation, retries, and step observability.
@@ -300,6 +310,16 @@ resilience4j:
 - *"How do you build the golden set?"* Mine resolved incidents: question = alert text, expected = the RCA and runbook section an SME actually used. 600 items, refreshed monthly from production traces.
 - *"How do you evaluate without labels?"* Faithfulness via LLM-as-judge calibrated against 150 human-graded items (κ ≈ 0.78).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## Q3. How would you implement GraphRAG for enterprise knowledge, including governance and auditability controls?
@@ -396,6 +416,14 @@ Edge schema (governance fields):
 - *"How do you keep the graph fresh?"* The same Kafka change events as vector indexing. A job-definition change triggers an edge upsert, deterministic edges are rebuilt nightly from the scheduler DB, and drift is reported.
 - *"Right to erasure?"* Tenant-scoped delete by `tenantId` plus per-tenant KMS key crypto-shredding for the raw chunks.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ## Q4. What architecture principles guide your GenAI platform design for scalability, reliability, and maintainability over time?
@@ -478,6 +506,14 @@ public interface GenAiPort {
 
 ### 🎯 Likely follow-ups
 - *"Which principle would you compromise first under deadline pressure?"* None of the safety ones. I'd compromise on breadth: ship one capability (triage, read-only) with all seven principles, rather than three capabilities with none.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -601,6 +637,20 @@ payment_tagged if { some a in input.args; contains(a, "PAYMENT") }
 - *"Indirect prompt injection via job logs?"* Logs are wrapped as untrusted data blocks and scanned by an injection classifier. Even if the model is fooled, the policy engine and OBO scopes still bound the damage.
 - *"How do you test it?"* A red-team suite of 150 injection and escalation prompts in CI. The pass criterion is zero allowed destructive calls.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 ---
 
 ## Q6. Explain your MLOps design for productionizing forecasting models, including CI/CD, monitoring, and rollbacks.
@@ -690,6 +740,15 @@ def psi(expected, actual, bins=10):
 ### 🎯 Likely follow-ups
 - *"Feature store?"* Offline features in the lakehouse and online in Redis. On GCP, Vertex AI Feature Store. The key is the **same transformation code** for training and serving.
 - *"How do you handle a new tenant with no history?"* Hierarchical fallback: tenant → job-type cluster → global model.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -815,6 +874,15 @@ budgets:  { avg_input_tokens: 3500, p95_latency_ms: 2500 }
 - *"Non-determinism?"* Temperature 0 for eval, 3 runs on borderline items, and we gate on the mean with a confidence interval.
 - *"Where do eval datasets live?"* Versioned in S3/GCS with a manifest hash in the report, so every gate result is reproducible.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Q8. What trade-offs do you consider between RAG latency, cost, and answer quality in high-throughput systems?
@@ -892,6 +960,16 @@ record CacheKey(String tenantId, String promptVersion, String indexVersion, Stri
 | Smallest model for everything | Faithfulness dropped to 0.81 on multi-hop questions |
 | Fine-tune a small model | Considered. Routing + RAG got us there without a training pipeline. We'll revisit when volume justifies it |
 | Long-context "stuff everything" instead of RAG | 10–30× tokens per query, slower, weaker on citations, and harder tenant isolation |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -1001,6 +1079,16 @@ with PostgresSaver.from_conn_string(DB_URL) as saver:
 ### 🎯 Likely follow-ups
 - *"When is multi-agent worth it vs one agent?"* When roles need **different tools, permissions or models**, or when you want to evaluate each role independently. Otherwise one agent with good tools is simpler.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ## Q10. How do you integrate GenAI systems with enterprise services using secure, resilient APIs and events?
@@ -1090,6 +1178,16 @@ class ItsmGateway {
 | Exactly-once everywhere | Costly and cross-system impossible. **At-least-once + idempotent consumers** is the pragmatic standard |
 | Public LLM endpoints with API keys | Data exfil path + key-leak risk. Private endpoints + IAM roles |
 | Step Functions / Workflows for long tasks | Valid on AWS/GCP. We reused the scheduler because it already had tenant-aware audit, RBAC and ops tooling |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -1196,6 +1294,19 @@ CREATE POLICY tenant_isolation ON rag_chunks
 ### 🎯 Likely follow-ups
 - *"Post-filtering vs pre-filtering?"* Always **pre-filter** (filtered ANN). Post-filtering can return 0 results after top-k and tempts devs to raise k across tenants.
 - *"What about the LLM provider?"* No-training and zero-retention terms, private endpoints, and per-tenant data never batched together in one prompt.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
 
 ---
 
@@ -1306,3 +1417,13 @@ events:    { backend: pubsub }
 ### 🎯 Likely follow-ups
 - *"Data residency?"* Pin regions (e.g., `asia-south1`/Mumbai), use org policy constraints for resource locations, and use the provider's regional endpoints with no cross-region inference for regulated tenants.
 - *"Would you use Vertex AI Agent Builder / ADK?"* For quick, Google-native agents, yes. For our core, regulated remediation agent, we keep orchestration in our own code (LangGraph / Java state machine) for portability and testability, and could still deploy it on Vertex AI Agent Engine.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```

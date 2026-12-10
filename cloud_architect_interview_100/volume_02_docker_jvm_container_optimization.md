@@ -61,6 +61,15 @@ EXPOSE 8080
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## Question 12: JVM Container Awareness & cgroups v1 vs v2 Memory Limits
@@ -76,6 +85,16 @@ ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 > Furthermore, in cgroups v2, memory management is far more robust: it distinguishes between hard limits (`memory.max`), soft limits (`memory.high`), and swap limits (`memory.swap.max`), preventing thrashing.
 >
 > In production on modern Kubernetes (v1.25+ running on Amazon Linux 2023 or Bottlerocket), cgroups v2 is standard. We ensure that our applications never hardcode `-Xmx` flags (e.g. `-Xmx2048m`). Instead, we declare `-XX:MaxRAMPercentage=75.0`. This dynamically adapts the heap if the Kubernetes Pod limit is scaled up or down by a DevOps engineer without requiring code modifications."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -108,6 +127,16 @@ ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 | **Direct / Netty Buffers** | ~256 MiB | `-XX:MaxDirectMemorySize=256m` |
 | **GC Overhead & Native C-libs**| ~400 MiB | Reserved cgroup buffer |
 | **Total Container Limit** | **4.0 GiB** | `resources.limits.memory: "4096Mi"` |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -168,6 +197,17 @@ jobs:
           cache-to: type=gha,mode=max
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ## Question 15: Spring Boot Actuator Probes: Liveness vs Readiness vs Startup
@@ -218,6 +258,15 @@ livenessProbe:
   failureThreshold: 3
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Question 16: Graceful Shutdown in Spring Boot on Docker & Kubernetes `SIGTERM`
@@ -262,6 +311,16 @@ spec:
             command: ["/bin/sh", "-c", "sleep 15"] # Wait for ALB target group deregistration
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 ## Question 17: Java Class Data Sharing (AppCDS) and AOT vs GraalVM Native Image
@@ -279,6 +338,17 @@ spec:
 > For long-running Kubernetes microservices, we achieve a 40% to 50% startup improvement without sacrificing JIT peak throughput by using **AppCDS**. During the Docker image build stage, we dump class metadata into a shared archive (`.jsa` file). At container startup, the JVM memory-maps this archive directly, bypassing class verification and loading overhead.
 >
 > For serverless workloads on AWS Lambda, we adopt **AWS SnapStart** (powered by Firecracker and CRaC micro-snapshots), delivering sub-second cold starts with zero reflection rewrites."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
 
 ---
 
@@ -332,6 +402,15 @@ spec:
             sizeLimit: 128Mi
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 ---
 
 ## Question 19: JVM DNS Caching & DNS TTL in Cloud Environments
@@ -366,6 +445,17 @@ java.security.Security.setProperty("networkaddress.cache.ttl", "30");
 java.security.Security.setProperty("networkaddress.cache.negative.ttl", "10");
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ## Question 20: Glibc vs Musl (Alpine) Gotchas for Enterprise Java
@@ -379,3 +469,12 @@ java.security.Security.setProperty("networkaddress.cache.negative.ttl", "10");
 > 3. **C-Native Library Incompatibility:** Many Java enterprise libraries—including Netty Native Epoll, Kafka Snappy compression, Datadog APM tracing agents, and profiling tools—bundle precompiled `.so` binaries compiled strictly against `glibc`. Running them on Alpine requires installing `glibc` compatibility layers, defeating the purpose of Alpine.
 >
 > For these reasons, our enterprise gold standard is **Distroless Debian or Ubuntu Minimal Jammy**, which provides full `glibc` stability, zero shell vulnerabilities, and pristine performance."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

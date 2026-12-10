@@ -51,6 +51,15 @@ public class AsyncConfig {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
+    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
+    CF --> Agg["Non-Blocking Merge"]
+```
+
 ---
 
 ### 2. Spring Cache Architecture (`@Cacheable`, `@CacheEvict`, Redis)
@@ -63,12 +72,34 @@ public class AsyncConfig {
 >
 > In distributed microservices, we back Spring Cache with **Redis CacheManager** with TTLs to prevent memory leaks and cache stampedes."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### 3. `@Autowired` vs `@Qualifier`
 #### 🎙️ 60-Second Verbal Script
 > "- **`@Autowired`**: Injects dependencies **by type** by querying the Spring `ApplicationContext`.
 > - **`@Qualifier`**: Used alongside `@Autowired` to resolve ambiguity when **multiple beans of the same type** exist, injecting **by specific bean name**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
+    JVM --> Data["Transactional Core / Kafka"]
+    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+```
 
 ---
 
@@ -81,6 +112,15 @@ public class AsyncConfig {
 > 2. **`@Qualifier("beanName")`**: Explicitly specifies the exact candidate at injection point.
 > 3. **Injecting a Collection**: Spring can inject all implementations into a `List<Interface>` or `Map<String, Interface>` (as used in the Strategy Pattern)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### 5. Can Two Beans Have the Same Name?
@@ -90,6 +130,15 @@ public class AsyncConfig {
 > If two beans are registered with the same name:
 > - In older Spring versions, the second bean definition silently overwrote the first.
 > - In **Spring Boot 2.1+ / 3.x**, bean overriding is disabled by default and throws **`BeanDefinitionOverrideException`**. It can only be re-enabled by setting `spring.main.allow-bean-definition-overriding=true` (which is generally discouraged in production)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
 
 ---
 
@@ -101,6 +150,25 @@ public class AsyncConfig {
 > | **Bean Instantiation** | **Lazy** (on-demand when `getBean()` called) | **Eager** (all singletons created at startup) |
 > | **Features** | Basic DI only | Full AOP, Event publishing (`ApplicationEvent`), i18n messages, Actuator, Environment properties |
 > | **Usage** | Resource-constrained embedded devices | Modern enterprise web/cloud apps (Always preferred) |"
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
 
 ---
 
@@ -114,6 +182,17 @@ public class AsyncConfig {
 > 4. **Thread Dumps (`/actuator/threaddump`)**: Generates live JVM thread stack traces.
 > 5. **Loggers (`/actuator/loggers`)**: Dynamically updates logging levels (e.g. from `INFO` to `DEBUG`) at runtime without restarting the container."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
+(Transaction Multiplexing)"]
+    Proxy -->|"40-80 Persistent DB Conns
+(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
+    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+```
+
 ---
 
 ### 8. `ResponseEntity<T>` in REST APIs
@@ -121,6 +200,15 @@ public class AsyncConfig {
 > "`ResponseEntity<T>` represents the entire HTTP response: **Status Code, HTTP Headers, and Response Body**.
 >
 > While returning a raw DTO always defaults to HTTP 200 OK, `ResponseEntity` provides complete programmatic control to return semantic HTTP status codes (`201 Created` with `Location` header, `204 No Content`, `404 Not Found`) and custom headers (e.g., pagination headers or caching `ETag` headers)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
+    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
+    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+```
 
 ---
 
@@ -133,6 +221,16 @@ public class AsyncConfig {
 > 3. The manager opens a database connection, binds it to the current thread via **`TransactionSynchronizationManager` (using `ThreadLocal`)**, sets `connection.setAutoCommit(false)`, and begins the transaction.
 > 4. The target method executes within a `try-catch` block.
 > 5. If the method completes successfully, the interceptor calls `connection.commit()`. If an unhandled `RuntimeException` or `Error` occurs, it calls `connection.rollback()`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
 
 ---
 
@@ -147,6 +245,16 @@ public class AsyncConfig {
 > 2. Inject the service into itself using `@Lazy private MyService self;` and call `self.internalMethod()`.
 > 3. Use AspectJ compile-time weaving instead of Spring AOP."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ### 11. Transaction Rollback Rules (`rollbackFor = Exception.class`)
@@ -158,6 +266,15 @@ public class AsyncConfig {
 > To ensure rollback on any exception, always explicitly declare:
 > `@Transactional(rollbackFor = Exception.class)`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### 12. Transaction Propagation Levels: `REQUIRED` vs `REQUIRES_NEW`
@@ -165,6 +282,16 @@ public class AsyncConfig {
 > "- **`REQUIRED` (Default)**: Joins the existing transaction if one exists; creates a new one if none exists. If the child transaction fails, the entire outer transaction is marked rollback-only.
 > - **`REQUIRES_NEW`**: Always suspends any existing outer transaction and starts an **independent, separate transaction**. The inner transaction commits or rolls back independently of the outer transaction (ideal for audit logging where audit logs must persist even if the main order transaction fails).
 > - **Other Propagation Types**: `SUPPORTS`, `NOT_SUPPORTED`, `MANDATORY`, `NEVER`, and `NESTED` (uses JDBC Savepoints within the same transaction)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
 
 ---
 
@@ -181,6 +308,16 @@ public class AsyncConfig {
 > - **Non-Repeatable Read**: Re-reading the same row within a transaction returns different column values.
 > - **Phantom Read**: Re-executing a range query returns newly inserted/deleted rows."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 ---
 
 ### 14. Why API Calls Should NEVER Be Placed Inside `@Transactional`
@@ -192,3 +329,13 @@ public class AsyncConfig {
 > 3. Under high concurrency, the entire HikariCP connection pool (e.g. 10-30 connections) becomes completely starved in seconds, causing all other incoming database queries to timeout with `ConnectionTimeoutException`.
 >
 > **Best Practice**: Separate the workflow: (1) Fetch DB data, (2) Commit/Close transaction, (3) Perform external API call, (4) Start a new short transaction to persist the API response."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```

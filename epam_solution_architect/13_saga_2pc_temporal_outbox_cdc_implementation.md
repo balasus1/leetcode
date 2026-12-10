@@ -172,6 +172,25 @@ CREATE TABLE processed_events (
 | High throughput; no central bottleneck | Adding refunds and partial cancellations touched many services |
 | Loose coupling; services know events, not each other | Timeouts (hold expiry) need a separate sweeper; compensations scattered |
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## D2. "How would you implement the booking Saga with Temporal?" (orchestration) 🟡
@@ -362,6 +381,25 @@ class BookingController {
 | **Cost** | A Temporal cluster (or Cloud), the determinism discipline, workflow versioning, and a learning curve |
 | **Throughput** | Scale workers horizontally. Temporal history shards scale the server. For 3,500 bookings/s, size the cluster and load-test it; keep workflows short and payloads small (IDs, not documents) |
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## D3. "How do you implement 2PC in a Spring Boot application, and would you?"
@@ -446,6 +484,25 @@ class XaBookingService {
 
 > **3PC** (one line if asked): adds pre-commit so participants can time out without blocking, but it's unsafe under real network partitions. Mostly academic. Use consensus (Raft) or Sagas instead.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 ---
 
 ## D4. "Instead of 'local 2PC' between the database and Kafka, what do you do?"
@@ -483,6 +540,17 @@ public void confirm(Booking b) {
     bookings.save(b.confirm());
     outbox.save(OutboxEvent.of("booking", b.id(), "BookingConfirmed", json(b)));
 }   // relay (poller or Debezium) publishes later; consumers are idempotent
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
 ```
 
 ---
@@ -576,6 +644,17 @@ class OutboxPoller {
     @Transactional
     public void cleanup() { outbox.deletePublishedBefore(Instant.now().minus(Duration.ofDays(3))); }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
 ```
 
 ---
@@ -684,6 +763,17 @@ SELECT slot_name, active,
 FROM pg_replication_slots;
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ---
 
 ## D7. "Poller or CDC: which do you recommend, and when?"
@@ -706,6 +796,17 @@ For the **ticketing platform** at 3,500 bookings a second, I'd choose CDC. For t
 | Failure risk | Backlog grows (visible) | WAL retention can fill disk if connector stops |
 | Table growth | Needs cleanup | Insert-and-delete keeps it empty |
 | Best for | Few services, moderate TPS, quick start | Many services, high TPS, platform standard |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
 
 ---
 
@@ -733,6 +834,25 @@ public interface PaymentTcc {
     void confirm(String txId);                            // capture
     void cancel(String txId);                             // void authorization: no refund on statement
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
 ```
 
 ---
@@ -882,6 +1002,18 @@ public class ChainedJobWorkflowImpl implements ChainedJobWorkflow {
 - **How**: behind a `SchedulerPort` abstraction, so the API and UI don't change. Migrate job type by job type (D10).
 - **When**: if you have chained or long-running jobs, mid-run control, waits on external systems, or audit needs. If you only have simple, short cron jobs, **Quartz (or Spring Batch + Quartz) is fine**. Don't add a cluster to fire 50 cron jobs.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 ---
 
 ## D10. "How would you migrate the scheduler from Quartz to Temporal without downtime?" 🟡
@@ -946,6 +1078,16 @@ class RoutingSchedulerPort implements SchedulerPort {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ## D11. "Which other open-source tools could implement Sagas or replace Quartz? How do you choose?"
@@ -975,6 +1117,25 @@ My choice depends on four questions. Do you need human or business-visible proce
 | **Axon** | Event sourcing + Sagas | CQRS/ES native | Commitment to ES model | Event-sourced domains |
 | **Airflow** | Python DAGs | Data pipelines | Not for low-latency business flows | ELT/lakehouse jobs |
 | **Quartz / ShedLock / JobRunr** | Triggers | Simple, lightweight | No durable orchestration | Simple cron |
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 ---
 
@@ -1020,12 +1181,41 @@ void replaysProductionHistory() throws Exception {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["API Trigger"] -->|"Start Workflow"| TS["Temporal Server (Event History)"]
+    TS -->|"Poll Task Queue"| WK["Workflow Worker (Deterministic Replay)"]
+    WK -->|"Dispatch Activity + Retries"| ACT["Activity Worker (Payment / API / LLM)"]
+    ACT -->|"Crash Recovery: Replay History"| WK
+```
+
 ---
 
 ## D13. "How do you make Sagas and workflows observable?"
 
 ### 🎤 Spoken answer (~1 min)
 "Three layers. **Tracing**: the OpenTelemetry interceptor for Temporal, plus trace context in Kafka headers for choreography, so one trace shows the booking end-to-end. **Business visibility**: for Temporal, **search attributes** like BookingId, TenantId and JobType, so ops can find every stuck workflow in the UI or via the API. For choreography, a **Saga monitor read model** built from the events, showing booking X's current step and age. **Metrics and alerts**: Saga completion rate, compensation rate, time-in-state (stuck PENDING bookings), outbox age, consumer lag, Temporal schedule-to-start latency, which tells you when workers are starved. Each alert links to a runbook, such as how to signal or terminate a stuck workflow, or replay a DLT message."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 ---
 
@@ -1055,6 +1245,14 @@ void replaysProductionHistory() throws Exception {
 **Q: Is the Temporal plus Saga design still eventually consistent?**
 🎤 "Yes. Between steps, other services can observe intermediate states like SEAT_HELD. We make that explicit in the domain (PENDING states, semantic locks) and in the UX ('reserving your seat…'). What Temporal adds is a *guarantee* that the Saga will reach a terminal state, either confirmed or fully compensated."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ## D15. Recommendations summary: what, why, how, when (closing answer, ~1.5 min)
@@ -1081,3 +1279,22 @@ And for each decision I write an ADR with a 'revisit when' trigger, so the archi
 | Reservations | TCC semantics | Cheap invisible cancel | — |
 | Cross-DB atomic commit | Avoid 2PC | Blocking, locks, no Kafka/REST support | Legacy single-boundary only |
 | Scheduler | Quartz → Temporal (phased) | Removes custom orchestration; mid-run control; audit | If only simple cron remains, keep Quartz |
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```

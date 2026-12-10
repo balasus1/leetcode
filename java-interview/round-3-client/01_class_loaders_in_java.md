@@ -82,3 +82,14 @@ public class ClassLoaderInspectionDemo {
 **Answer:**
 > - **`ClassNotFoundException`**: A checked exception thrown when an application tries to explicitly load a class at runtime using `Class.forName()` or `ClassLoader.loadClass()`, but the `.class` file is not found on the classpath.
 > - **`NoClassDefFoundError`**: An unrecoverable `Error` thrown when a class was present at **compile time**, but is missing at **runtime** (or static initialization of that class failed previously)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```

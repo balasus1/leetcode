@@ -24,6 +24,16 @@ process.on('SIGTERM', () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q187: How does `node:diagnostics_channel` work and why is it preferred over Monkey-Patching for APMs?
@@ -41,6 +51,14 @@ const channel = diagnostics_channel.channel('undici:request:create');
 channel.subscribe((message) => {
   console.log(`[Telemetry] Outbound HTTP Request: ${message.request.method} ${message.request.origin}`);
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -67,6 +85,14 @@ export const logger = pino({
 });
 
 logger.info({ orderId: 1045, userId: 'u_992' }, 'Order processed successfully');
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -101,6 +127,15 @@ describe('Payment Service Test Suite', () => {
 ```
 Run with: `node --test` or `node --test --watch --experimental-test-coverage`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q190: What is `node:util.parseArgs` and how do you build CLI tools natively in Node.js?
@@ -125,6 +160,15 @@ const { values, positionals } = parseArgs({
 console.log('Parsed CLI Options:', values);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
+```
+
 ---
 
 ### Q191: What is the Node.js Watch Mode (`node --watch`) and how does it replace `nodemon`?
@@ -137,6 +181,15 @@ node --watch server.js
 
 # Watch specific directory pattern
 node --watch-path=./src --watch-path=./config server.js
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ---
@@ -177,6 +230,15 @@ http.createServer(async (req, res) => {
 }).listen(3000);
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 ### Q193: How do you collect Prometheus Metrics natively using `prom-client` in Node.js?
@@ -214,6 +276,16 @@ app.get('/metrics', async (req, res) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q194: What is the `--env-file` flag introduced in modern Node.js?
@@ -222,6 +294,15 @@ Starting in Node.js v20.6+, Node.js supports loading environment variables nativ
 
 ```bash
 node --env-file=.env --env-file=.env.production server.js
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
 ---
@@ -250,6 +331,15 @@ CMD ["src/server.js"]
 ```
 Produces an ultra-secure, minimal image (~60MB) with no shell, no package manager, and running as a non-root user.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
+    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
+    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+```
+
 ---
 
 ### Q196: What is the difference between Operational Errors and Programmer Errors in Node.js?
@@ -274,6 +364,16 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
 
 ### Q197: How do you implement a Global Error Handling Middleware in Express/Fastify?
@@ -306,6 +406,14 @@ app.use((err, req, res, next) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q198: What is Fastify and why is it faster than Express in high-scale architectures?
@@ -333,6 +441,14 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ### Q199: How do you build a Native TypeScript application with Node.js v22.6+ Type Stripping (`--experimental-strip-types`)?
 **Answer:**
 Node.js v22.6+ natively executes TypeScript files directly without `tsc`, `ts-node`, or `tsx` compilation steps by stripping type annotations at parse time:
@@ -340,6 +456,15 @@ Node.js v22.6+ natively executes TypeScript files directly without `tsc`, `ts-no
 ```bash
 # Execute TypeScript directly
 node --experimental-strip-types src/index.ts
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
+    Loop --> Offload["Worker Threads / Streams Backpressure"]
+    Offload --> Store["Pooled DB / Redis / Downstream"]
 ```
 
 ---
@@ -366,6 +491,17 @@ function loadSheddingMiddleware(req, res, next) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### Q201: What is Corepack in Node.js and how does it manage Yarn and PNPM package managers?
@@ -378,6 +514,15 @@ Corepack is a built-in Node.js zero-install bridge tool that automatically provi
 }
 ```
 Running `corepack enable` ensures all developers and CI/CD pipelines run the identical package manager version.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -406,6 +551,15 @@ export function exampleHandler() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ### Q203: What is the purpose of `node:perf_hooks` Performance Timeline API?
 **Answer:**
 Provides standard W3C High Resolution Time and Performance Timeline marks/measures.
@@ -424,6 +578,14 @@ performance.mark('A');
 await doWork();
 performance.mark('B');
 performance.measure('doWorkDuration', 'A', 'B');
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
 ---
@@ -448,6 +610,25 @@ export function exampleHandler() {
     throw err;
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
 ```
 
 ### Q205: What is the Node.js Garbage Collection Finalizer Callback in Node-API?
@@ -486,6 +667,16 @@ export class NativeResourcePool {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q206: How do you handle Memory Limits and CPU Pinning (Taskset / Numactl) on Bare-Metal / High-Core Servers?
@@ -515,6 +706,15 @@ if (cluster.isPrimary) {
 } else {
   console.log(`Worker PID ${process.pid} assigned to core slice ${process.env.WORKER_CORE_INDEX}`);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
+    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
+    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
 ```
 
 ---
@@ -556,6 +756,19 @@ test('E2E: GET /health returns 200 with healthy status', async () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ### Q208: What are Source Maps and how does Node.js handle them natively (`--enable-source-maps`)?
@@ -589,6 +802,15 @@ process.on('uncaughtException', (err) => {
 ', err.stack);
   process.exit(1);
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
 ```
 
 ---
@@ -648,6 +870,16 @@ export async function checkRateLimit(userId, limit = 100, windowMs = 60000) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q210: What are the Architectural Best Practices for designing a Production-Grade, Fault-Tolerant Node.js Enterprise System?
@@ -687,6 +919,15 @@ export async function checkRateLimit(userId, limit = 100, windowMs = 60000) {
 3. **Telemetry & Observability**: Instrument distributed tracing with OpenTelemetry, structured JSON logging with Pino, and APM lag metrics.
 4. **Resilience & Fault Tolerance**: Protect downstream microservices with Circuit Breakers, SingleFlight cache deduplication, and Exponential Backoff Retries.
 5. **Robust Lifecycle**: Implement Kubernetes liveness/readiness probes, socket draining, and graceful shutdown on `SIGTERM`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 ---
 
@@ -729,6 +970,15 @@ app.get('/api/users', (req, res) => {
   // Uncompressed: ~85KB | Compressed: ~6.2KB (92% reduction)
   res.json(largeDataset);
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
 
 ---
@@ -791,6 +1041,16 @@ if (cluster.isPrimary) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q213: How do you configure and optimize Database Connection Pooling to scale from 500 to 2,000 RPS without connection starvation?
@@ -834,6 +1094,17 @@ export async function executeQuery(text, params) {
     client.release(); // ALWAYS release connection back to pool in finally block
   }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
+(Transaction Multiplexing)"]
+    Proxy -->|"40-80 Persistent DB Conns
+(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
+    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
 ```
 
 ---
@@ -882,6 +1153,16 @@ export const safeCache = new LRUCache({
   ttl: 1000 * 60 * 5,     // 5 minutes TTL
   allowStale: false
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
 ```
 
 ---
@@ -936,6 +1217,15 @@ export async function getPostsWithAuthors(req, res) {
 
   res.json(postsWithAuthors);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
 
 ---
@@ -1003,6 +1293,19 @@ export async function xfetchGet(redis, key, fetchFn, ttlSeconds = 60, beta = 1.0
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q217: How do you benchmark and stress-test Node.js services from 100 to 10,000 RPS using Autocannon and Clinic.js?
@@ -1057,6 +1360,15 @@ runBenchmark().catch((err) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q218: Why does `JSON.parse` and `JSON.stringify` become a CPU bottleneck at 10,000 RPS, and how do you optimize serialization?
@@ -1092,6 +1404,16 @@ export function serializeUser(user) {
   // ~3x faster than JSON.stringify(user)
   return stringifyUserResponse(user);
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
 
 ---
@@ -1136,6 +1458,15 @@ export async function callDownstreamService(url) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q220: What is the comprehensive step-by-step Architecture Playbook to scale a Node.js API from 100 to 10,000+ RPS?
@@ -1168,3 +1499,12 @@ export async function callDownstreamService(url) {
 3. **Database Guardrails**: Cap pool sizes, configure `acquireTimeoutMillis` to fail fast, and batch queries with DataLoader.
 4. **Resilience & Backpressure**: Protect downstream dependencies with Singleflight deduplication and Circuit Breakers.
 5. **Continuous Benchmarking**: Run `autocannon` regression tests in CI/CD pipeline to catch latency degradations before production deployments.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```

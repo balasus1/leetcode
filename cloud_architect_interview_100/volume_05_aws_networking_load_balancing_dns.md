@@ -33,6 +33,16 @@ Associated: Prod RT         Associated: Non-Prod RT    (AWS Network Firewall &
 Propagated: Prod + Shared   Propagated: Non-Prod+Shared Centralized NAT Gateway)
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
+
 ---
 
 ## Question 42: Subnet Planning & Overcoming VPC IPv4 CIDR Exhaustion
@@ -52,6 +62,16 @@ Propagated: Prod + Shared   Propagated: Non-Prod+Shared Centralized NAT Gateway)
 >    Because 2,500 Pods would instantly exhaust the remaining IPs, we associate a **Secondary IPv4 CIDR block** from the non-routable Carrier-Grade NAT space: **`100.64.0.0/16` (65,536 IPs)**.
 > 3. We configure the AWS VPC CNI in **Custom Networking mode** (`AWS_VPC_K8S_CNI_CUSTOM_NETWORK_CFG=true`). The EKS worker nodes sit in the corporate-routable `10.100.x.x` subnets, while all 2,500 Pods receive IP addresses dynamically from the `100.64.0.0/16` space.
 > 4. Outbound Pod traffic targeting on-premise systems or corporate networks is SNAT'd by the worker node's primary interface, presenting a routable corporate IP with zero address exhaustion."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
 
 ---
 
@@ -100,6 +120,16 @@ resource "aws_vpc_endpoint" "secretsmanager_interface" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
+
 ---
 
 ## Question 44: AWS NAT Gateway vs Self-Managed NAT Instances
@@ -116,6 +146,16 @@ resource "aws_vpc_endpoint" "secretsmanager_interface" {
 >    EC2 NAT instances require continuous OS patching, kernel upgrades, and security auditing. AWS Managed NAT Gateways are fully serverless, hardened, and patched by AWS with zero operational overhead.
 >
 > **The Right Optimization:** Instead of running risky NAT instances, we optimize NAT Gateway costs by deploying Gateway VPC Endpoints for S3/DynamoDB, co-locating egress traffic, and utilizing single NAT Gateways in non-production environments."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
 
 ---
 
@@ -143,6 +183,16 @@ resource "aws_vpc_endpoint" "secretsmanager_interface" {
 > **Fronting ALB with NLB:**
 > We combine both when we need Layer-7 URL path routing and AWS WAF inspection, but corporate client firewalls demand static whitelisted IP addresses. We provision an NLB with Elastic IPs and target the internal ALB directly."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
+
 ---
 
 ## Question 46: Hybrid Cloud Connectivity: AWS Direct Connect with BGP Failover
@@ -163,6 +213,20 @@ resource "aws_vpc_endpoint" "secretsmanager_interface" {
 > - **BGP Local Preference:** On our on-premises edge routers, we set a higher Local Preference (e.g. `200`) for routes received over Direct Connect, and a lower Local Preference (`100`) for routes received over the VPN.
 > - **AS-Path Prepending:** On the standby VPN link, we prepend our autonomous system number (ASN) three times (`AS-PATH prepending`) when advertising on-premise routes to AWS. When the AWS Transit Gateway evaluates routes, the Direct Connect route has a shorter AS-path and is strictly preferred.
 > - **BFD (Bidirectional Forwarding Detection):** Enabled on the Direct Connect BGP session to detect fiber cuts in sub-300 milliseconds, triggering instant failover."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
 
 ---
 
@@ -232,6 +296,16 @@ resource "aws_route53_resolver_rule" "forward_to_onprem" {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
+    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
+    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
+    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+```
+
 ---
 
 ## Question 48: Route 53 Advanced Routing Policies: Failover vs Latency vs Geolocation
@@ -255,6 +329,20 @@ resource "aws_route53_resolver_rule" "forward_to_onprem" {
 >   2. We use **Calculated Health Checks** that evaluate multiple independent metrics (e.g. HTTP 200 on health endpoint AND CloudWatch alarm on ALB 5xx count).
 >   3. For mission-critical banking failover, we use **AWS Route 53 Application Recovery Controller (ARC)** with explicit routing controls, ensuring failovers are deterministic and authorized."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ## Question 49: Centralized Egress Traffic Inspection for PCI-DSS Compliance
@@ -269,6 +357,16 @@ resource "aws_route53_resolver_rule" "forward_to_onprem" {
 > 3. **Stateful Domain Allowlisting (Suricata Rules):**
 >    AWS Network Firewall operates stateful SNI (Server Name Indication) filtering on TLS traffic. We define strict domain allowlists: pods can only reach pre-authorized banking endpoints (e.g. `*.visa.com`, `api.stripe.com`, `repo.maven.apache.org`). Any outbound attempt to connect to an unknown IP or unapproved domain is dropped with a TCP reset and logged to CloudWatch Logs for security alerting.
 > 4. Traffic that passes inspection then traverses centralized NAT Gateways out to the Internet Gateway."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
 
 ---
 
@@ -289,3 +387,12 @@ resource "aws_route53_resolver_rule" "forward_to_onprem" {
 > - **Performance:** Execution times up to 5 seconds (viewer-facing) or 30 seconds (origin-facing); memory up to 10GB.
 > - **Capabilities:** **Full network access**—can query external databases (DynamoDB), issue external HTTP calls to auth servers, and resize images on the fly via origin response triggers.
 > - **Ideal Use Cases:** Complex OAuth/OIDC authorization against identity providers, server-side rendering (SSR), and dynamic origin selection based on payload inspection."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```

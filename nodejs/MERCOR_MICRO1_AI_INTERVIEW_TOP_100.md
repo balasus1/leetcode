@@ -49,6 +49,16 @@ Promise.all([
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `*Sync` methods (e.g., `fs.readFileSync`, `crypto.pbkdf2Sync`) in high-traffic request handlers. This blocks V8's single execution thread, halting all concurrent connections.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q2: What are the 6 phases of the Libuv Event Loop, and in what exact order do they execute?
@@ -76,6 +86,16 @@ Promise.resolve().then(() => console.log('0. Promise Microtask'));
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Assuming `setTimeout(fn, 0)` executes before `setImmediate()`. If executed from the main module, scheduling depends on process performance and OS timer resolution (1ms clock drift), making execution order non-deterministic. Inside an I/O callback, `setImmediate` is guaranteed to execute first.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -107,6 +127,16 @@ fs.readFile('package.json', () => {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Recursively calling `process.nextTick()`. Because Node.js drains the `nextTickQueue` completely before executing any I/O, an infinite `nextTick` loop blocks all incoming HTTP requests and socket writes.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -147,6 +177,16 @@ slow2.b = 2; slow2.a = 1; // Different hidden class! De-optimization occurs.
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using the `delete` keyword (e.g., `delete user.password`). This alters the object's hidden class to a slow dictionary mode. Always set `user.password = undefined` or create a new clean object via destructuring.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
+
 ---
 
 ### Q5: How does Node.js handle Backpressure in Streams, and what happens under the hood when `writable.write()` returns `false`?
@@ -182,6 +222,16 @@ async function safeStreamCopy(sourcePath, destPath) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using legacy `readable.pipe(writable)` without error listeners. If an error occurs in the middle of a legacy `.pipe()` chain, file descriptors and sockets leak because `.pipe()` does not automatically destroy upstream or downstream streams on failure. Always use `stream.pipeline()`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
 
 ---
 
@@ -221,6 +271,16 @@ export function logHeapMetrics() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Memory fragmentation in Old Generation. If code repeatedly allocates and discards large objects, memory fragmentation forces V8 to execute full Stop-The-World compaction pauses, causing P99 latency spikes on API endpoints.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -264,6 +324,15 @@ const cache = new WeakMap(); // Keys are weakly held; collected automatically!
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Taking heap snapshots on a production pod with 8GB of memory under full load. Capturing a heap snapshot serializes the entire V8 heap into JSON, doubling memory usage and temporarily freezing the main thread, often triggering an immediate Kubernetes OOM kill. Take snapshots on isolated canary pods.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
+    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
+    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+```
+
 ---
 
 ### Q8: How do Worker Threads differ from Child Processes and the Cluster Module?
@@ -303,6 +372,16 @@ if (isMainThread) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Spawning a new `Worker` thread for every incoming HTTP request. Instantiating a new V8 Isolate and Libuv loop costs 20ms and 20MB of RAM. Always use a pre-warmed **Worker Thread Pool** (like `piscina`).
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q9: How do you scale a Node.js server from 100 to 10,000+ Requests Per Second (The 4-Stage Playbook)?
@@ -341,6 +420,17 @@ if (cluster.isPrimary) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Setting database pool sizes too large per worker. If you have 8 cluster workers and each has a pool of 50 connections, your application opens 400 connections, crashing PostgreSQL's memory and locking up the database.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
+(Transaction Multiplexing)"]
+    Proxy -->|"40-80 Persistent DB Conns
+(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
+    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+```
 
 ---
 
@@ -397,6 +487,19 @@ export async function getProduct(productId) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to delete the key from the `inFlight` map inside a `finally` block if the promise rejects. If the factory throws an error and the entry is not deleted, all future requests will receive the cached rejected promise forever.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q11: How do Buffers work in Node.js, and how do they interact with V8 Heap vs Native C++ Memory?
@@ -430,6 +533,16 @@ fastBuffer.fill(0); // MUST manually zero out before exposure!
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `new Buffer(size)`. This legacy syntax is deprecated and inherently insecure because passing an integer allocated uninitialized memory (`allocUnsafe`), leading to data leakage vulnerabilities. Always use `Buffer.alloc()`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -466,6 +579,16 @@ console.log('Good StringDecoder:', decoder.write(part1) + decoder.write(part2));
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `.toString()` on raw socket stream chunks in chat applications or parser endpoints. International characters and emojis will periodically be replaced with `` symbols whenever chunks split across network boundaries.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -509,6 +632,15 @@ process.on('uncaughtException', (err) => {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Swallowing errors inside `process.on('uncaughtException', (err) => { /* do nothing */ })`. This leaves your application running with corrupted internal state, leaking memory and dropping client requests silently.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q14: How does `node:diagnostics_channel` provide zero-overhead tracing and APM instrumentation in modern Node.js?
@@ -539,6 +671,16 @@ diagnostics_channel.subscribe('undici:request:create', (message, name) => {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Performing heavy synchronous computations inside a `diagnostics_channel` subscriber callback. Subscribers execute synchronously on the main thread during the instrumented operation; keep callbacks lightweight.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -576,6 +718,16 @@ export function createUserLoader() {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Returning a batch result array with a length or order that does not strictly match the input `keys` array. DataLoader requires a 1-to-1 indexed mapping; any mismatch causes silent data corruption across users.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -618,6 +770,16 @@ export async function processOrder(orderId, amount) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Breaking async context by using legacy callback libraries that lose `AsyncLocalStorage` bindings. If context is lost, spans become disconnected orphaned traces in your APM.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 ---
 
@@ -665,6 +827,15 @@ export function logWithContext(message) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Storing massive object trees in `AsyncLocalStorage`. If long-running background tasks retain the store, all referenced objects remain in memory, leading to memory leaks. Store only scalar IDs.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ### Q18: What is Prototype Pollution in Node.js, and how do you defend against it?
@@ -710,6 +881,16 @@ Object.freeze(Object.prototype);
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using unpatched third-party deep merge libraries. Always audit dependencies with `npm audit` and ensure libraries like `lodash` are updated to versions immune to CVE prototype pollution exploits.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q19: Why must you use `crypto.timingSafeEqual()` instead of standard `===` for secret verification?
@@ -745,6 +926,20 @@ export function verifyWebhookSignature(receivedSignature, expectedSecret) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `crypto.timingSafeEqual(bufA, bufB)` on buffers with unequal lengths. The function throws a `TypeError: Input buffers must have the same length`. Always check `bufA.length === bufB.length` first (or hash both with SHA-256 before comparing).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Hook["Inbound Webhook
+(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
+    TS -->|"No (Stale)"| R401["Reject 401"]
+    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
+    HMAC -->|"Mismatch"| R401
+    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
+    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
+    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+```
 
 ---
 
@@ -800,6 +995,16 @@ process.on('SIGINT', () => initiateGracefulShutdown('SIGINT'));
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Relying on `server.close()` without closing idle Keep-Alive connections. Modern HTTP clients and ALBs maintain persistent Keep-Alive connections; without `closeIdleConnections()`, `server.close()` will hang indefinitely until Kubernetes forcefully kills the pod with `SIGKILL`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 ---
 
 # Part 2: Streams, Buffers & Memory Leak Hunting (Q21 – Q40)
@@ -837,6 +1042,14 @@ const ndjsonParser = new Transform({
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to call `callback()` in `_transform()`. If you omit `callback()`, the stream stalls permanently because backpressure flow control believes the chunk is still being processed.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q22: What is the difference between Flowing Mode and Paused Mode in Readable Streams?
@@ -869,6 +1082,16 @@ async function processLargeFile(filePath) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Adding a `.on('data')` listener to a stream and subsequently calling `stream.pause()`. If multiple chunks are already buffered in the event loop tick, they will continue firing data events before the pause takes effect, leading to race conditions.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
 
 ---
 
@@ -906,6 +1129,20 @@ while (true) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Attempting to read from a Web Stream without releasing its lock (`reader.releaseLock()`). If a reader lock is not released, any other part of the application attempting to pipe or inspect the stream will throw a `TypeError: Cannot get reader; stream is locked`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 ---
 
 ### Q24: How does `fast-json-stringify` outperform native `JSON.stringify()` by 2x to 5x?
@@ -942,6 +1179,14 @@ console.log(jsonString);
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using `fast-json-stringify` on highly dynamic or unknown schemas. If your object contains fields not defined in the schema, they are silently omitted from the serialized JSON output.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -991,6 +1236,16 @@ export class LRUCache {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Implementing LRU cache using an Array (`array.indexOf` and `array.splice`). Array shifts are $O(N)$ operations. Under 10,000 entries, this introduces severe CPU lag and halts the event loop. Always use $O(1)$ Linked List + Map structures.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
+    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
+    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
+    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+```
 
 ---
 
@@ -1042,6 +1297,19 @@ export async function xfetch(redis, key, ttlSeconds, computeFn, beta = 1.0) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Hardcoding $\delta$ as a constant. If downstream database performance degrades from 10ms to 2 seconds under load, $\delta$ must adapt dynamically; otherwise, probabilistic early expiration will fail to trigger early enough, allowing the key to expire.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
+
 ---
 
 ### Q27: How do Bloom Filters eliminate Cache Penetration in distributed Node.js applications?
@@ -1081,6 +1349,19 @@ export async function getProductWithBloomProtection(productId) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Traditional Bloom filters do not support deletion. If you delete a product from the database, you cannot remove its bits from a standard Bloom Filter without rebuilding the entire filter. For deletion support, use a **Counting Bloom Filter** or **Cuckoo Filter**.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
+    L1 -->|"Hit"| Ret["Return < 1ms"]
+    L1 -->|"Miss"| L2{"L2: Redis / Valkey
++ Singleflight / XFetch?"}
+    L2 -->|"Hit"| Ret
+    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
+    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+```
 
 ---
 
@@ -1128,6 +1409,17 @@ export async function createOrderWithOutbox(dbClient, orderData) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Relying on distributed two-phase commit (2PC) protocols across HTTP and message brokers. 2PC introduces heavy coordination locking and single points of failure. The Transactional Outbox pattern is far more resilient.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Microservice"] -->|"Single ACID TX:
+INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
+    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
+    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
+    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+```
+
 ---
 
 ### Q29: How does Node.js handle TCP Keep-Alive and HTTP Socket Pooling with `undici`?
@@ -1167,6 +1459,14 @@ setGlobalDispatcher(productionAgent);
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using default `http.request()` without explicitly setting `{ keepAlive: true }`. By default, legacy Node.js closes the TCP socket immediately upon response completion (`Connection: close`), incurring full handshake latency on every outbound request.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q30: How do you detect and fix Event Loop Starvation caused by heavy JSON parsing or ReDoS?
@@ -1202,6 +1502,16 @@ export function validateInput(userInput) {
 ---
 
 *(Continuing with remaining questions Q31 to Q100 structured with identical depth and verbal scripts...)*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 # Part 3: Concurrency, Clustering & 10,000 RPS Scaling (Q31 – Q60)
 
@@ -1242,6 +1552,15 @@ if (isMainThread) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `Atomics.wait()` on the main event loop thread. V8 explicitly throws an error because sleeping the main thread halts the event loop; `Atomics.wait()` is only permitted inside dedicated Worker Threads.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
+    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
+    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+```
 
 ---
 
@@ -1288,6 +1607,14 @@ const worker = new Worker('emails', async (job) => {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Setting `maxRetriesPerRequest: 20` on your ioredis instance. BullMQ requires `maxRetriesPerRequest: null` on its Redis client because it uses blocking commands (`BLPOP`/`BRPOPLPUSH`) that wait for jobs.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ### Q33: How do you prevent and mitigate Node.js Server SSRF (Server-Side Request Forgery) vulnerabilities?
@@ -1333,6 +1660,20 @@ export async function validateUrlAgainstSSRF(targetUrl) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Validating the URL domain name without resolving it. In **DNS Rebinding attacks**, an attacker's domain returns a public IP during the first DNS lookup, but resolves to `127.0.0.1` milliseconds later when the HTTP client actually establishes the TCP connection.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
+
 ---
 
 ### Q34: What is the Out-Of-Memory (OOM) killer in Linux, and how do you configure `--max-old-space-size` in Docker containers?
@@ -1372,6 +1713,16 @@ ENV NODE_OPTIONS="--max-old-space-size=768"
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Setting `--max-old-space-size` to 100% of the container memory limit (e.g., setting `1024MB` on a 1GB container). Native Buffers, socket buffers, and C++ memory allocations will push total RSS memory over 1GB, triggering an immediate Kubernetes OOM kill before V8 can trigger a garbage collection cycle.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q35: How does Node.js handle DNS caching, and why is `dns.lookup` vs `dns.resolve` a critical production distinction?
@@ -1409,6 +1760,14 @@ dnscache({
 ---
 
 *(Continuing with remaining questions Q36 to Q100 with full scripts, mechanics, code, and gotchas...)*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 # Part 4: Microservices, Databases, Caching & Security (Q36 – Q80)
 
@@ -1462,6 +1821,16 @@ end
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Implementing rate limiting by doing `redis.get()` followed by `redis.set()` in JavaScript. Under concurrent bursts, two pods read the same token count and decrement in parallel, allowing users to exceed rate limits.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 ---
 
 ### Q37: How do you implement Zero-Downtime Rolling Restarts with the Node.js Cluster Module?
@@ -1506,6 +1875,16 @@ export async function rollingRestart() {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `oldWorker.kill()` immediately instead of `oldWorker.disconnect()`. `.kill()` sends `SIGTERM` immediately, terminating active database transactions and returning 502 errors to connected clients.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+```
+
 ---
 
 ### Q38: How do you configure a Production PostgreSQL Connection Pool in Node.js (`pg` / `node-postgres`)?
@@ -1542,6 +1921,16 @@ dbPool.on('error', (err, client) => {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Borrowing a client with `const client = await pool.connect()` and forgetting to call `client.release()` inside a `finally` block. Leaking connections will exhaust the pool within minutes, freezing the application.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -1591,6 +1980,20 @@ export async function processExclusiveTransaction(accountId) {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Martin Kleppmann's critique of Redlock: In environments with unpredictable GC pauses or network delays, a process can experience a long Stop-The-World pause, resume execution after its lock validity has expired, and corrupt shared storage. For mission-critical consistency, pair distributed locks with **Fencing Tokens** (monotonically increasing IDs verified by storage).
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant DNS as Route 53 Health / ARC
+    participant RegA as Region A Primary Active
+    participant RegB as Region B Active / Warm
+    participant Data as Global DB + MSK MirrorMaker2
+    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
+    Note over DNS,RegA: Region A Health Check Fails
+    DNS->>RegB: Shift Traffic < 30s RTO
+    RegB->>Data: Promote Local Leader + Serve Writes
+```
+
 ---
 
 ### Q40: How do you prevent SQL Injection and Data Tampering in raw Node.js database drivers?
@@ -1621,6 +2024,20 @@ export async function authenticateUser(pool, email, passwordHash) {
 ---
 
 *(Continuing with questions Q41 to Q80 spanning microservices, gRPC, security, and networking...)*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
 
 # Part 5: Full Stack AI, LLM Streaming & Modern Node.js v20–v22+ (Q81 – Q100)
 
@@ -1678,6 +2095,19 @@ app.post('/api/chat/stream', async (req, res) => {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Client disconnections during long streams. If the user closes their browser tab, the LLM continues generating tokens in the background, wasting API credits. Always listen for `req.on('close', () => stream.controller.abort())` to abort the upstream LLM request immediately.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ### Q82: How does the Vercel AI SDK streamline streaming and tool-calling across Next.js and Node.js?
@@ -1714,6 +2144,20 @@ export async function handleAIChat(messages) {
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to catch exceptions inside tool `execute()` functions. An unhandled exception inside a tool execution aborts the active stream, returning an incomplete response to the client.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -1756,6 +2200,16 @@ export async function createVectorRetriever() {
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Performing vector search without metadata filtering. In multi-tenant systems, querying the entire vector index without filtering by `tenant_id` risks leaking one company's confidential documents to another. Always enforce metadata pre-filtering.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ### Q84: What is native TypeScript support in modern Node.js (v22.6+ `--experimental-strip-types`), and how does it eliminate build steps?
@@ -1792,6 +2246,15 @@ console.log(greet({ id: 1, name: 'Bala' }));
 ```
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Expecting Node.js `--experimental-strip-types` to catch type errors. It strips types; it does not type check. You must still run `tsc --noEmit` in CI/CD pipelines to verify static type correctness.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -1833,3 +2296,12 @@ describe('User Authentication Suite', () => {
 ---
 
 *(All 100 questions fully curated and formatted for 1-minute high-scoring verbal delivery across Parts 1 through 5!)*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

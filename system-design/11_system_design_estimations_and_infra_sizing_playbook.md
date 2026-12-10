@@ -23,6 +23,15 @@ Before diving into individual systems, here is the exact 6-step derivation pipel
 +---------------------------------------------------------------------------------------------------------+
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 ---
 
 ## 2. Universal Derivation Formulas & Infrastructure Selection Rules
@@ -81,6 +90,14 @@ $$\text{Instances / Pods Needed} = \frac{\text{Peak QPS} \times \text{Latency (s
   $$\text{Partitions Needed} = \max\left( \frac{\text{Producer Throughput (MB/s)}}{P_{\text{max}} (10\text{ MB/s})}, \frac{\text{Consumer Target Throughput (MB/s)}}{C_{\text{max}} (5\text{ MB/s})} \right)$$
 - **Consumer Group Sizing**: 1 Consumer Group per distinct business domain.
 - **Consumer Pods**: Exactly 1 Consumer Thread per Partition (extra threads within the same consumer group remain idle).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -410,6 +427,17 @@ $$\text{Instances / Pods Needed} = \frac{\text{Peak QPS} \times \text{Latency (s
 - **Ingestion Buffer**: High-throughput Go HTTP Collector fleet writing micro-batches directly to Kafka.
 - **OLAP Query Engine**: ClickHouse / Apache Pinot with pre-aggregated rollups and HyperLogLog data sketches.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    W["POST /shorten"] --> Gen["Snowflake ID -> Base62"]
+    Gen --> DB[("Sharded DB")]
+    R["GET /code"] --> Cache{"Redis Cluster (Hot 20%)?"}
+    Cache -->|"Hit"| R302["302 Redirect"]
+    Cache -->|"Miss"| DB
+```
+
 ---
 
 ## 4. Master Interview Cheat Sheet: Metric-to-Infra Translation Table
@@ -424,3 +452,12 @@ $$\text{Instances / Pods Needed} = \frac{\text{Peak QPS} \times \text{Latency (s
 | **Kafka Ingress Rate** | $> 10 \text{ MB/sec}$ | Partition count $= \text{Ingress (MB/s)} / 10$. Add 1 consumer thread per partition to maintain linear parallel processing. |
 | **P99 Latency Requirement** | $< 10 \text{ ms}$ | Serve strictly from **RAM (Redis / In-memory)**; pre-compute and warm caches via async CDC workers. |
 | **Financial / Ledger Data** | Any scale | **Double-entry bookkeeping**, transactional outbox with CDC, idempotent keys in Redis, immutable append-only logs. |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```

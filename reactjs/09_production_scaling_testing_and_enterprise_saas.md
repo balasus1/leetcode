@@ -27,6 +27,14 @@ describe('LoginForm Component', () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q202: How do you mock network requests cleanly using Mock Service Worker (MSW v2)?
@@ -43,6 +51,15 @@ export const handlers = [
 ];
 
 export const server = setupServer(...handlers);
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -69,6 +86,15 @@ describe('useCounter Hook', () => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q204: How do you write resilient End-to-End (E2E) tests with Playwright for React 19 applications?
@@ -86,6 +112,16 @@ test('User can complete checkout with optimistic update', async ({ page }) => {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ### Q205: How do you build an Enterprise Multi-Tenant White-Label Design System with CSS Variables and Design Tokens?
@@ -101,6 +137,19 @@ test('User can complete checkout with optimistic update', async ({ page }) => {
   --theme-primary: #10b981;
   --theme-radius: 16px;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
 ```
 
 ---
@@ -121,6 +170,15 @@ export const RootApp = Sentry.withErrorBoundary(App, {
 });
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+```
+
 ---
 
 ### Q207: How do you implement Feature Flags and Canary Rollouts (LaunchDarkly) in React?
@@ -133,6 +191,16 @@ export function CheckoutButton() {
   const { newOneClickCheckout } = useFlags();
   return newOneClickCheckout ? <OneClickCheckout /> : <StandardCheckout />;
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
 ```
 
 ---
@@ -149,6 +217,16 @@ export default {
 };
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
+```
+
 ---
 
 ### Q209: What is the difference between Shallow Rendering and Full DOM Rendering in tests?
@@ -162,6 +240,15 @@ test('Full DOM render mounts nested child elements', () => {
   render(<ParentWithChildren />);
   expect(screen.getByRole('button')).toBeInTheDocument(); // Real button is rendered!
 });
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Act["User Interaction"] --> State["Colocated State / Server Cache"]
+    State --> Fiber["React Fiber Render + Diff"]
+    Fiber --> DOM["Minimal DOM Commit (60fps)"]
 ```
 
 ---
@@ -184,4 +271,12 @@ export function EnterpriseApp() {
     </ErrorBoundary>
   );
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Architecture Vision & Domain Events"] -->|"Strangler Fig + Build vs Buy Matrix"| Design["Event-Driven Core (Kafka + Bounded Services)"]
+    Design -->|"Paved Road Templates"| Exec["Incrementally Migrate & Measure SLOs"]
 ```

@@ -52,6 +52,21 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ## Question 62: Resumable Chunked Uploads: Managing Part ETags & Retries
@@ -71,6 +86,16 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 >    - The client diffs the required parts against the received parts and resumes uploading *only* the missing parts (Part 86 to 100).
 > 4. **Assembly**: Once all 100 parts are uploaded, the client calls `CompleteMultipartUploadCommand`, passing the sorted array of `{ PartNumber, ETag }`. S3 validates the checksums, concatenates the chunks internally on disk, and makes the file available immediately."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## Question 63: Asynchronous Video Transcoding with S3 Events, SQS & FFmpeg
@@ -89,6 +114,21 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 >      `ffmpeg -i input.mp4 -vf scale=w=1920:h=1080 -b:v 5M 1080p.mp4 -vf scale=w=1280:h=720 -b:v 2.5M 720p.mp4 ...`
 >    - While FFmpeg processes, a background heartbeat thread periodically extends the SQS message visibility timeout (`ChangeMessageVisibility`) every 2 minutes so other workers don't pick up the in-flight job.
 > 4. **Delivery**: Transcoded files and thumbnails are uploaded to a public CDN S3 bucket, a `VideoTranscodedEvent` is published to Kafka, and the SQS message is deleted."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
 
 ---
 
@@ -114,6 +154,21 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 >
 > Because all chunk streams are strictly time-aligned at identical keyframe (GOP) intervals, the user experiences continuous playback without stuttering or buffering."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ## Question 65: Audio Chunking & Distributed Speech Transcription Pipelines
@@ -130,6 +185,15 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 >    Before submitting a chunk to the speech API, the worker must acquire an execution token from Redis (`redis.rpop('whisper_tokens')`).
 > 3. **Map-Reduce Transcript Assembly**:
 >    Each chunk is transcribed in parallel with its temporal offset. When all chunks for Call 101 finish, a reducer concatenates the text segments chronologically, recalculates timestamp offsets, and writes the complete transcript to PostgreSQL."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -150,6 +214,18 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 > 4. **Inspection and Remediation**:
 >    Engineers inspect the DLQ message metadata and quarantine the corrupted video file. Once bugs are fixed, we use AWS SQS Redrive to replay safe messages back into the main queue."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ## Question 67: Protecting S3 Media Assets with CloudFront Signed Cookies
@@ -169,6 +245,21 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 > 2. The cookies are set with `HttpOnly`, `Secure`, and `SameSite=None` attributes.
 > 3. When the video player requests `/videos/premium_101/master.m3u8` and subsequent chunks (`segment_01.ts`, `segment_02.ts`), the browser automatically attaches the signed cookies to every GET request.
 > 4. CloudFront Edge nodes verify the signature locally at the edge in microseconds. If an unauthenticated user copies a `.ts` chunk link and pastes it in an incognito window, the request lacks the cookie and CloudFront returns HTTP 403 Forbidden."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
 
 ---
 
@@ -193,6 +284,21 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 >
 > These metrics stream to our PostHog/Prometheus analytics dashboard to evaluate CDN performance across geographical regions."
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```
+
 ---
 
 ## Question 69: High-Volume PDF Document Ingestion (RAG Q&A Pipeline)
@@ -208,6 +314,16 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 > 3. **Parallel Text Extraction & OCR**: The 20 chunk tasks are dispatched in parallel across background worker threads. Each chunk extracts text, generates vector embeddings via OpenAI or HuggingFace embeddings models, and writes vectors to PostgreSQL `pgvector`.
 > 4. **Step-Level Observability**: Every step (Parsing, Chunking, Embedding, Indexing) logs progress percentages to a Redis Hash: `job:progress:{jobId}`. The React frontend polls this status via TanStack Query to show a real-time progress bar.
 > 5. **Per-User Concurrency Throttling**: To prevent a single user from uploading 50 large PDFs and starving the cluster, we enforce a distributed semaphore in Redis: a user cannot have more than 2 active document ingestion jobs running concurrently."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -233,3 +349,18 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 > ```
 >
 > This declarative policy instructs AWS S3 to automatically scan the bucket and permanently delete all orphaned multipart chunks exactly 7 days after the upload was initiated, maintaining 100% cloud cost hygiene without writing custom cleanup cron jobs."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Browser / Mobile
+    participant API as Upload API
+    participant S3 as Private S3 Bucket
+    participant CDN as CloudFront + OAC
+    Client->>API: Request Multipart Presigned URLs
+    API-->>Client: Signed Part URLs 15m TTL
+    Client->>S3: Parallel Direct PUT Parts
+    Client->>API: Complete Multipart with ETags
+    CDN->>S3: Stream HLS Segments via OAC
+```

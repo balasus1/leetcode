@@ -97,6 +97,15 @@ public class PaymentService {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### 02. Why upgrade from Java 8 to Java 17?
@@ -107,6 +116,16 @@ public class PaymentService {
 > 2. **Modern Framework Baseline**: Spring Boot 3.x, Spring Framework 6.x, and Hibernate 6.x **strictly require Java 17+** as a minimum baseline.
 > 3. **Out-of-the-Box Performance Boost**: Without changing a single line of code, upgrading from Java 8 to Java 17 yields **15–30% higher throughput and lower GC pause times** due to G1 GC optimizations, Compact Strings, and JIT C2 compiler improvements.
 > 4. **First-Class Container & Kubernetes Support**: Java 8 (prior to 8u191) is unaware of Docker/cgroup memory and CPU limits, frequently crashing with Linux OOM-Kills. Java 17 has native cgroups v2 integration."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -124,6 +143,16 @@ public class PaymentService {
 > | **Security & Internals** | Permissive access to `sun.misc.Unsafe` | **Strongly Encapsulated JDK Internals (JEP 403)** |
 > | **App Startup** | Full classloading from scratch | **Application Class-Data Sharing (AppCDS)** for instant startup |"
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### 04. What are the major features introduced in Java 8?
@@ -137,6 +166,15 @@ public class PaymentService {
 > 5. **New Date/Time API (`java.time`)**: JSR-310 immutable, thread-safe time types (`LocalDate`, `Instant`, `ZonedDateTime`) replacing mutable `java.util.Date`.
 > 6. **Metaspace replacing PermGen**: Moved class metadata from fixed heap PermGen to native OS memory.
 > 7. **`CompletableFuture`**: Asynchronous, non-blocking promise-based composition."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -178,6 +216,15 @@ public class UnifiedPaymentProcessor implements PaymentGatewayA, PaymentGatewayB
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### 06. What is a static method in Java, and why is it useful?
@@ -189,6 +236,15 @@ public class UnifiedPaymentProcessor implements PaymentGatewayA, PaymentGatewayB
 > 1. **Utility & Helper Methods**: Reusable stateless operations (e.g., `Math.max()`, `Collections.sort()`).
 > 2. **Static Factory Methods**: More expressive object creation than constructors (e.g., `Optional.of()`, `List.of()`, `Instant.now()`).
 > 3. **Interface Static Methods (Java 8+)**: Encapsulates utility methods directly within the interface (e.g., `Comparator.comparing()`), eliminating the need for companion utility classes like `Collections` or `Comparators`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 ---
 
@@ -202,6 +258,14 @@ public class UnifiedPaymentProcessor implements PaymentGatewayA, PaymentGatewayB
 > 2. **Intermediate Operations (Lazy)**: Transforms the stream into another stream (`filter()`, `map()`, `flatMap()`, `sorted()`). They are lazy and execute **zero computations** until a terminal operation is called.
 > 3. **Terminal Operation (Eager)**: Triggers the execution traversal and produces a non-stream result or side-effect (`collect()`, `count()`, `reduce()`, `forEach()`, `findFirst()`). Once consumed, a stream cannot be reused."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
+
 ---
 
 ### 08. What is a method reference?
@@ -214,6 +278,18 @@ public class UnifiedPaymentProcessor implements PaymentGatewayA, PaymentGatewayB
 > 2. **Instance Method of a Particular Object**: `containingObject::instanceMethodName` (e.g., `System.out::println` $\iff$ `x -> System.out.println(x)`).
 > 3. **Instance Method of an Arbitrary Object of a Given Type**: `ContainingType::methodName` (e.g., `String::toUpperCase` $\iff$ `s -> s.toUpperCase()`).
 > 4. **Constructor Reference**: `ClassName::new` (e.g., `ArrayList::new` $\iff$ `() -> new ArrayList<>()`)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
+```
 
 ---
 
@@ -245,6 +321,14 @@ public class PersonSortDemo {
             .toList(); // Java 16+ or .collect(Collectors.toList())
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
 ```
 
 ---
@@ -283,6 +367,14 @@ public class MapVsFlatMapDemo {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
+
 ---
 
 # 🍃 Part 2: Spring Boot & Microservices Architecture
@@ -298,6 +390,15 @@ public class MapVsFlatMapDemo {
 > 3. **Embedded Servlet Containers**: Ships with embedded Tomcat, Jetty, or Undertow, producing self-contained executable JARs (`java -jar app.jar`) without requiring external WAR deployments on standalone Tomcat servers.
 > 4. **Production-Ready Actuator**: Out-of-the-box observability endpoints for health checks (`/actuator/health`), metrics (`/actuator/metrics`), and distributed tracing."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 ### 12. What is auto-configuration in Spring Boot?
@@ -312,6 +413,15 @@ public class MapVsFlatMapDemo {
 >    - `@ConditionalOnMissingBean(DataSource.class)`: Only creates the default bean if the developer hasn't defined their own custom bean.
 >    - `@ConditionalOnProperty(name = "feature.enabled", havingValue = "true")`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### 13. What is @SpringBootApplication?
@@ -322,6 +432,15 @@ public class MapVsFlatMapDemo {
 > 2. **`@EnableAutoConfiguration`**: Enables Spring Boot's auto-configuration discovery mechanism.
 > 3. **`@ComponentScan`**: Enables component scanning from the base package of the annotated class downward."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
+    JVM --> Data["Transactional Core / Kafka"]
+    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+```
+
 ---
 
 ### 14. What is @ComponentScan?
@@ -330,6 +449,16 @@ public class MapVsFlatMapDemo {
 > "`@ComponentScan` instructs the Spring IoC container to scan specified packages for stereotype-annotated classes (`@Component`, `@Service`, `@Repository`, `@Controller`, `@Configuration`) and register them as Spring beans.
 > 
 > If no package attributes are specified, Spring scans the package of the class declaring `@ComponentScan` and all its sub-packages. Placing the main application class in a sub-package causes beans in sibling packages to be silently missed."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
 
 ---
 
@@ -343,6 +472,17 @@ public class MapVsFlatMapDemo {
 > 2. **OPEN (Tripped / Failing Fast)**: When the failure rate exceeds the threshold (e.g., 50%), the circuit trips to OPEN. All subsequent requests fail-fast immediately without creating network sockets, invoking the local fallback method.
 > 3. **HALF_OPEN (Probe Trial)**: After a configured wait duration (e.g., 10s), the circuit allows a small number of trial requests. If successful, it returns to `CLOSED`; if they fail, it trips back to `OPEN`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
+
 ---
 
 ### 16. What is Service Discovery and why is it needed?
@@ -351,6 +491,15 @@ public class MapVsFlatMapDemo {
 > "In a cloud/Kubernetes microservices architecture, microservice instances are ephemeral—they dynamically scale up/down, crash, and receive random dynamic IP addresses and ephemeral ports. Hardcoding downstream IPs or static hostnames in configuration files is impossible.
 > 
 > **Service Discovery** provides a dynamic, real-time registry (e.g., Netflix Eureka, HashiCorp Consul, or Kubernetes CoreDNS) where services register their network locations upon startup and query the registry to discover and route traffic to healthy downstream instances."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 ---
 
@@ -382,6 +531,17 @@ eureka:
     lease-expiration-duration-in-seconds: 90
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ### 18. If Service A calls Service B, how does the complete Service Discovery flow work?
@@ -405,6 +565,15 @@ eureka:
     └─► (4. Direct HTTP REST Call: http://10.0.1.5:8080/api/pay) ──► [Service B Pod]
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
+    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
+    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+```
+
 ---
 
 # 📬 Part 3: Apache Kafka Architecture & Internals
@@ -420,6 +589,18 @@ eureka:
 > - Handled **Consumer Idempotency** using Redis and DB deduplication tables to ensure exactly-once business semantics under at-least-once transport delivery.
 > - Configured **Dead Letter Queues (DLQ)** with non-blocking exponential retry topics to isolate poison pills without blocking partition lag."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 ---
 
 ### 20. What is Spring Kafka and why is it used?
@@ -433,6 +614,16 @@ eureka:
 > 3. **Enterprise Error Handling**: Built-in `DefaultErrorHandler`, `DeadLetterPublishingRecoverer`, and exponential backoff retry policies.
 > 4. **Transaction Synchronization**: Integrates Kafka transactions seamlessly with Spring's `@Transactional` manager via `KafkaTransactionManager`."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 ---
 
 ### 21. What is a Kafka Consumer?
@@ -443,6 +634,16 @@ eureka:
 > **Key Architectural Mechanics**:
 > - **Pull Model**: Unlike RabbitMQ (push model), Kafka consumers pull messages at their own processing pace via `poll(Duration timeout)`, providing natural backpressure protection.
 > - **Offset Tracking**: The consumer maintains an offset pointer (`long offset`) in the internal `__consumer_offsets` topic representing the last committed message position."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -458,6 +659,18 @@ eureka:
 >    - If two consumers share the **same** `group.id`, messages are load-balanced (Point-to-Point Queue).
 >    - If two consumers have **different** `group.id`s, both receive every message independently (Pub-Sub Broadcast)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
+
 ---
 
 ### 23. How are Kafka partitions assigned to consumers within a Consumer Group?
@@ -471,6 +684,18 @@ eureka:
 > 3. **StickyAssignor**: Balances partitions evenly while minimizing partition movement during rebalances.
 > 4. **CooperativeStickyAssignor (Modern Standard)**: Enables incremental cooperative rebalances. Instead of a 'stop-the-world' rebalance where all consumers stop, only reassigned partitions are temporarily halted."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
+    Kick --> Eager["Eager Rebalance:
+Stop-the-World Revoke ALL Partitions"]
+    Kick --> Coop["CooperativeStickyAssignor:
+Revoke ONLY Moved Partitions"]
+    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+```
+
 ---
 
 ### 24. Can the same Kafka partition be consumed by consumers from different Consumer Groups?
@@ -483,6 +708,16 @@ eureka:
 > - `billing-service-group` reads Partition 0 and tracks its offset at index 105.
 > - `inventory-service-group` reads the exact same Partition 0 independently and tracks its offset at index 105.
 > Neither group affects or blocks the other."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 ---
 
@@ -499,6 +734,15 @@ eureka:
 > - Maven/Gradle executes JUnit 5 & Mockito test suites, while **JaCoCo bytecode instrumentation** records line and branch execution.
 > - The **SonarScanner CLI / Maven plugin** uploads analysis reports to our SonarQube server.
 > - We enforce strict **Sonar Quality Gates** (e.g., minimum 80% new code coverage, 0 Security Vulnerabilities, 0 High Bugs, and Technical Debt ratio < 5%) that block merge requests if quality gates fail."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 ---
 
@@ -558,6 +802,17 @@ eureka:
 </plugin>
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 ---
 
 ### 27. What is the purpose of code coverage?
@@ -572,6 +827,14 @@ eureka:
 > **The Senior Gotcha**:
 > 100% line coverage does NOT equal 100% bug-free code. A test can execute a line without making meaningful assertions. High-performing teams focus on **Branch Coverage and Mutation Testing (PITest)** rather than raw line coverage."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### 28. Why do we use SonarQube?
@@ -582,6 +845,20 @@ eureka:
 > 2. **Bugs & Reliability Traps**: Flags `NullPointerException` risks, unclosed streams, and incorrect `equals()` contracts.
 > 3. **Code Smells & Maintainability**: Highlights high Cyclomatic/Cognitive Complexity, duplicated code blocks, and violation of Clean Code practices.
 > 4. **Enforcing Quality Gates**: Automated gatekeeper in CI/CD preventing technical debt from entering production."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
 
 ---
 
@@ -599,6 +876,16 @@ eureka:
 > 1. **Strong Encapsulation (JEP 403)**: Blocks unauthorized reflection into JDK internals.
 > 2. **TLS 1.3 Default**: Enhanced cryptographic handshake speed and security.
 > 3. **Removal of Legacy Attack Vectors**: Complete removal of Applets, RMI Activation, and deprecation of the Security Manager."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
 
 ---
 
@@ -618,6 +905,19 @@ eureka:
 > 
 > **Use Cases**: Real-time chat, financial market tickers, live sports scores, collaborative documents."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
+
 ---
 
 ### 31. What is WebClient?
@@ -629,6 +929,16 @@ eureka:
 > - Built on **Project Reactor (`Mono` for 0..1 items, `Flux` for 0..N items)** and Netty event loops.
 > - Uses non-blocking I/O multiplexing: a small pool of worker threads can handle tens of thousands of concurrent outbound HTTP calls without blocking operating system threads.
 > - Supports both reactive streams and traditional synchronous blocking via `.block()`."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
+```
 
 ---
 
@@ -678,6 +988,15 @@ public class ReactiveHttpService {
             .bodyToFlux(StockTicker.class);
     }
 }
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
 
 ---

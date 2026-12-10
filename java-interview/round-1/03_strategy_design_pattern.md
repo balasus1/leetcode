@@ -106,3 +106,22 @@ public class PaymentContextService {
 ### 2. "How would you handle fallback strategies if a primary payment provider goes down?"
 **Answer:**
 > "We combine the Strategy pattern with the **Chain of Responsibility** or **Circuit Breaker (Resilience4j)**. If `CreditCardPaymentStrategy` throws a `ProviderUnavailableException`, the context can automatically invoke a secondary fallback strategy."
+
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```

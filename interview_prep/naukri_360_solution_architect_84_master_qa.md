@@ -156,6 +156,16 @@ consistently balanced reliability, performance, observability, and controlled co
 
 agentic AI workflows.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
+Refill Tokens + Check >= 1"]
+    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
+    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+```
+
 
 ---
 
@@ -216,6 +226,15 @@ Overall, I combine containerization + Kubernetes scaling with a test-first CI/CD
 careful handling of async communication. The result is reliable deployments, predictable
 
 performance under load, and rapid iteration without compromising system stability.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -278,6 +297,16 @@ concurrency controls and resilience mechanisms are improving reliability rather 
 
 issues.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 
 ---
 
@@ -338,6 +367,15 @@ Across all these, the pipeline should include a "configuration smoke test" in st
 connections to Kafka/Redis, confirm JWT validation works with the intended keys, and ensure the
 
 required topics/queues exist. That reduces runtime failures and makes rollbacks more deterministic.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -402,6 +440,15 @@ peer review is enforced. Finally, I continuously refine my schedule based on wha
 
 That feedback loop helps me keep the plan realistic and reduces surprises.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 
 ---
 
@@ -461,6 +508,20 @@ runtime-injected secrets, strict JWT/RBAC logic, and platform health checks to p
 
 from serving requests.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 
 ---
 
@@ -503,6 +564,15 @@ Finally, I validate with latency measurements like p99 and observe lock wait tim
 growth, I revisit transaction boundaries, indexes, and the scheduling design (e.g., batching or Kafka-
 
 based fallback) to reduce concurrent transition frequency.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 
 ---
@@ -551,6 +621,15 @@ scales. Then I apply targeted fixes—caching (e.g., Redis-based distributed cac
 
 optimization, or concurrency tuning—rather than making broad changes.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
+    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
+    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+```
+
 
 ---
 
@@ -595,6 +674,18 @@ fast and allows retry/redrive rather than blocking threads indefinitely.
 For observability, each consumed message is correlated with the originating request and includes
 
 trace IDs. This enables troubleshooting across the distributed system when something goes wrong.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
 
 
 ---
@@ -653,6 +744,16 @@ rate, and time-to-commit. This way, the system remains debuggable under load and
 
 from partial failures safely.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 
 ---
 
@@ -702,6 +803,16 @@ rollouts, monitors Kafka lag and error rates, and reverts automatically if the f
 
 exceeded.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 
 ---
 
@@ -748,6 +859,16 @@ The key is reducing time-to-diagnosis. With correlation IDs and consistent instr
 identify whether a problem originates in SSR rendering, upstream dependency calls, or
 
 asynchronous consumers failing after retries.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 
 ---
@@ -799,6 +920,16 @@ When performance regresses, I re-check data distribution shifts. Partitioning ch
 optimal earlier can become skewed when new categories or keys appear. I then re-tune partition
 
 strategy, executor sizing, or query structure to restore stable execution.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 
 ---
@@ -854,6 +985,16 @@ Finally, I included container-level observability (logs/metrics) so cache-relate
 diagnosed quickly: e.g., identifying pods that were using incorrect TTL configuration or experiencing
 
 repeated reconnection loops.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
 
 
 ---
@@ -920,6 +1061,17 @@ alerts and run regression load tests to confirm improvements. This evidence-base
 
 risk and ensures tuning changes don't regress correctness.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 
 ---
 
@@ -977,6 +1129,14 @@ quality and downstream query performance, because sometimes a faster compute sta
 
 slower queries due to suboptimal partitioning or table layout choices.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 
 ---
 
@@ -1027,6 +1187,16 @@ team can detect misconfiguration quickly, not weeks later.
 Finally, I implement environment-specific values via a shared contract, so dev/test don't silently
 
 diverge from prod. That reduces "works in staging" surprises when replaying Saga steps.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 
 ---
@@ -1088,6 +1258,20 @@ Finally, I keep auditability. I log authorization decisions and resource access 
 correlation ids for distributed tracing. This makes it possible to investigate security incidents and to
 
 verify that RBAC is consistently enforced across microservices.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
 
 
 ---
@@ -1152,6 +1336,18 @@ independence, consistent async handling, isolation via component documentation/t
 
 compatibility with event-driven state reconciliation.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 
 ---
 
@@ -1212,6 +1408,16 @@ behavior at each boundary. Where full exactly-once is complex, I design for effe
 outcomes using idempotency and replay safety so the downstream state converges correctly even
 
 under failures and retries.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 
 ---
@@ -1274,6 +1480,16 @@ This approach aligns with the candidate's emphasis on enterprise RBAC and audit 
 
 still meeting high-throughput processing requirements.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```
+
 
 ---
 
@@ -1329,6 +1545,15 @@ Overall, the strategy was to align data fetching with UX steps, minimize payload
 
 React rendering didn't cause redundant fetch cycles.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 
 ---
 
@@ -1375,6 +1600,15 @@ Finally, I embed validation steps into CI/CD: a pre-deploy job checks that refer
 names exist and that the service account has permission to read them, failing early rather than
 
 creating broken deployments.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
 
 
 ---
@@ -1435,6 +1669,15 @@ key workflows, and dashboard review. This helps catch regressions quickly and pr
 
 CI/CD improvements.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 
 ---
 
@@ -1485,6 +1728,15 @@ In addition, I'd publish an annotated deployment record that includes commit SHA
 and configuration diffs. That helps rapid diagnosis when rollback occurs, especially in remote cross-
 
 geography teams where structured documentation and async communication are key.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -1551,6 +1803,20 @@ Lastly, I adopt monitoring for security events (spike in 401/403, invalid token 
 
 attacks or misconfigurations are detected quickly, not days later.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 
 ---
 
@@ -1608,6 +1874,16 @@ distribution changes, because Spark tuning is workload-sensitive and can regress
 
 measurement.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
+
 
 ---
 
@@ -1655,6 +1931,16 @@ fixes: rebalancing partition keys, tuning executor and worker-thread allocation,
 
 transformations to avoid unnecessary wide shuﬄes.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 
 ---
 
@@ -1697,6 +1983,15 @@ Finally, I design rollback readiness: if a server-side regression appears, the s
 safely without leaving Kafka processing in a partial state. That means careful versioning and
 
 idempotent consumer behavior so reprocessing during rollback doesn't cause duplicate side effects.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -1761,6 +2056,20 @@ Each service remains independently scalable because it can validate JWT locally 
 
 synchronous authorization calls.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 
 ---
 
@@ -1805,6 +2114,19 @@ For resilience, caching is guarded. If upstream dependencies are unhealthy, I ca
 cached/stale data within acceptable freshness limits rather than timing out completely. This improves
 
 perceived reliability without sacrificing correctness for critical updates.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+```
 
 
 ---
@@ -1856,6 +2178,16 @@ Operationally, I monitor pipeline health using Grafana and CloudWatch, watching 
 rates, and sink write latencies. If failures occur, I triage whether the problem is in ingestion, compute,
 
 or sink writes, then apply either a controlled replay or a compensating batch reprocessing strategy.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 
 ---
@@ -1917,6 +2249,17 @@ Finally, I ensure resilience is observable. Circuit breaker state transitions, r
 downstream latency percentiles are exported to monitoring tools so we can tune policies without
 
 guesswork.
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 
 ---
@@ -1983,6 +2326,15 @@ combination of container-level observability and well-defined resilience pattern
 
 and shortened time to recovery.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 
 ---
 
@@ -2037,6 +2389,15 @@ In short, I used GitHub Actions to standardize builds/tests, validated UI compon
 Storybook-style workflows, enforced review gates, and relied on production performance monitoring
 
 to verify outcomes post-release.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -2101,6 +2462,25 @@ reveals whether the problem is a producer issue, a consumer processing failure, 
 
 contention problem.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 
 ---
 
@@ -2153,6 +2533,15 @@ Finally, I ensured deployment safety by defining clear readiness checks that ref
 health for that specific service. Because dependencies were scoped, readiness/liveness behavior was
 
 deterministic per container, reducing the chance of "green pods" that are actually unhealthy.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -2209,6 +2598,20 @@ still managed rich interactions. That balance reduced "blank screen" time and im
 
 without dramatically increasing rendering costs.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 
 ---
 
@@ -2264,6 +2667,14 @@ the latest truth. The net effect was smoother step transitions, reduced waiting 
 
 performance under peak traﬃc.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 
 ---
 
@@ -2314,6 +2725,19 @@ Finally, I apply performance tuning and data layout choices together: partitioni
 patterns, minimizing shuﬄe, and managing memory. This approach ensures the real-time analytics
 
 system remains stable as data volume grows and as schemas evolve.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
+```
 
 
 ---
@@ -2372,6 +2796,15 @@ restore throughput while preserving correctness by using controlled replay strat
 
 idempotent sink writes.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
+
 
 ---
 
@@ -2420,6 +2853,15 @@ responses were cache-friendly where safe. The combination of SSR + code-splittin
 + pagination/payload discipline is what led to the HTTP request reduction target of 80%, improving
 
 both latency and stability for production users.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
 
 
 ---
@@ -2474,6 +2916,16 @@ downstream schemas intentional. With that approach, schema evolution doesn't req
 
 and avoids "silent data corruption" that's harder to detect later.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
+
 
 ---
 
@@ -2525,6 +2977,16 @@ dashboards and alerting. With Grafana and cloud monitoring, I could correlate sc
 
 error rates and latency, then refine container settings based on real production signals.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```
+
 
 ---
 
@@ -2567,6 +3029,15 @@ Finally, I wire GitHub Actions to deploy via an immutable pattern (image digest 
 chart version + image digest are tied together. Rollbacks become deterministic: redeploying a
 
 previous chart + digest restores the prior state without relying on "what's currently in the registry."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
 
 
 ---
@@ -2621,6 +3092,15 @@ trigger deployment to staging/production. For high-risk services, consider requi
 
 approvals, but keep it automated by default to reduce process overhead.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 
 ---
 
@@ -2669,6 +3149,17 @@ Finally, I define defaults via Helm chart "global" values: changing them in one 
 service. This is crucial in microservice estates to avoid configuration skew, which often undermines
 
 resilience.
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 
 ---
@@ -2731,6 +3222,16 @@ This aligns with the candidate's experience of using both relational and documen
 
 building ETL/validation frameworks, and designing resilient asynchronous pipelines.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
+
 
 ---
 
@@ -2788,6 +3289,20 @@ predictable failure behavior, aligned with the platform modernization and event-
 
 transformations I led.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 
 ---
 
@@ -2828,6 +3343,16 @@ Finally, I instrument everything. I use Grafana dashboards and JVM profiling to 
 SSR slowness is caused by thread contention, slow queries, or memory pressure. If upstream calls
 
 are slow, SSR falls back to cached/stale content rather than timing out and failing the whole page.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 
 ---
@@ -2885,6 +3410,15 @@ see stale availability. Observability helped find the right balance and validate
 This combination—state-aligned invalidation, targeted cache keys, minimized critical sections,
 
 and UI request shaping—kept correctness while still improving latency.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
 
 
 ---
@@ -2947,6 +3481,15 @@ promoting to production, to guarantee that pessimistic locking behavior remains 
 
 every deployment.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 
 ---
 
@@ -3003,6 +3546,16 @@ Overall, the combination of keyed partitioning, bounded backpressure, concurrenc
 executors, and idempotent state updates delivers the "correctness under failure and retries" behavior
 
 expected from such systems.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+```
 
 
 ---
@@ -3065,6 +3618,16 @@ improvement. I validated that container scaling events didn't reintroduce bottle
 
 CPU/memory graphs with latency and error rates.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 
 ---
 
@@ -3126,6 +3689,15 @@ progressive deployment, automated quality gates, and runtime resilience produces
 
 releases.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 
 ---
 
@@ -3142,6 +3714,15 @@ independently while remaining compatible. This aligns with your microservice mod
 side-rendering approach.
 
 In CI, treat the front-end and back-end as independently deployable units with strict contract verification. We enforce OpenAPI schema validation and consumer-driven contract testing in GitHub Actions before code merges. The back-end deploys backward-compatible API endpoints using semantic versioning, ensuring that old and new frontend bundles continue to function seamlessly during rolling updates. Once backend health checks pass across all Kubernetes pods, the front-end SSR bundles and static assets are deployed to CDN edge caches with content-hashed URLs, eliminating cache synchronization mismatches and deployment coordination locks.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -3162,6 +3743,18 @@ example, a commandId / requestId) and persist a minimal "command receipt" record
 - Kafka consumer handlers consume these events idempotently: they inspect the persistent command receipt table, verify whether the job has already transitioned to a terminal or in-progress state, and apply DB-level row locks before triggering execution.
 - This dual-channel fallback guarantees zero duplicate job executions even under repeated network timeouts and worker restarts.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 
 ---
 
@@ -3180,6 +3773,14 @@ distinguish "slow because servers are slow" from "slow because CDN caches are co
 - I implemented Real User Monitoring (RUM) using Core Web Vitals and synthetic probes measuring Time-to-First-Byte (TTFB), First Contentful Paint (FCP), and route transition latency.
 - For caching effectiveness, we instrumented Prometheus and Grafana dashboards to track edge CDN cache-hit ratios, origin fetch rates, and server-side SSR render durations.
 - We established automated Slack and PagerDuty alerts configured with dynamic thresholds: if the CDN cache-hit ratio drops below 85% over a 15-minute rolling window or if P99 TTFB exceeds 800ms, alerts trigger immediately to catch cache invalidation storms, header misconfigurations, or SSR server memory contention before they degrade user experience.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 
 ---
@@ -3237,6 +3838,15 @@ misconfigured, they can amplify failure modes (e.g., stale responses or stampede
 with TTL tuning, lock-contention reduction, and careful update patterns so that caches improve
 
 performance without hurting correctness.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
 
 
 ---
@@ -3301,6 +3911,18 @@ tests) and chaos-like scenarios: simulate worker crashes, network partitions, an
 
 ensure the reconciliation logic converges to correct states.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 
 ---
 
@@ -3354,6 +3976,15 @@ Observability integration: IaC wires monitoring/alerts so that if cache-hit rati
 
 fetch latency rises, the team gets notified and can revert TTLs or routing rules quickly.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 
 ---
 
@@ -3406,6 +4037,15 @@ Finally, I'd include observability-driven gates: after deployment, CI/CD trigger
 validation that checks metrics/alerts baselines (e.g., error rate, latency p95/p99) via Grafana
 
 dashboards/metrics endpoints. If anomalies appear, the pipeline can automatically trigger rollback.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -3464,6 +4104,20 @@ Overall, the key was treating configuration as data injected at runtime, keeping
 
 images purpose-specific, and validating SSR behavior under real traﬃc within Kubernetes replicas.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
+
 
 ---
 
@@ -3521,6 +4175,20 @@ leaking secrets) and capture which tests ran for the release. That supports acco
 
 distributed teams.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
+
 
 ---
 
@@ -3573,6 +4241,17 @@ Finally, I would enforce end-to-end "smoke" scenarios in the pipeline: produce a
 consumer outputs, and verify resulting state changes (database rows, cache entries, notifications). If
 
 metrics drift (e.g., latency spike, increased error rate), CI fails and stops promotion.
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 
 ---
@@ -3631,6 +4310,25 @@ which saga step failed, how many times it retried, and whether a compensating ac
 
 critical for production operations.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 
 ---
 
@@ -3685,6 +4383,17 @@ and consistent observability. When a downstream failure happens, circuit breaker
 reduce blast radius, while distributed tracing and metrics show which service dependency caused
 
 the degradation. This makes the architecture both resilient and debuggable.
+
+#### Visual Architecture / Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Failure rate exceeds 50 percent
+    OPEN --> HALF_OPEN: Wait duration elapsed
+    HALF_OPEN --> CLOSED: Permitted probes pass
+    HALF_OPEN --> OPEN: Probes fail
+```
 
 
 ---
@@ -3743,6 +4452,15 @@ before rolling forward. The combination of CI/CD discipline and production feedb
 
 deployments were stable, predictable, and easier to debug when problems occurred.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 
 ---
 
@@ -3799,6 +4517,16 @@ rendered configs differ from committed definitions.
 Net result: IaC ensures that when you tune JVM/query performance or update Kafka behavior, the
 
 team immediately sees the impact through the same dashboards and alert rules every time.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
 
 
 ---
@@ -3867,6 +4595,15 @@ controlled evolution with traceable decisions, validated interfaces, and measura
 
 improvements.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 
 ---
 
@@ -3928,6 +4665,18 @@ and consumer restarts to ensure the consumer is stable. In production, I monitor
 
 consumer lag, DLQ size, and error rates to detect regressions quickly.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 
 ---
 
@@ -3970,6 +4719,25 @@ Finally, I wire resilience: retries with exponential backoff for transient error
 irrecoverable cases to a dead-letter queue for manual inspection/reprocessing. This prevents the
 
 system from getting stuck while still preserving correctness.
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
 
 
 ---
@@ -4034,6 +4802,17 @@ When metrics spike, circuit breakers and backpressure prevent cascading failures
 
 monitoring provides immediate visibility into which downstream is responsible.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
+
 
 ---
 
@@ -4082,6 +4861,17 @@ Finally, I ensure alerting and dashboards are actionable by correlating metrics 
 Grafana and CloudWatch, I build dashboards that let me quickly answer "where" the issue is: Kafka,
 
 compute, or sink. This accelerates incident response and reduces downtime.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+```
 
 
 ---
@@ -4140,6 +4930,25 @@ Overall, the design reduced coupling, improved resilience, and allowed the syste
 
 consistent even when services experience partial outages or delayed processing.
 
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```
+
 
 ---
 
@@ -4190,6 +4999,15 @@ Rollback: because chart version + image digest are tied together, rollback redep
 good combination. This is crucial in distributed systems where partial rollbacks can cause prolonged
 
 inconsistency.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
 
 
 ---
@@ -4248,6 +5066,15 @@ Observability gates in CI/CD should monitor indicators like "seats released on f
 
 DLQ growth, and error rates; automatic rollback triggers can use those signals.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+```
+
 
 ---
 
@@ -4302,6 +5129,15 @@ Finally, I maintain tenant provisioning logs and drift detection. If a tenant ne
 IaC pipeline creates missing resources and validates connectivity before enabling the service
 
 endpoints for that tenant.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
+    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
+    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+```
 
 
 ---
@@ -4366,6 +5202,18 @@ behavior. The result is a distributed scheduling system that is safe under concu
 
 dependency failures, and tuned for high-throughput workload stability.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
+FOR UPDATE SKIP LOCKED")]
+    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
+    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
+    Kafka --> Workers["Autoscaling Worker Pool"]
+    Workers -->|"Async Status Heartbeat"| DB
+```
+
 
 ---
 
@@ -4421,6 +5269,18 @@ growth, and end-to-end latency. Those metrics let me verify that pod restarts di
 
 throughput and that retries/dead-lettering behaved as designed.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Main["orders.v1 Partition"] --> Cons["Consumer"]
+    Cons -->|"Transient 503"| R1["orders.retry-5s"]
+    R1 -->|"Still Failing"| R2["orders.retry-1m"]
+    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
+    R2 -->|"Max Retries Exhausted"| DLQ
+    DLQ --> Ops["Alert + Replay Tooling"]
+```
+
 
 ---
 
@@ -4465,6 +5325,20 @@ Performance-wise, JWT verification is fast, but I still optimize. If I need to c
 stores, I use caching (e.g., Redis-based cache) with careful invalidation so authorization decisions
 
 remain correct while minimizing latency.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
+Verify JWKS + exp + iss"]
+    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
+    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
+subject + resource + action"]
+    PDP -->|"Allow"| DB["Postgres / Service
+WHERE tenant_id = ctx"]
+    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+```
 
 
 ---
@@ -4525,6 +5399,16 @@ incidents, these logs combined with traces make it possible to trace a failure f
 
 consumer, identify if it's an idempotency failure, DLQ routing issue, or a DB write conflict.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 
 ---
 
@@ -4581,6 +5465,15 @@ Finally, I validated the design using performance and correctness checks: ensuri
 release/expiry behavior quickly, and that caching doesn't violate consistency constraints. The goal is
 
 a UI that stays responsive while remaining trustworthy for booking decisions.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
 
 
 ---
@@ -4652,6 +5545,14 @@ This design matches the candidate's pattern: using asynchronous event-driven pro
 resilience, applying caching for UI responsiveness/health checks, and validating throughput with
 
 load testing.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 
 ---

@@ -102,3 +102,13 @@ spec:
 ### 2. "What happens if a Java process exceeds its memory limit in Kubernetes?"
 **Answer:**
 > "The Linux kernel triggers an **OOMKilled (Exit Code 137)** event and kills the container immediately. To prevent this in Java 21, we configure `-XX:MaxRAMPercentage=75.0` so the JVM Heap respects cgroup memory boundaries with sufficient headroom for non-heap native memory (Metaspace, Thread stacks)."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
+    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
+    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
+    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+```

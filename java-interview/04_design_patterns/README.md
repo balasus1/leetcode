@@ -23,6 +23,25 @@ Deep-dive explanations, 60-second verbal scripts, thread-safe implementations, a
 > - **Factory Method Pattern**: Defines an interface for creating a **single product**, allowing subclasses to decide which concrete class to instantiate (e.g. `NotificationFactory` returning `EmailNotification` or `SmsNotification`).
 > - **Abstract Factory Pattern**: Provides an interface for creating **families of related or dependent products** without specifying their concrete classes (e.g., `MacUIFactory` creating `MacButton` and `MacCheckbox`, versus `WindowsUIFactory` creating `WindowsButton` and `WindowsCheckbox`)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 2. Builder Pattern & Immutability
@@ -32,6 +51,14 @@ Deep-dive explanations, 60-second verbal scripts, thread-safe implementations, a
 > It is the premier pattern for creating **immutable objects** because:
 > 1. Parameters are gathered and validated in a mutable Builder object first.
 > 2. The final `.build()` method invokes a private constructor on the target class, populating strictly `final` fields without ever exposing public setters, guaranteeing **thread safety and immutability**."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
+    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+```
 
 ---
 
@@ -79,6 +106,25 @@ public class DoubleCheckedSingleton {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 4. Strategy Pattern vs Template Method Pattern
@@ -90,6 +136,25 @@ public class DoubleCheckedSingleton {
 > | **Flexibility** | Can swap algorithms dynamically at runtime | Fixed skeleton compiled at build-time |
 > | **Spring Example** | `Map<PaymentType, PaymentStrategy>` | `JdbcTemplate`, `TransactionTemplate` |"
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 5. Observer Pattern in Event-Driven Systems
@@ -100,6 +165,25 @@ public class DoubleCheckedSingleton {
 > 1. **In-Memory**: Spring's `ApplicationEventPublisher` publishes events, and `@EventListener` / `@TransactionalEventListener` methods react asynchronously.
 > 2. **Distributed**: **Apache Kafka / AWS SNS-SQS** act as the distributed event broker (Subject), and microservices consumer groups act as Observers processing domain events asynchronously."
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 6. Adapter Pattern vs Decorator Pattern vs Proxy Pattern
@@ -108,6 +192,25 @@ public class DoubleCheckedSingleton {
 > - **Decorator Pattern**: Dynamically **adds new behavior/responsibilities** to an object without altering its interface (e.g. `BufferedInputStream` wrapping `FileInputStream`).
 > - **Proxy Pattern**: **Controls and manages access** to the original object without altering its interface (e.g., Spring AOP `@Transactional` proxy managing database transactions, lazy-loading Hibernate proxies, or security auth checks)."
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 7. Dependency Injection & IoC Pattern Mechanics
@@ -115,6 +218,20 @@ public class DoubleCheckedSingleton {
 > "**Inversion of Control (IoC)** is a broad architectural principle where control of object creation, configuration, and lifecycle is inverted from the program code to an external container.
 >
 > **Dependency Injection (DI)** is the specific design pattern used to implement IoC. Instead of a class calling `new OrderRepository()`, dependencies are provided ('injected') from the outside (via Constructor, Setter, or Field injection). This decouples components and makes unit testing trivial with mock frameworks."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
+    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
+    WAF --> ALB["ALB + Rate Limiter"]
+    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
+    App --> Out{"Outbound Call?"}
+    Out -->|"SSRF Allowlist
+Block 169.254.169.254"| SafeExt["Approved External API"]
+    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+```
 
 ---
 
@@ -129,6 +246,25 @@ public class DoubleCheckedSingleton {
 > 6. **Observer Pattern**: `ApplicationEventPublisher` and `@EventListener`.
 > 7. **Strategy Pattern**: `ResourceLoader` resolving `classpath:`, `file:`, or `http:` resources."
 
+#### Visual Architecture / Flow
+
+```mermaid
+classDiagram
+    class PaymentRouter {
+        -Map strategies
+        +route(type, order)
+    }
+    class PaymentStrategy {
+        <<interface>>
+        +execute(order)
+    }
+    class CardStrategy
+    class AchStrategy
+    PaymentRouter --> PaymentStrategy
+    PaymentStrategy <|.. CardStrategy
+    PaymentStrategy <|.. AchStrategy
+```
+
 ---
 
 ### 9. Crucial Design Patterns in Microservices Architecture
@@ -141,3 +277,22 @@ public class DoubleCheckedSingleton {
 >    - **Orchestration**: A central Saga Orchestrator (e.g. Temporal or Camunda) sends commands to participants.
 > 3. **Circuit Breaker Pattern (Resilience4j)**: Prevents cascading failure across microservices when a downstream dependency is failing.
 > 4. **CQRS (Command Query Responsibility Segregation)**: Separates write models (Commands) from read models (Queries) for high read scalability."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Orch as Saga Orchestrator
+    participant Inv as Inventory / Seat Service
+    participant Pay as Payment Service
+    Orch->>Inv: 1. Hold Seat Provisional
+    Inv-->>Orch: SeatHeld
+    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
+    alt Payment Succeeds
+        Pay-->>Orch: PaymentCaptured
+        Orch->>Inv: 3. Confirm Seat Booking
+    else Payment Fails or Timeout
+        Pay-->>Orch: PaymentFailed
+        Orch->>Inv: Compensate Release Seat Hold
+    end
+```

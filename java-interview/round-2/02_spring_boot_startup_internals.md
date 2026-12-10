@@ -94,3 +94,12 @@ public class LifecycleDemoBean implements BeanNameAware, BeanFactoryAware, Initi
 ### 2. "How does Spring Boot start an embedded Tomcat without `web.xml`?"
 **Answer:**
 > "During `context.refresh()`, the `ServletWebServerApplicationContext` calls `createWebServer()`. It discovers `TomcatServletWebServerFactory` on the classpath, instantiates embedded Tomcat programmatically, registers the `DispatcherServlet`, and binds to the connector port."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```

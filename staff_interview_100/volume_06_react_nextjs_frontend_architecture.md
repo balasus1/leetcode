@@ -74,6 +74,16 @@ export function usePauseJobMutation() {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
+    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
+    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
+    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+```
+
 ---
 
 ## Question 52: Next.js App Router: React Server Components (RSC) vs Client Components
@@ -93,6 +103,20 @@ export function usePauseJobMutation() {
 > - Ensuring pure deterministic rendering.
 > - Using an `isMounted` state guard or `suppressHydrationWarning` on unavoidable dynamic nodes (like dates).
 > - Deferring client-only state into `useEffect` hooks."
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -145,6 +169,15 @@ export function CanvasNodeComponent({ nodeId }: { nodeId: string }) {
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
+    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
+    Local["Zustand Minimal UI Store"] --> UI
+```
+
 ---
 
 ## Question 54: Spec-Driven OpenAPI Contract SDK Generation in CI/CD
@@ -164,6 +197,15 @@ export function CanvasNodeComponent({ nodeId }: { nodeId: string }) {
 >
 > This cut product delivery effort by nearly half a sprint because frontend and backend development proceeded in complete parallel against mock stubs from day one with zero integration surprises."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ## Question 55: Canvas Virtualization: Rendering Thousands of Nodes in React Flow
@@ -180,6 +222,14 @@ export function CanvasNodeComponent({ nodeId }: { nodeId: string }) {
 > 3. **Virtual DOM Culling**: When rendering, we filter the node collection:
 >    Only nodes whose bounding boxes physically overlap with the visible screen (plus a 100px buffer margin) are rendered into the React DOM tree. Nodes lying outside the viewport are replaced with lightweight null placeholders or completely unmounted.
 > 4. **Level of Detail (LoD) Rendering**: When the user zooms far out ($z < 0.3$), we switch rendered nodes from heavy interactive HTML/DOM elements into simplified, lightweight SVG bounding boxes without text labels, keeping memory footprint low and animation frame rates locked at 60 FPS."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -203,6 +253,14 @@ export function CanvasNodeComponent({ nodeId }: { nodeId: string }) {
 > - *Remediation*:
 >   - We reserved explicit CSS layout dimensions using `aspect-ratio` and CSS `min-height` containers so the browser pre-allocates layout geometry before data arrives.
 >   - We replaced dynamic loading spinners with exact-dimension CSS Skeleton screens, ensuring that when the data hydrates, zero DOM shifting occurs."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
 
 ---
 
@@ -247,6 +305,16 @@ export function useLiveTrainSocket(trainId: string, onUpdate: (data: any) => voi
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ## Question 58: Enterprise Micro-Frontends with Module Federation
@@ -263,6 +331,17 @@ export function useLiveTrainSocket(trainId: string, onUpdate: (data: any) => voi
 > 2. **Remote Applications**: Independent micro-apps (e.g. `SeatSelectionApp`, `PaymentApp`) are developed in separate git repositories and deployed to separate CDN URLs.
 > 3. **Runtime Dynamic Import**: When a user navigates to `/booking/seats`, the Shell dynamically fetches the remote container manifest (`remoteEntry.js`) over the network and mounts the remote React component as a native component in the local DOM.
 > 4. **Shared Dependency Singletons**: Module Federation shares core vendor dependencies (`react`, `react-dom`, `@tanstack/react-query`). If the host and the remote both specify `react: { singleton: true }`, the browser downloads React exactly once, preventing duplicate library execution."
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
+    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
+    App -->|"SAML AuthnRequest / OIDC"| Okta
+    Okta -->|"Signed Assertion / JWT"| App
+    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+```
 
 ---
 
@@ -285,6 +364,20 @@ export function useLiveTrainSocket(trainId: string, onUpdate: (data: any) => voi
 >    This instructs downstream CDNs to never share cached responses across different user credentials.
 > 3. **Tenant-Keyed Fetch Tags**: If caching is desired for tenant-level data, the cache tag must incorporate the tenant ID:
 >    `fetch(url, { next: { tags: [`tenant_${tenantId}_settings`] } })`"
+
+#### Visual Architecture / Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Node/Edge Server
+    participant DB as Backend / DB
+    Browser->>Server: GET /dashboard
+    Server->>DB: Server Component Query 0KB Client Bundle
+    Server-->>Browser: Stream Shell HTML + RSC Payload
+    Server-->>Browser: Stream Suspense Widget Chunk
+    Browser->>Browser: Selective Hydration on User Interaction
+```
 
 ---
 
@@ -363,4 +456,12 @@ apiClient.interceptors.response.use(
 );
 
 export default apiClient;
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```

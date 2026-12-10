@@ -52,6 +52,16 @@ demonstrate_cycle_reclamation()
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Prior to Python 3.4, objects with a custom `__del__` method involved in cycles were uncollectable and dumped into `gc.garbage`. PEP 442 resolved this, but custom `__del__` methods are still discouraged due to unpredictable destruction ordering. Prefer `weakref` or context managers.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart TD
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
+    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
+    G1["G1GC: Regional STW (~10-50ms pauses)"]
+    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+```
+
 ---
 
 ### Q2: What is the Python GIL (Global Interpreter Lock), why does it exist, and how do PEP 703 and Python 3.13 free-threading change concurrency?
@@ -103,6 +113,15 @@ if __name__ == "__main__":
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Thinking `threading` is useless in Python. For I/O-bound operations (network requests, database calls, disk I/O), native threads release the GIL while waiting on system calls (`epoll`/`kqueue`), providing true concurrency without process overhead.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
+    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
+    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+```
+
 ---
 
 ### Q3: What are `__slots__`, how do they reduce memory footprint, and what are their architectural trade-offs?
@@ -146,6 +165,15 @@ print(f"Slotted instance size: {sys.getsizeof(u2)} bytes")
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * If a class inherits from a parent with `__slots__` but does not declare `__slots__ = ()` itself, Python creates a `__dict__` for the child anyway, defeating the memory optimization.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
 
 ---
 
@@ -196,6 +224,16 @@ print("Deterministic MRO:", [cls.__name__ for cls in Leaf.__mro__])
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Calling `BaseClass.method(self)` instead of `super().method()`. Direct naming bypasses the dynamic C3 linearization chain, causing diamond classes to execute duplicate or out-of-order parent methods.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -254,6 +292,15 @@ print(tx.amount, tx.currency)
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Storing instance data on the descriptor itself (e.g., `self.val = value` inside `__set__`). Since the descriptor instance is shared across all class instances, every instance will overwrite each other's value. Always store state on `instance.__dict__` or use a private attribute.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
+    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
+    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+```
+
 ---
 
 ### Q6: What happens during `is` vs `==` comparisons, and how does Python's integer interning and string interning work?
@@ -294,6 +341,16 @@ print("Interned string pointer identity:", s1 is s2)  # True, O(1) comparison
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Code running in a script file compiles constant integers together in the same code object code block (code folding / AST peephole optimizer), which can mask the `-5 to 256` behavior during local testing. In real-world dynamic payloads, `is` will fail unpredictably.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -343,6 +400,14 @@ except StopIteration:
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting to prime a generator with `next(g)` or `g.send(None)` before sending data into it, which raises `TypeError: can't send non-None value to a just-started generator`.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
+    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+```
+
 ---
 
 ### Q8: Explain Mutable Default Arguments in Python functions, why they occur, and how to prevent them in production.
@@ -388,6 +453,16 @@ print("Good call 2:", production_accumulator("B"))  # ['B'] - Isolated!
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using mutable defaults in `@dataclass` fields. Dataclasses explicitly raise `ValueError: mutable default <class 'list'> for field is not allowed: use default_factory`. Always use `field(default_factory=list)`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -435,6 +510,15 @@ print("Registered Plugins:", list(PluginBase.registry.keys()))
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * `TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases`. This error occurs when combining mixins with disparate metaclasses.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+```
+
 ---
 
 ### Q10: How does Python's Context Manager protocol work, and what is the difference between class-based context managers and `@contextlib.contextmanager`?
@@ -481,6 +565,15 @@ with execution_timer("Database Query"):
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Swallowing exceptions accidentally by returning `True` unconditionally from `__exit__`. This masks fatal errors (like `KeyboardInterrupt` or syntax issues) and makes debugging production failures nearly impossible.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
+    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
+    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+```
+
 ---
 
 ### Q11: What is the LEGB rule in Python variable scoping, and how do `global` vs `nonlocal` keywords work?
@@ -525,6 +618,16 @@ print(limiter())  # False (Limit reached)
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * `UnboundLocalError: local variable 'x' referenced before assignment`. This occurs when you reference `x` and then assign to `x` later in the same function without declaring `global x` or `nonlocal x`, because Python marks `x` as local for the entire scope at compile time.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -572,6 +675,16 @@ print("Docstring:", compute_hash.__doc__)        # 'Computes a SHA-256...'
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Decorators that take arguments require three levels of nested functions (an outer decorator factory, the decorator itself, and the inner wrapper). Forgetting the outer return statement returns `None` and breaks execution.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q13: Explain Shallow Copy vs Deep Copy in Python, their internal implementation, and circular reference handling.
@@ -609,6 +722,16 @@ print("Deep:", deep)          # [[1, 2, 3], [4, 5, 6]]    -> Isolated!
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Attempting to `deepcopy` objects containing unpickleable or system-level handles (like open file descriptors, network sockets, or database connections), which raises `TypeError: cannot pickle '_io.BufferedReader' object`.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```
 
 ---
 
@@ -655,6 +778,16 @@ print(p_model)
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Assuming `@dataclass` performs type validation. Passing `PointDataClass(x="string", y=None)` succeeds without error because type hints in standard dataclasses are metadata annotations ignored at runtime.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
+
 ---
 
 ### Q15: How do Python Bytecode and the Virtual Machine work, and how can you inspect execution with the `dis` module?
@@ -691,6 +824,17 @@ dis.dis(calculate_square_sum)
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Python bytecode is not cross-version compatible. A `.pyc` compiled on Python 3.10 will not execute on Python 3.12 due to opcode shifts and the introduction of specialized adaptive bytecodes.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+```
 
 ---
 
@@ -735,6 +879,15 @@ print([acc])         # [Account(account_id='ACC-4491', balance=12500.5)] -> Uses
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Using `__str__` inside logging statements without defining `__repr__`. When viewing nested objects in APMs (Datadog/Elastic), you will get illegible memory hashes instead of structured data.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Req["API / ML Request"] --> FastAPI["FastAPI + Pydantic Validation"]
+    FastAPI -->|"I/O Bound"| Async["asyncio Event Loop"]
+    FastAPI -->|"CPU Bound"| Pool["Multiprocessing / Vectorized C-Ext"]
+```
+
 ---
 
 ### Q17: How do Python's `*args` and `**kwargs` work under the hood, and what are keyword-only and positional-only arguments?
@@ -774,6 +927,16 @@ print(robust_api_endpoint("res-101", "purge", dry_run=True))
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Overusing generic `*args, **kwargs` in application code. It degrades IDE autocompletion, breaks static type checking with MyPy, and forces developers to read internal code to understand required arguments.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+```
 
 ---
 
@@ -819,6 +982,16 @@ test_exchange_rate()
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Patching where an object is *defined* rather than where it is *imported/used*. If `module_b` imports `func` via `from module_a import func`, patching `module_a.func` will NOT affect `module_b` because `module_b` holds its own direct reference.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
+    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
+    Col --> Traces["Tempo / Jaeger Span Waterfall"]
+    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+```
+
 ---
 
 ### Q19: How do Python's Memory Views and the Buffer Protocol eliminate unnecessary copies in high-throughput data processing?
@@ -856,6 +1029,15 @@ def send_zero_copy_payload(sock: socket.socket, data: bytearray):
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Modifying the underlying buffer while an active `memoryview` references it. If you attempt to resize a `bytearray` that has an active `memoryview` open, Python raises `BufferError: Existing exports of data: object cannot be re-sized`. Always release views when finished.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+```
 
 ---
 
@@ -908,3 +1090,13 @@ print("Are pools identical?", pool1 is pool2)  # True
 
 #### ⚠️ Senior Gotchas & Anti-Patterns
 * Forgetting the `_initialized` guard in `__init__`. In a Singleton using `__new__`, `__init__` is invoked on *every single* `Class()` call even if the same instance is returned. Without an initialization flag, instance state will be wiped and re-initialized every time.
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
+    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
+    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
+    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+```

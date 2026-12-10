@@ -38,6 +38,17 @@ Understanding when to choose a point-to-point **Message Queue** versus an append
 | **Replayability** | **No**. Cannot rewind time to reprocess past messages. | **Yes**. Consumers can rewind offset to `0` or any timestamp. |
 | **Backpressure / Fanout**| Push-based flow control; broker can overwhelm consumer. | Pull-based (Consumer polls at its own controlled processing pace). |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
+    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
+    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
+    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
+    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+```
+
 ---
 
 ## 2. Apache Kafka Internals: Partitions, Offsets & Zero-Copy I/O
@@ -77,6 +88,16 @@ Why is Apache Kafka capable of processing millions of records per second on comm
 | * Number of active concurrent workers in a group is BOUNDED by total partitions (Max 4 workers).  |
 | * Adding a 5th worker leaves it IDLE in standby.                                                  |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
 
 ---
@@ -128,6 +149,18 @@ export async function processOrderEvent(
 }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Client["Client + Idempotency-Key"] --> API["API Service"]
+    API --> Lock{"INSERT idempotency_keys
+ON CONFLICT DO NOTHING"}
+    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
+    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
+    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+```
+
 ---
 
 ## 4. Event Sourcing & CQRS (Command Query Responsibility Segregation)
@@ -145,6 +178,16 @@ export async function processOrderEvent(
 | [ Read Query: GetOrderDetails ] ◄── [ Elastic / Postgres View ] ◄─────────────────────────────────┘
 |  (Optimized denormalized Read Model)                                                              |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
 ```
 
 ---
@@ -165,4 +208,17 @@ export async function processOrderEvent(
 | WebTransport   | HTTP/3    | Bi-dir Multiplexed| Ultra-Low (Zero-RTT)| Live video streaming,       |
 |                | (QUIC/UDP)| (Unreliable + Rel)|                     | Cloud gaming, VR / AR      |
 +---------------------------------------------------------------------------------------------------+
+```
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
+    GW1 -->|"WSS"| U1
+    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
+    GW2 -->|"WSS"| U2
+    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
+    Pub -->|"Deliver"| GW2
+    GW1 --> MsgDB[("Cassandra Message History")]
 ```

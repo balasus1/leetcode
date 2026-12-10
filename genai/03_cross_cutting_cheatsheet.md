@@ -46,6 +46,15 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 | Long context ("stuff it all") | One-off analysis of a few big docs | 10–30× tokens, slower, "lost in the middle", tenant mixing risk |
 | Agents + tools | Need **live** state (job status, logs) | Combined with RAG, not instead of it |
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
+    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
+    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+```
+
 ---
 
 ## 3. Guardrails: defence in depth
@@ -72,6 +81,17 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 
 **Soundbite:** "Prompts are not a security boundary. Every guardrail that matters is enforced in code, outside the model."
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ## 4. Spring AOP patterns used across the answers
@@ -95,6 +115,16 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 @Aspect @Order(4) class AiAuditAspect     { /* runs last, sees final result */ }
 ```
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
+    Proxy --> Target["Service Target Bean"]
+    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
+    Fix["Extract Helper Bean"] --> Proxy
+```
+
 ---
 
 ## 5. Security: data at rest, in transit, in use
@@ -109,6 +139,16 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 | **Provider terms** | Bedrock: no training on customer data; regional inference | Vertex: no training on customer data; data residency controls |
 
 **Common trap:** "Service-account key files on disk." Never. Use workload identity (IRSA / GCP Workload Identity), short-lived tokens, and secret scanning in CI (gitleaks).
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
+```
 
 ---
 
@@ -129,6 +169,17 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 | Task success rate (agents) | Remediation verified successful / attempts |
 | Steps / tokens per task | Efficiency + loop detection |
 | Policy-denial rate | Rising → injection attempts or a prompt regression |
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
 
 ---
 
@@ -159,6 +210,17 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 
 > ⚠️ Replace any number you can't personally defend. Saying "approximately" or "in our pilot" is fine. Inventing figures is not.
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ## 8. Questions to ask the interviewer (architect-level)
@@ -168,3 +230,13 @@ Outside work, I built getConsenso, a contract-first API governance SaaS with 850
 3. "What's the stance on model providers: single cloud (Vertex) or multi-provider with abstraction?"
 4. "What are the hardest non-functionals for your clients: residency, isolation, audit, cost?"
 5. "How is success measured for this role in the first 90 days?"
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
+```

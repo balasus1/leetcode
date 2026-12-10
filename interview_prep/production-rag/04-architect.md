@@ -30,6 +30,16 @@ RAG is emphatically not dead; in fact, million-token context windows make RAG ar
 #### Red Flags
 - ⚠️ *Claiming that 1M-token context models make vector databases and RAG obsolete overnight without considering cost, latency, or access control.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## S2 — What is contextual retrieval?
@@ -53,6 +63,16 @@ Contextual retrieval is an advanced ingestion architecture pioneered by Anthropi
 
 #### Red Flags
 - ⚠️ *Thinking contextual retrieval happens at query time rather than being an offline indexing enhancement.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -78,6 +98,16 @@ Early chunking splits a document into isolated text fragments first and then emb
 #### Red Flags
 - ⚠️ *Confusing late chunking with late interaction (ColBERT) or failing to understand that late chunking performs pooling after the transformer layers.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## S4 — What is agentic RAG / self-correcting retrieval?
@@ -101,6 +131,16 @@ Agentic RAG, or self-correcting retrieval, is an architectural pattern that repl
 
 #### Red Flags
 - ⚠️ *Believing agentic RAG means giving an LLM unbounded access to execute tools without deterministic state machines, grading thresholds, or loop limits.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -126,6 +166,14 @@ You need GraphRAG when your application must answer multi-hop relational questio
 #### Red Flags
 - ⚠️ *Proposing GraphRAG for simple FAQ or single-document lookup systems where basic vector retrieval is 100x cheaper and faster.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+```
+
 ---
 
 ## S6 — What is multimodal RAG with ColPali?
@@ -149,6 +197,16 @@ Multimodal RAG with ColPali is a paradigm shift in document retrieval that proce
 
 #### Red Flags
 - ⚠️ *Assuming that multimodal RAG always requires running an expensive OCR pipeline followed by text-only embedding.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -341,6 +399,16 @@ I choose among pgvector, Pinecone, Qdrant, and Weaviate by evaluating five archi
 #### Red Flags
 - ⚠️ *Claiming that one vector database is universally the best for all use cases without evaluating scale, team ops capacity, or relational joining needs.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## S11 — How do you handle tables, code and scanned docs in ingestion?
@@ -364,6 +432,16 @@ I handle complex formats like tables, source code, and scanned documents by impl
 
 #### Red Flags
 - ⚠️ *Assuming that simple string-based splitting works equally well on source code, scanned invoices, and complex multi-column financial tables.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -389,6 +467,17 @@ I make RAG answers trustworthy for business users by building a verifiable prove
 #### Red Flags
 - ⚠️ *Relying purely on the LLM's natural tone to build trust without providing verifiable source links or the ability to gracefully abstain.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
+    InG --> LLM["LLM (Temp=0, JSON Schema)"]
+    LLM --> OutG["Output Faithfulness Check vs Chunks"]
+    OutG -->|"Grounded"| User["Cited Response"]
+    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+```
+
 ---
 
 ## S13 — What failure modes did you see in production and how did you fix them?
@@ -412,6 +501,16 @@ In our production customer intelligence RAG platform deployed on FastAPI, Neon P
 
 #### Red Flags
 - ⚠️ *Giving a vague story without specific technical details, failing to name root causes, or blaming the LLM rather than infrastructure and data hygiene.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
@@ -437,6 +536,16 @@ RAG has evolved across four distinct architectural generations over the past thr
 #### Red Flags
 - ⚠️ *Describing RAG as just 'converting text to vectors and calling OpenAI' without awareness of hybrid search, re-ranking, or agentic paradigms.*
 
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
+
 ---
 
 ## S15 — Build vs buy: when would you use a managed RAG service?
@@ -460,6 +569,16 @@ I evaluate the build-versus-buy decision for RAG by analyzing four strategic cri
 
 #### Red Flags
 - ⚠️ *Dogmatically claiming that an enterprise should always build everything from scratch or blindly buying a managed service without analyzing long-term cost scaling.*
+
+#### Visual Architecture / Flow
+
+```mermaid
+flowchart LR
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
+```
 
 ---
 
