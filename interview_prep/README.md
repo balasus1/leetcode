@@ -3,7 +3,12 @@
 This directory contains comprehensive, master interview preparation guides tailored specifically for **Balasubramanian Shanmugham** (16+ years IT, 8+ years as Technical Architect) targeting premier **AI Architect, Solutions Architect, and Engineering Leadership** positions.
 
 ## Primary Master Guides
-0. ☕ 💻 **[`sixty_eight_core_java_coding_master.md`](./sixty_eight_core_java_coding_master.md)**: **68 Essential Core Java Coding Interview Problems: Visual Dry Runs & Optimal Code**
+0. 🚀 🛡️ **[`modern_2026_architect_gaps_lld_debugging_master.md`](./modern_2026_architect_gaps_lld_debugging_master.md)**: **Modern 2025–2026 Architect Gaps, Concurrent Java Machine Coding (LLD) & Live Triage Master**
+   - **Closes Every Real-Time 2025–2026 Industry Gap:** MCP Security (Tool Poisoning, Rug Pulls, SHA-256 Schema Pinning), Google **Agent2Agent (A2A)** vs MCP, Reasoning / Test-Time Compute (`thinking_budget` Cascade Routing), **GRPO vs DPO/PPO**, **ElastiCache for Valkey**, **Kubernetes Gateway API (`HTTPRoute`)**, **HTTP/3 QUIC**, and **FinOps FOCUS**.
+   - **Live 60-Min Concurrent Java LLD (`javac 27` Verified):** Multi-Tenant Thread-Safe Rate Limiter (Token Bucket + Sliding Window), Concurrent Splitwise with `long` cents + Dual-Heap Settlement, and Async In-Memory Pub/Sub Broker with Filters & DLQ.
+   - **Live Broken-Artifact Triage Drills:** Raw Java Thread Dump (`@Transactional` + HikariCP starvation), Slow Postgres `EXPLAIN (ANALYZE, BUFFERS)` (`Seq Scan` -> Partial Index), and Kafka Consumer Lag / `max.poll.interval.ms` Rebalance Storm.
+
+1. ☕ 💻 **[`sixty_eight_core_java_coding_master.md`](./sixty_eight_core_java_coding_master.md)**: **68 Essential Core Java Coding Interview Problems: Visual Dry Runs & Optimal Code**
    - **8-Module Complete Coding Track (68/68 Compiled & Verified on JDK 27):** Numbers & Math (1–14), Arrays (15–28), Hashing (29–34), Strings (35–43), Matrix (44–46), Sorting / Sliding Window / Stack (47–54), Prefix Sum & Bits (55–59), and Scenarios / Binary Search / Linked Lists (60–68).
    - **Format per Problem:** 30–60s optimal intuition pitch + step-by-step ASCII visual state dry run + Mermaid flowchart + complete working Java `<code>` snippet + Time/Space complexity & interview edge cases.
 
