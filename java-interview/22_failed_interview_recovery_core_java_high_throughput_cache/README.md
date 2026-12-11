@@ -12,6 +12,8 @@
 7. [Q7. Multi-Threaded Applications & Every Concurrency Mechanism in Java (With Working Code)](#q7-multi-threaded-applications--every-concurrency-mechanism-in-java-with-working-example)
 8. [Q8. What Are `volatile` and `transient` in Java?](#q8-what-are-volatile-and-transient-in-java)
 9. [Q9. How Do You Resolve `OutOfMemoryError` (OOM)? Step-by-Step Playbook & Root Causes](#q9-how-do-you-resolve-outofmemoryerror-oom-step-by-step-playbook--root-causes)
+10. [Q10. Using Profilers (JProfiler / JFR / Async-Profiler) & Thread Dumps: How to Take, Read & Resolve](#q10-using-profilers-jprofiler--jfr--async-profiler--thread-dumps-how-to-take-read--resolve)
+11. [Q11. Database Query Tuning: How to Run & Interpret `EXPLAIN (ANALYZE, BUFFERS)`](#q11-database-query-tuning-how-to-run--interpret-explain-analyze-buffers)
 
 ---
 
@@ -680,4 +682,159 @@ public class OomFixDemo {
         System.out.println("Cache size safely capped at: " + BOUNDED_CACHE.size());
     }
 }
+```
+
+---
+
+## Q10. Using Profilers (JProfiler / JFR / Async-Profiler) & Thread Dumps: How to Take, Read & Resolve
+
+### 🧒 Simple Layman Explanation
+- **Thread Dump = A freeze-frame photo of every worker right now:** You snap 3 photos 10 seconds apart. It tells you instantly: *Are two workers deadlocked holding each other's keys? Are 200 waiters stuck outside the same locked door (`BLOCKED` / waiting for DB connection)? Or is one worker running in circles burning 100% CPU (`RUNNABLE` on the exact same line across all 3 photos)?*
+- **Profiler (JProfiler / Java Flight Recorder / Async-Profiler) = A 60-second CCTV recording:** Instead of guessing *why* the app is slow, it ranks the **exact hot methods** burning CPU, **who allocates the most objects** causing GC pressure, and **which locks cause threads to wait**.
+  - **JProfiler Tip:** Always use **Sampling mode** (periodic stack snapshots, tiny overhead) in load tests or production—never Instrumentation bytecode wrapping on all classes in high-throughput production! Or in containers, attach **JFR** / **Async-Profiler** for `< 1%` overhead and view Flamegraphs.
+
+### 🎙️ 1–2 Minute Interview Pitch
+> "When an application hangs or burns CPU, I pair **3 spaced Thread Dumps** with **CPU/Allocation Profiling**:
+>
+> **How I Take & Read Thread Dumps:** I never take just one dump—I capture **three dumps 5–10 seconds apart** using `jcmd <pid> Thread.print`, `jstack -l <pid>`, or the **Thread Monitor** in **JProfiler** (after attaching its agent or connecting locally). I look for five things in order:
+> 1. **Deadlocks:** `Found one Java-level deadlock:` at the bottom—resolved by enforcing global lock ordering (`id1 < id2`) or `ReentrantLock.tryLock(timeout)`.
+> 2. **Thread Pool / HikariCP Starvation:** Dozens of `http-nio-*` threads `WAITING` on `HikariPool.getConnection` or `BLOCKED` on the same monitor—meaning a slow SQL query or an external HTTP call is trapped inside `@Transactional` or `synchronized`.
+> 3. **100% CPU Loops:** Combine `top -H -p <pid>` to convert the hottest Linux `TID` to hex (`printf "%x"`) and match `nid=0x...` in the dump; if a `RUNNABLE` thread stays on the exact same line across all 3 dumps, it's an infinite loop, regex backtracking, or tight spin.
+> 4. **Blocked I/O:** Threads stuck in `socketRead0` with no client timeout configured.
+> 5. **Virtual Thread Pinning:** Look for `jdk.VirtualThreadPinned` or `-Djdk.tracePinnedThreads=full` and swap `synchronized` around I/O for `ReentrantLock`.
+>
+> **How I Use Profilers (JProfiler / JFR / Async-Profiler):** In **JProfiler** (in **Sampling** mode to keep overhead minimal), I inspect the **CPU Hot Spots & Call Tree** (find methods eating >30% self-time), **Live Memory Allocations & Heap Walker** (find excessive temporary `String`/DTO creation triggering GC), and **Lock / Monitor History** (red contention bars). In Kubernetes production without GUI ports, I collect a 60s **JFR (`jcmd <pid> JFR.start`)** or **Async-Profiler Flamegraph** and inspect the widest plateaus."
+
+### 🗺️ Mermaid Triage Diagram
+
+```mermaid
+flowchart TD
+    Sym{"Production Symptom?"} -->|"Hang / 504 Timeouts"| TD["Capture 3 Thread Dumps (10s Apart)\njcmd <pid> Thread.print"]
+    Sym -->|"High CPU / High Latency"| Prof["JProfiler (Sampling) / JFR / Async-Profiler\nCPU & Allocation Flamegraph"]
+
+    TD --> Check1{"Deadlock Found?"} -->|"Yes"| Fix1["Enforce Lock Order / tryLock(timeout)"]
+    TD --> Check2{"Many BLOCKED / HikariPool Wait?"} -->|"Yes"| Fix2["Remove HTTP from @Transactional\nSplit Lock / Tune Pool"]
+    TD --> Check3{"Same RUNNABLE Line 3x + top -H?"} -->|"Yes"| Fix3["Fix Spin Loop / Regex / Missing Break"]
+
+    Prof --> Hot["CPU Hot Spots + Lock History + Alloc Rate"] --> Fix4["Optimize Algorithm / Cache / Reduce Allocations"]
+```
+
+### 🛠️ Production Capture Commands Cheat Sheet
+
+```bash
+# 1. Capture 3 thread dumps 10 seconds apart (inside container or host)
+for i in 1 2 3; do jcmd <PID> Thread.print > /tmp/tdump_$i.txt; sleep 10; done
+
+# 2. Match 100% CPU OS thread (tid) to JVM thread (nid=0xHEX)
+top -H -p <PID>                  # note busy decimal TID (e.g., 14523)
+printf "0x%x\n" 14523            # -> 0x38bb -> search "nid=0x38bb" in tdump
+
+# 3. Record 60s zero-pain Java Flight Recorder profile (view in JDK Mission Control or JProfiler!)
+jcmd <PID> JFR.start name=prod-diag settings=profile duration=60s filename=/tmp/app.jfr
+```
+
+### 💻 Working Java Thread Dump & Deadlock Detector (`javac 27` Verified)
+
+```java
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
+import java.lang.management.ThreadMXBean;
+
+public class ThreadDumpInspectorDemo {
+    public static void main(String[] args) {
+        ThreadMXBean mxBean = ManagementFactory.getThreadMXBean();
+
+        // Programmatic equivalent of jstack / JProfiler Thread Dump check
+        long[] deadlockedIds = mxBean.findDeadlockedThreads();
+        System.out.println("Deadlocked threads count: " + (deadlockedIds == null ? 0 : deadlockedIds.length));
+
+        for (ThreadInfo info : mxBean.dumpAllThreads(true, true)) {
+            if (info.getThreadName().equals("main")) {
+                System.out.println("Thread='" + info.getThreadName()
+                    + "' state=" + info.getThreadState()
+                    + " blockedCount=" + info.getBlockedCount());
+            }
+        }
+    }
+}
+```
+
+---
+
+## Q11. Database Query Tuning: How to Run & Interpret `EXPLAIN (ANALYZE, BUFFERS)`
+
+### 🧒 Simple Layman Explanation
+- **`EXPLAIN SQL` alone** is just the database's **best guess** ("I *estimate* this route takes 5 minutes").
+- **`EXPLAIN (ANALYZE, BUFFERS) SQL`** actually **runs the query with a real stopwatch** and prints a receipt showing:
+  - How long each step **actually took** (`actual time=start..end`)
+  - How many rows it **expected** vs **actually touched** (`rows=...`)
+  - How many pages it pulled fast from **RAM cache** (`shared hit`) vs slow **disk reads** (`shared read`)!
+  *(Safety rule for writes: `EXPLAIN ANALYZE` on `UPDATE`/`DELETE`/`INSERT` actually modifies data—always wrap it in `BEGIN; EXPLAIN (ANALYZE, BUFFERS) ...; ROLLBACK;`!)*
+
+### 🎙️ 1–2 Minute Interview Pitch
+> "When a database query slows down, I never guess—I run **`EXPLAIN (ANALYZE, BUFFERS)`** in PostgreSQL (or `EXPLAIN ANALYZE` in MySQL 8+) and read it from the **deepest-indented child node outward**, checking five red flags:
+>
+> 1. **Scan Type (`Seq Scan` vs `Index Scan` / `Index Only Scan`):** If I see `Seq Scan` with `Rows Removed by Filter: 980,000`, it's scanning the whole table—meaning a missing composite/partial index or a non-SARGable function like `WHERE LOWER(email) = ...` preventing index use.
+> 2. **Estimated vs Actual Row Skew:** If the planner guessed `rows=12` but `actual rows=450,000`, table statistics are stale—run `ANALYZE table_name;` so it stops choosing a catastrophic `Nested Loop`.
+> 3. **Multiplier Loops (`Nested Loop` + `loops=50000`):** A `Nested Loop` executing a `Seq Scan` 50,000 times inside it explodes latency; indexing the join key or updating stats lets the planner switch to a `Hash Join`.
+> 4. **Disk Sorts & `Buffers` Cache Ratio:** `Sort Method: external merge Disk: 85MB` or high `shared read` vs `shared hit` shows I/O bottlenecks—solved by adding an index that matches `ORDER BY` (avoiding the sort altogether) or tuning `work_mem`.
+> 5. **Deep `OFFSET` Paging:** `Limit` discarding `OFFSET 200000` scans every skipped row—replace with **Keyset/Cursor pagination** (`WHERE (created_at, id) < (:ts, :id) LIMIT 50`) paired with a **Partial Index**."
+
+### 🗺️ Mermaid Query Plan Reading Tree
+
+```mermaid
+flowchart TD
+    Plan["Run EXPLAIN (ANALYZE, BUFFERS)\nRead Deepest Indented Node First"] --> C1{"Seq Scan + High Rows Removed?"}
+    C1 -->|"Yes"| F1["Add Composite / Partial Index\nFix Non-SARGable LOWER()/DATE() Calls"]
+
+    Plan --> C2{"Planner rows vs actual rows > 10x Off?"}
+    C2 -->|"Yes"| F2["Run ANALYZE / Fix Correlated Stats"]
+
+    Plan --> C3{"Nested Loop x Huge loops OR Disk Sort?"}
+    C3 -->|"Yes"| F3["Index Join FK -> Enable Hash Join\nAlign Index to ORDER BY"]
+
+    Plan --> C4{"High Buffers: shared read vs hit?"}
+    C4 -->|"Yes"| F4["Covering Index (INCLUDE cols)\n-> Index Only Scan (RAM Hit)"]
+```
+
+### 🔍 Exact Before-vs-After `EXPLAIN (ANALYZE, BUFFERS)` Interpretation
+
+**Slow Query (4,812 ms):**
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, amount, created_at
+FROM trades
+WHERE tenant_id = 't_42' AND status = 'OPEN'
+ORDER BY created_at DESC LIMIT 50;
+```
+
+**BEFORE (Broken Plan — What to Spot):**
+```text
+Limit  (cost=125430.11..125435.94 rows=50 width=32) (actual time=4810.22..4812.01 rows=50 loops=1)
+  -> Sort  (cost=125430.11..126100.40 rows=268116 width=32) (actual time=4810.20..4811.88 rows=50 loops=1)
+       Sort Key: created_at DESC
+       Sort Method: external merge  Disk: 48200kB              <-- RED FLAG 1: Spilling 48MB sort to slow disk!
+       Buffers: shared hit=1200 read=44100                    <-- RED FLAG 2: 44,100 8KB pages read from disk!
+       -> Seq Scan on trades (actual time=0.81..4120.55 rows=240000 loops=1)
+            Filter: ((tenant_id = 't_42') AND (status = 'OPEN'))
+            Rows Removed by Filter: 4760000                   <-- RED FLAG 3: Scanned & threw away 4.76M rows!
+Execution Time: 4812.40 ms
+```
+
+**THE FIX (Partial Covering Index Matched to `WHERE` + `ORDER BY`):**
+```sql
+CREATE INDEX CONCURRENTLY idx_trades_tenant_open_created
+ON trades (tenant_id, created_at DESC)
+INCLUDE (id, amount)
+WHERE status = 'OPEN';
+```
+
+**AFTER (Fixed Plan — 1.4 ms!):**
+```text
+Limit  (actual time=0.04..0.19 rows=50 loops=1)
+  Buffers: shared hit=4                                       <-- Only 4 cached RAM pages touched, 0 disk reads!
+  -> Index Only Scan using idx_trades_tenant_open_created     <-- Pre-sorted & covering -> NO Sort, NO Table Heap Lookup!
+       Index Cond: (tenant_id = 't_42')
+       Heap Fetches: 0
+Execution Time: 1.42 ms
 ```

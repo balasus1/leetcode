@@ -6,7 +6,7 @@ This repository contains battle-tested, high-impact answers, 60-second verbal sc
 > 👉 [**Senior Backend Architect Interview Coaching Guide**](./SENIOR_BACKEND_ARCHITECT_INTERVIEW_COACH.md) — 5-part executive blueprint featuring elegant summaries to say aloud, 12-year-old intuitive mental models, 11 core questions rewritten, 20 high-impact technical answers, a 90-second "Tell Me About Yourself" script, and STAR-R project narratives.
 >
 > 🔥 **Recent Tough Interview Recovery Pack (Module 22)**:  
-> 👉 [**22. Object Lifecycle, Latest Java & GC (IBM ClassLoader), 500K/sec Trading SLA, L1/L2 Cache, Safe Rollouts, Multi-Threading, `volatile`/`transient` & OOM Troubleshooting**](./22_failed_interview_recovery_core_java_high_throughput_cache/README.md) — Layman explanations, 1–2 min scripts, Mermaid diagrams & `javac 27`-verified runnable code.
+> 👉 [**22. Object Lifecycle, Latest Java & GC (IBM ClassLoader), 500K/sec Trading SLA, L1/L2 Cache, Safe Rollouts, Multi-Threading, `volatile`/`transient`, OOM, JProfiler/Thread Dumps & `EXPLAIN ANALYZE`**](./22_failed_interview_recovery_core_java_high_throughput_cache/README.md) — Layman explanations, 1–2 min scripts, Mermaid diagrams & `javac 27`-verified runnable code.
 
 ---
 
