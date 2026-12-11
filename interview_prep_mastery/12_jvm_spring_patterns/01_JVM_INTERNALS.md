@@ -75,9 +75,9 @@ flowchart TB
 #### 🎯 1-Minute Verbal Pitch for Interviews
 > *"The JVM Memory Architecture is split into two primary domains: **Thread-Private Areas** (Program Counter Register, JVM Method Stack, and Native Method Stack) and **Thread-Shared Areas** (Heap, Metaspace, and Code Cache).
 >
-> When code executes, the PC register tracks the bytecode instruction offset for the current thread. The Method Stack manages method execution via stack frames. The Heap manages the entire lifecycle of objects, partitioned into Generational spaces: Young Generation (Eden, Survivor spaces S0/S1) and Old (Tenured) Generation. Metaspace, located in Native OS memory since Java 8, stores class metadata, method bytecode, runtime constant pool, and static fields.
+> When code executes, the PC register tracks the bytecode instruction offset for the current thread. The Method Stack manages method execution via stack frames (while Java 21+ **Virtual Thread** continuation stack frames are dynamically stored in chunks on the Heap). The Heap manages object lifecycles (with **TLAB** lock-free allocation and **Compact Object Headers JEP 450/519** shrinking headers to 64 bits on modern JDKs) under **Generational ZGC** or **G1GC**. **Metaspace**, in native OS memory, stores class metadata and method bytecode (while static fields and interned Strings live on the Heap), and the **FFM `Arena` / `MemorySegment` API (Java 22+)** replaces unsafe raw `DirectByteBuffer`/`Unsafe` off-heap allocations.
 >
-> On top of this, the **Java Memory Model (JMM, JSR-133)** defines the concurrency semantics—specifying how threads interact through main memory and local CPU caches, providing `happens-before` guarantees via `volatile`, `synchronized`, and `final`."*
+> On top of this, the **Java Memory Model (JMM, JSR-133)** defines concurrency semantics via `volatile`, `VarHandle` (replacing `sun.misc.Unsafe`), `final` field freeze guarantees, and Java 21–25 **`ScopedValue`** for Virtual-Thread-safe immutable context."*
 
 #### 🏗️ Architecture Diagram
 ```mermaid

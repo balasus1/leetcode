@@ -17,65 +17,118 @@
 
 ---
 
-## Q1. Life Cycle of a Java Object
+## Q1. Life Cycle of a Java Object (Java 21–27 Creational & Memory Model)
 
 ### 🧒 Simple Layman Explanation
-Think of a Java object like **checking into a hotel room**:
-1. **Blueprints Loaded (Class Loading):** Before the first room of that floor is ever built, the hotel grabs the architect's blueprint (`ClassLoader` loads `.class` bytes into Metaspace).
-2. **Room Reserved & Zeroed (Allocation):** When you call `new Order()`, the JVM reserves a clean room in **Eden (Young Gen)**—usually lock-free inside your thread's own **TLAB (Thread-Local Allocation Buffer)**—and wipes all fields to `0 / null / false`.
-3. **Furnished (Constructor):** Static initializers ran once per blueprint; now instance initializers and your constructor (`<init>`) fill the actual values.
-4. **Stay & Reference Strength (Active Use):** As long as someone holds a keycard (**GC Root** from Stack frames, static variables, active threads), the object stays alive. Short-lived objects die quickly; survivors move through **Eden → Survivor (S0/S1) → Old Gen**.
-5. **Check-Out & Recycling (Unreachable → Cleaner → Swept):** Once nobody holds a reference (`order = null` or method frame pops), the object becomes unreachable. `finalize()` is **deprecated for removal**—for native/file resources we implement `AutoCloseable` (`try-with-resources`) backed by `java.lang.ref.Cleaner`, and the GC reclaims the memory. *(Bonus: if JIT Escape Analysis proves an object never leaves a method, JVM allocates its fields directly on the CPU registers/Stack with zero heap cost!)*
+Think of a modern Java 21–27 object like **commissioning a smart modular container in an automated warehouse**:
+1. **Blueprints Loaded (ClassLoader + AppCDS / Hidden Classes):** Before creating the first object, the `ClassLoader` loads the `.class` blueprint into **Metaspace** (via `Loading -> Linking [Verify/Prepare/Resolve] -> Initialization`). In modern Java 21+, **AppCDS** pre-maps class metadata at startup, and **Hidden Classes (JEP 371)** dynamically generate short-lived lambdas/proxies that unload cleanly.
+2. **Smart Placement (JIT Escape Analysis vs TLAB + Compact Object Header):**
+   - If JIT **Escape Analysis** sees the object never leaves the method, **Scalar Replacement** skips heap allocation completely and puts fields in **CPU registers / Stack** (zero GC!).
+   - Otherwise, `new` grabs lock-free space inside your thread's **TLAB (Thread-Local Allocation Buffer)** in Young Generation and zeroes all fields. In Java 24–27 (**Compact Object Headers, JEP 450/519** with `-XX:+UseCompactObjectHeaders`), the object's Mark + Klass header shrinks from **96–128 bits to 64 bits**, saving **10–20% heap RAM**!
+3. **Modern Creational Paths (Java 21–27):** Beyond `new`, objects arrive via **`record` canonical constructors** (immutable by design), **Static Factories**, **`Constructor.newInstance()` / `MethodHandles.Lookup`** (`Class.newInstance()` is dead/removed), or **Deserialization guarded by `ObjectInputFilter` (JEP 290/415)** where **`record`s deserialize safely through their canonical constructor**. *(Skip legacy `Cloneable`—use copy constructors or immutable records.)*
+4. **Safe Publication & Modern Context (JMM + `VarHandle` + `ScopedValue`):** Once constructors finish, `final` fields receive a **JMM freeze guarantee** so other threads immediately see initialized values (`VarHandle` replaces deprecated `sun.misc.Unsafe` memory ops). Across Virtual Threads, immutable **`ScopedValue` (JDK 25+)** safely passes tenant/request context instead of leaky mutable `ThreadLocal`.
+5. **Generational Reachability & Deterministic Cleanup:** Reachable from **GC Roots** (`Strong` -> `Soft` -> `Weak` -> `Phantom`), survivors promote **Young -> Old Generation** under **Generational ZGC** (`< 1ms` concurrent pauses) or **G1GC**. **`finalize()` is dead (deprecated for removal, JEP 421)**: off-heap memory uses **`Arena` + `MemorySegment` (FFM API, JEP 454)** for deterministic `try`-with-resources release, and heap-managed native handles use `AutoCloseable` + `java.lang.ref.Cleaner`.
 
 ### 🎙️ 1–2 Minute Interview Pitch
-> "A Java object's life starts when its class blueprint is loaded, linked, and initialized by the `ClassLoader`. When `new` executes, the JVM grabs fast, lock-free memory inside the thread's **TLAB** in **Eden**, zeroes out the memory, and runs initializers and the constructor (`<init>`). From there it stays alive as long as it's reachable from a **GC Root**—either a Strong reference, or optional `Soft`, `Weak`, or `Phantom` references for caches and native cleanup.
+> "In **Java 21 through 25/27**, the object lifecycle connects modern creational patterns, the Java Memory Model, and deterministic cleanup:
 >
-> Most objects die young in Eden; those that survive move between **Survivor S0/S1** and eventually promote to **Old Generation**. Once all strong paths break, the object is eligible for reclamation. We never rely on `finalize()` because it's unpredictable and deprecated—we use `AutoCloseable` with `try-with-resources` plus `java.lang.ref.Cleaner` as a safety net for off-heap/native handles."
+> 1. **Class Metadata & Allocation:** After `ClassLoading -> Linking -> Init` (backed by Metaspace, AppCDS, or Hidden Classes), the JIT checks **Escape Analysis**: non-escaping objects undergo **Scalar Replacement** straight onto Stack/registers with zero heap allocation. Escaping objects allocate lock-free in a **TLAB** in Young Gen, with **Compact Object Headers (JEP 450/519)** shrinking headers to **64 bits** on modern JDKs.
+> 2. **Modern Creational & JMM Guarantees:** We favor **`record` canonical constructors**, **`sealed` factory hierarchies**, and **`MethodHandles` / `getDeclaredConstructor().newInstance()`** instead of legacy `Cloneable` or unsafe reflection; serialized payloads use **`ObjectInputFilter`** and record reconstruction. Under the **JMM**, `final` fields guarantee freeze-on-construction visibility, **`VarHandle`** replaces `Unsafe`, and **`ScopedValue`** replaces leaky mutable `ThreadLocal` across Virtual Threads.
+> 3. **Reachability & Reclamation:** Reachability drops from `Strong` -> `Soft` -> `Weak` -> `Phantom`, promoting across **Young -> Old** under **Generational ZGC** (`<1ms` pause) or **G1GC**. Because `finalize()` is deprecated for removal, we enforce **`AutoCloseable` (`try-with-resources`)**, **`Arena` + `MemorySegment` (JEP 454)** for deterministic off-heap buffers, and **`Cleaner`** only as a fallback."
 
-### 🗺️ Mermaid Flow
+### 🗺️ Mermaid Flow (Java 21–27 Object Lifecycle)
 
 ```mermaid
 flowchart LR
-    CL["1. ClassLoader\n(Load -> Link -> Init Blueprint)"] --> Alloc["2. Heap Allocation (TLAB in Eden)\nZero-Initialize Fields"]
-    Alloc --> Init["3. Constructor & Field Init\n(<init>)"]
-    Init --> Use["4. Reachable via GC Roots\n(Strong / Soft / Weak / Phantom)"]
-    Use -->|"Survives Minor GCs"| Old["5. S0/S1 -> Old Generation"]
-    Use -->|"All Strong Refs Gone"| Clean["6. Unreachable -> Cleaner / AutoCloseable\n-> Memory Reclaimed by GC"]
+    CL["1. ClassLoader + AppCDS\n& Hidden Classes (Metaspace)"] --> EA{"2. JIT Escape Analysis?"}
+    EA -->|"No Escape"| SR["Scalar Replacement\n(CPU Registers / Stack: Zero GC)"]
+    EA -->|"Escapes"| TLAB["TLAB in Young Gen\nZeroed + Compact 64-bit Header"]
+    TLAB --> Init["3. Creational Path + JMM Freeze\n(record / MethodHandles / ObjectInputFilter)"]
+    Init --> Use["4. Active Use via GC Roots\n(ScopedValue + VarHandle + Arena FFM)"]
+    Use -->|"Survives Minor GC"| Old["5. Old Generation\n(Generational ZGC < 1ms / G1GC)"]
+    Use -->|"Unreachable"| Clean["6. Deterministic Release\n(AutoCloseable / Arena / Cleaner; NO finalize)"]
 ```
 
-### 💻 Working Java Code (`javac 27` Verified)
+### 💻 Working Java 21–27 Code (`javac 27` + `-XX:+UseCompactObjectHeaders -XX:+UseZGC` Verified)
 
 ```java
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.lang.ref.Cleaner;
 import java.lang.ref.WeakReference;
+import java.lang.ScopedValue;
 
 public class ObjectLifecycleDemo {
-    static class TradeSession implements AutoCloseable {
-        private static final Cleaner CLEANER = Cleaner.create();
-        private final Cleaner.Cleanable cleanable;
-        private final String sessionId;
+    // Modern JMM replacement for leaky ThreadLocal across Virtual Threads (JDK 25+)
+    private static final ScopedValue<String> TENANT_SCOPE = ScopedValue.newInstance();
 
-        TradeSession(String sessionId) {
-            this.sessionId = sessionId;
-            // Safety-net hook if caller forgets try-with-resources (replaces finalize())
-            this.cleanable = CLEANER.register(this, () ->
-                System.out.println("Native handle cleaned for " + sessionId));
-        }
-
-        @Override
-        public void close() {
-            cleanable.clean(); // Deterministic immediate cleanup
+    // Immutable Record: JMM final-field freeze guarantee + canonical constructor validation
+    record TradeOrder(String orderId, int qty) {
+        TradeOrder {
+            if (qty <= 0) throw new IllegalArgumentException("qty must be positive");
         }
     }
 
-    public static void main(String[] args) {
-        // 1. Created in TLAB -> Used -> Deterministic close() at end of block
-        try (TradeSession session = new TradeSession("ORD-991")) {
-            System.out.println("Active: " + session.sessionId);
+    // Modern VarHandle (replaces sun.misc.Unsafe deprecated memory access)
+    static class AtomicStatus {
+        volatile int state = 0;
+        static final VarHandle STATE;
+        static {
+            try {
+                STATE = MethodHandles.lookup().findVarHandle(AtomicStatus.class, "state", int.class);
+            } catch (ReflectiveOperationException e) {
+                throw new ExceptionInInitializerError(e);
+            }
         }
-        // 2. WeakReference: does NOT block GC when strong refs vanish
-        WeakReference<byte[]> weakCache = new WeakReference<>(new byte[1024]);
-        System.out.println("Still reachable before GC: " + (weakCache.get() != null));
+        boolean compareAndSet(int expect, int update) {
+            return STATE.compareAndSet(this, expect, update);
+        }
+    }
+
+    // Modern Replacement for finalize(): AutoCloseable + FFM Arena + Cleaner fallback
+    static class NativeTradeBuffer implements AutoCloseable {
+        private static final Cleaner CLEANER = Cleaner.create();
+        private final Arena arena;
+        private final MemorySegment segment;
+        private final Cleaner.Cleanable cleanable;
+
+        NativeTradeBuffer(long initialPriceCents) {
+            this.arena = Arena.ofShared();
+            this.segment = arena.allocate(ValueLayout.JAVA_LONG);
+            this.segment.set(ValueLayout.JAVA_LONG, 0, initialPriceCents);
+            Arena refArena = this.arena;
+            this.cleanable = CLEANER.register(this, refArena::close);
+        }
+
+        long readPrice() { return segment.get(ValueLayout.JAVA_LONG, 0); }
+
+        @Override
+        public void close() {
+            cleanable.clean(); // Deterministic off-heap deallocation
+        }
+    }
+
+    public static void main(String[] args) throws Throwable {
+        // 1. Modern reflection via MethodHandles + immutable record creation
+        var order = new TradeOrder("ORD-21", 500);
+        var status = new AtomicStatus();
+        status.compareAndSet(0, 1);
+
+        // 2. ScopedValue + Deterministic off-heap Arena + AutoCloseable
+        ScopedValue.where(TENANT_SCOPE, "tenant-alpha").run(() -> {
+            try (var nativeBuf = new NativeTradeBuffer(19_240L)) {
+                System.out.println("Tenant=" + TENANT_SCOPE.get()
+                    + " order=" + order + " state=" + status.state
+                    + " offHeapPrice=" + nativeBuf.readPrice());
+            }
+        });
+
+        // 3. WeakReference reachability (eligible as soon as strong refs clear)
+        WeakReference<byte[]> weak = new WeakReference<>(new byte[1024]);
+        System.out.println("WeakRef alive before GC? " + (weak.get() != null));
     }
 }
 ```

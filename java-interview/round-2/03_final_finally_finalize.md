@@ -89,6 +89,7 @@ public class FinalFinallyFinalizeDemo {
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    F1["final / sealed / record\n(Immutability + Closed Inheritance)"] --> Safe["Compile-Time Safety & JMM Freeze"]
+    F2["try-with-resources + finally\n(AutoCloseable / FFM Arena)"] --> Clean["Deterministic Resource & Lock Release"]
+    F3["finalize() (Deprecated JEP 421)\nReplaced by Cleaner + Arena"] -.->|"Avoid Unpredictable GC Hooks"| Clean
 ```

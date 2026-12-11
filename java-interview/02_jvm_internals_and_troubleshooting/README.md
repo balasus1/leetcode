@@ -21,44 +21,44 @@ Deep-dive architectural scripts, diagrams, diagnostic CLI commands, and root-cau
 
 ---
 
-### 1. Heap vs Stack Memory
+### 1. Heap vs Stack Memory (Java 21–27 Model)
 #### 🎙️ 60-Second Verbal Script
-> "In the JVM runtime data area, **Heap and Stack** serve completely distinct memory lifecycles:
+> "In the JVM runtime data area, **Heap and Stack** serve distinct lifecycles—and Java 21+ adds two key modern updates:
 >
-> - **Stack Memory**: Each thread has its own private Stack. It stores short-lived primitive local variables and object reference pointers within **Stack Frames** for active method calls. Memory allocation is strictly LIFO (Last-In-First-Out), extremely fast, and automatically reclaimed as methods return. Stack overflow triggers `StackOverflowError`.
-> - **Heap Memory**: Shared across all threads in the JVM. It stores all instantiated **Objects, Arrays, and their instance variables**. Memory is dynamically allocated at runtime via `new` and is managed automatically by the **Garbage Collector**. If the heap runs out of memory, it throws `OutOfMemoryError: Java heap space`."
+> - **Stack Memory**: Each platform thread has its own private LIFO Stack storing primitives and object pointers. Stack exhaustion throws `StackOverflowError`. For **Java 21+ Virtual Threads**, continuation stack frames are dynamically stored in lightweight chunks on the **Heap** and mounted onto carrier threads only during active CPU execution!
+> - **Heap Memory**: Shared across all threads, storing instantiated objects (with **Compact Object Headers JEP 450/519** shrinking headers to 64 bits on Java 24–27) allocated lock-free in **TLABs**—unless JIT **Escape Analysis** scalar-replaces short-lived objects onto the Stack/registers directly!"
 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    PT["Platform Thread\n(Fixed ~1MB OS Stack)"] --> Frames["Stack Frames (Primitives + Object Refs)"]
+    VT["Java 21+ Virtual Thread\n(Dynamic Continuation Chunks on Heap)"] -.->|"Mounts on Carrier During CPU"| Frames
+    Frames -->|"Points to"| Heap["Shared Heap (-Xmx): Young (TLAB) -> Old\n(64-bit Compact Object Headers in JDK 24+)"]
 ```
 
 ---
 
-### 2. JVM Memory Model (JMM) Architecture
+### 2. JVM Memory Model (JMM) Architecture (Java 21–27)
 #### 🎙️ 60-Second Verbal Script
-> "The JVM runtime memory is partitioned into 5 key regions:
-> 1. **Heap**: Shared region storing all object instances, divided into Young (Eden, S0, S1) and Old generations.
-> 2. **Metaspace (Off-Heap)**: Stores class metadata, bytecode, method structures, and the runtime constant pool.
-> 3. **JVM Stacks**: Thread-private stacks containing call frames and local variable arrays.
-> 4. **Program Counter (PC) Registers**: Thread-private register holding the memory address of the current bytecode instruction being executed.
-> 5. **Native Method Stacks**: Thread-private memory for JNI (C/C++) native library executions.
+> "Modern JVM memory spans five regions plus Java 21–27 updates:
+> 1. **Heap**: Shared object instances across Young & Old generations (**Generational ZGC** / **G1GC**), including static fields, interned Strings, and Virtual Thread continuations.
+> 2. **Metaspace (Native Off-Heap)**: Class metadata, bytecode, AppCDS archives, and **Hidden Classes (JEP 371)**.
+> 3. **JVM Stacks & PC Registers**: Thread-private call frames and current bytecode pointers.
+> 4. **Off-Heap Native (`Arena` / `MemorySegment` FFM API, Java 22+)**: Deterministic native buffers replacing unsafe `sun.misc.Unsafe` memory allocations (deprecated for removal in JEP 471/498).
+> 5. **Code Cache**: JIT C1/C2 compiled native machine instructions.
 >
-> The **Java Memory Model (JMM)** also defines the specification for thread synchronization, memory visibility via `volatile`, and the **Happens-Before** relationship."
+> The **Java Memory Model (JMM)** governs concurrency visibility via `volatile`, `VarHandle` (replacing `Unsafe`), `final` freeze-on-construction, and **`ScopedValue` (JDK 25+)** instead of leaky mutable `ThreadLocal`."
 
 #### Visual Architecture / Flow
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap (Young TLAB + Old + Virtual Thread Stacks)"]
+    JVM --> Meta["Metaspace (Class Metadata + Hidden Classes + AppCDS)"]
+    JVM --> FFM["Native Off-Heap (FFM Arena / MemorySegment + DirectBuffers)"]
+    JVM --> Priv["Platform Thread Stacks + PC Registers + CodeCache"]
+    JMM["JMM Concurrency: final Freeze + volatile + VarHandle + ScopedValue"] --> Heap
 ```
 
 ---
@@ -92,8 +92,8 @@ flowchart LR
 > "Modern JVMs offer specialized garbage collectors for different workloads:
 >
 > 1. **Serial GC (`-XX:+UseSerialGC`)**: Single-threaded Mark-Copy & Mark-Sweep-Compact. Has significant STW pauses; only used for tiny single-core scripts.
-> 2. **G1 GC (Default in Java 9-21)**: Partitions the heap into equal-sized regions (~2048 regions). It predicts pause times and prioritizes collecting regions with the most garbage ('Garbage-First') within a target pause time (e.g. `-XX:MaxGCPauseMillis=200`).
-> 3. **ZGC / Generational ZGC (`-XX:+UseZGC -XX:+ZGenerational`)**: A concurrent, region-based, colored-pointer collector using load barriers. Performs almost all marking, relocation, and compaction **concurrently with application threads**, guaranteeing **sub-millisecond STW pause times** (< 1ms) even on 16TB heaps."
+> 2. **G1 GC (Default across Java 9–25/27)**: Partitions the heap into equal-sized regions (~2048 regions). It predicts pause times and prioritizes collecting regions with the most garbage ('Garbage-First') within a target pause time (e.g. `-XX:MaxGCPauseMillis=200`).
+> 3. **Generational ZGC (`-XX:+UseZGC` in Java 23+/25/27; `-XX:+UseZGC -XX:+ZGenerational` in Java 21)**: A concurrent, generational, region-based colored-pointer collector using load barriers. Collects short-lived Young objects cheaply while keeping **sub-millisecond STW pauses (< 1ms)** even on multi-hundred-GB heaps."
 
 #### Visual Architecture / Flow
 
@@ -209,32 +209,30 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    New["new Order() in Method"] --> EA{"JIT C2 Escape Analysis"}
+    EA -->|"Never Escapes Method"| Scalar["Scalar Replacement on Stack / Registers\n+ Lock Elimination (Zero GC)"]
+    EA -->|"Escapes Method / Thread"| Heap["Allocate in TLAB (Young Gen)"]
 ```
 
 ---
 
 ### 10. Metaspace vs PermGen
 #### 🎙️ 60-Second Verbal Script
-> "| Feature | PermGen (Java 7 and earlier) | Metaspace (Java 8+) |
+> "| Feature | Legacy PermGen (Java 7) | Modern Metaspace (Java 8–27, Native RAM) |
 > |---|---|---|
 > | **Location** | Part of contiguous JVM Heap | Native OS Off-Heap Memory |
-> | **Default Size**| Fixed maximum size (~64MB-128MB) | Unbounded (grows to available system RAM) |
-> | **Risk** | Frequent `OOM: PermGen space` | Rarely throws OOM unless class leak occurs |
-> | **Tuning Flag** | `-XX:MaxPermSize=256m` | `-XX:MaxMetaspaceSize=512m` |"
+> | **Static Vars & String Pool** | Inside PermGen | Moved to Main Heap |
+> | **Default Size** | Fixed max (~64–128MB) | Dynamic up to RAM (cap with `-XX:MaxMetaspaceSize`) |
+> | **Modern Additions** | N/A | **AppCDS + Hidden Classes (JEP 371)** unload cleanly |"
 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    CL["Custom ClassLoader"] --> Meta["Metaspace Native RAM\n(Class Metadata + Hidden Classes)"]
+    CL --> Heap["Main Heap\n(Class Objects + Static Refs + Instances)"]
+    Meta -->|"Unloaded ONLY When ClassLoader Unreachable"| Reclaim["Reclaim Native Metaspace"]
 ```
 
 ---
