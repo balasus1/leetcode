@@ -11,6 +11,7 @@
 6. [Q6. Shipping New Features Without Breaking Downstream Systems (Step-by-Step)](#q6-shipping-new-features-without-breaking-downstream-systems-step-by-step)
 7. [Q7. Multi-Threaded Applications & Every Concurrency Mechanism in Java (With Working Code)](#q7-multi-threaded-applications--every-concurrency-mechanism-in-java-with-working-example)
 8. [Q8. What Are `volatile` and `transient` in Java?](#q8-what-are-volatile-and-transient-in-java)
+9. [Q9. How Do You Resolve `OutOfMemoryError` (OOM)? Step-by-Step Playbook & Root Causes](#q9-how-do-you-resolve-outofmemoryerror-oom-step-by-step-playbook--root-causes)
 
 ---
 
@@ -597,6 +598,86 @@ public class VolatileAndTransientDemo {
             System.out.println("username=" + restored.username + ", apiSecret=" + restored.apiSecret);
             // Prints: username=bala, apiSecret=null
         }
+    }
+}
+```
+
+---
+
+## Q9. How Do You Resolve `OutOfMemoryError` (OOM)? Step-by-Step Playbook & Root Causes
+
+### 🧒 Simple Layman Explanation
+An `OutOfMemoryError` doesn't mean just one thing—it's like a busy office building running out of space in **one of 5 completely different rooms**:
+1. **`Java heap space`:** Too many live objects staying in the main dining room (e.g., an unbounded `Map` cache, forgetting `ThreadLocal.remove()`, or loading 1M DB rows into memory at once instead of paginating/streaming).
+2. **`GC overhead limit exceeded`:** The janitor (GC) is spending **98%+ of CPU time** trying to clean up and recovering **< 2%** of space—the heap is constantly 99% full!
+3. **`Metaspace`:** The blueprint archive filled up because dynamic proxies (`CGLIB`/reflection) or hot-deployed **ClassLoaders** aren't being unloaded (back to IBM ClassLoader leaks!).
+4. **`Direct buffer memory` OR Kubernetes `OOMKilled (Exit Code 137)`:** Your Java heap wasn't full, *outside-the-heap* native memory (`ByteBuffer.allocateDirect`, Netty, JNI, or too many thread stacks) pushed total pod RAM over the container's `cgroups` limit—so the Linux kernel killed the pod!
+5. **`unable to create native thread`:** You created too many OS threads (`Executors.newCachedThreadPool()` under burst traffic) hitting Linux `ulimit` / memory limits.
+
+### 🎙️ 1–2 Minute Interview Pitch
+> "When resolving an OOM in production, **my #1 rule is: never just bounce the pod blindly without capturing forensic evidence**, or you lose the exact proof needed to fix the root cause. I follow a 4-step workflow:
+>
+> **Step 1 — Identify the Exact OOM Type & Capture Evidence:** First check logs and Kubernetes exit codes. An **`Exit Code 137 (OOMKilled)`** with no Java stack trace means container native memory exceeded cgroups limits; otherwise, look at the exact JVM message (`Java heap space`, `GC overhead limit exceeded`, `Metaspace`, `Direct buffer memory`, or `unable to create native thread`). In production, every pod runs with `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` plus `-XX:MaxRAMPercentage=75.0` so non-heap memory has headroom.
+> **Step 2 — Triage Live Before or After Crash:** On a climbing sawtooth graph in Grafana, I capture a live heap dump or allocation profile (`jcmd <pid> GC.heap_dump`, `jcmd <pid> VM.native_memory summary`, or zero-overhead **JFR / Async-Profiler**).
+> **Step 3 — Pinpoint the Retainer in Eclipse MAT:** Open the `.hprof` dump in **Eclipse MAT** and look at the **Dominator Tree** + **Path to GC Roots** (excluding weak/soft references). 90% of heap leaks come from three culprits: unbounded in-memory `HashMap`/caches without eviction, **`ThreadLocal` values not cleared on pooled threads**, or unpaginated bulk JPA/SQL fetches (`LIMIT`/`Stream` missing).
+> **Step 4 — Fix, Test & Add Alerts:** Replace unbounded structures with **Caffeine (`maximumSize`)**, enforce **`try/finally { threadLocal.remove(); }`**, stream large queries, verify flat memory in a 30-minute load test, and alert at 85% Old-Gen / RSS."
+
+### 🗺️ Mermaid OOM Triage Flowchart
+
+```mermaid
+flowchart TD
+    Alert["Incident: Pod Crash or Slow GC Alerts"] --> Check{"Check Logs & Pod Status"}
+    Check -->|"Exit Code 137 (No Java Exception)"| CGroup["Off-Heap / cgroups OOMKilled\nRun NMT (VM.native_memory) + Set MaxRAMPercentage=75"]
+    Check -->|"Java heap space / GC Overhead"| Heap["Capture .hprof via HeapDumpOnOutOfMemoryError / jcmd"]
+    Check -->|"Metaspace"| Meta["ClassLoader Leak Audit (jcmd GC.class_stats)"]
+    Check -->|"Direct buffer / native thread"| Native["Audit Netty DirectBuffers + Unbounded Thread Pools"]
+
+    Heap --> MAT["Open in Eclipse MAT -> Dominator Tree\nFind Path to GC Roots"]
+    MAT --> Fix["Fix Root Cause:\nBounded Caffeine Cache / ThreadLocal.remove / Keyset Pagination"]
+```
+
+### 🔍 Production Diagnostic Cheat Sheet (Step-by-Step Commands)
+
+| Step | Action / Command | What It Reveals |
+| :--- | :--- | :--- |
+| **1. Always-On JVM Flags** | `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps/oom.hprof -XX:MaxRAMPercentage=75.0 -XX:NativeMemoryTracking=summary` | Automatically saves `.hprof` on crash and leaves 25% container RAM for Metaspace/Direct/Stack. |
+| **2. Live Heap Capture** | `jcmd <pid> GC.heap_dump /dumps/live.hprof` | Captures live heap snapshot before pod dies. |
+| **3. Native vs Heap Check** | `jcmd <pid> VM.native_memory summary` | Splits Heap vs Metaspace vs Thread stacks vs Direct/Internal buffers. |
+| **4. Low-Overhead Live Alloc** | `jcmd <pid> JFR.start name=alloc settings=profile duration=60s filename=/dumps/alloc.jfr` | Pinpoints exact Java classes/methods allocating the most bytes/sec in prod. |
+| **5. Heap Analysis (MAT)** | Eclipse MAT → **Dominator Tree** → **Merge Shortest Paths to GC Roots** | Shows exact object holding millions of retained bytes (e.g., `static ConcurrentHashMap` or `ThreadLocalMap`). |
+
+### 💻 Working Java Leak vs Fix Demo (`javac 27` Verified)
+
+```java
+import java.util.*;
+
+public class OomFixDemo {
+    // FIX 1: Never use unbounded ThreadLocal in thread pools; always clear in finally!
+    private static final ThreadLocal<String> TENANT_CTX = new ThreadLocal<>();
+
+    // FIX 2: Never keep an unbounded HashMap cache; bound size or use Caffeine!
+    private static final Map<String, byte[]> BOUNDED_CACHE = Collections.synchronizedMap(
+        new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
+                return size() > 100; // Caps max memory strictly -> zero unbounded heap growth
+            }
+        });
+
+    static void processRequestSafe(String tenantId) {
+        TENANT_CTX.set(tenantId);
+        try {
+            BOUNDED_CACHE.put(tenantId, new byte[1024]);
+        } finally {
+            TENANT_CTX.remove(); // Prevents ThreadLocal leak when thread returns to Tomcat/worker pool!
+        }
+    }
+
+    public static void main(String[] args) {
+        for (int i = 0; i < 5_000; i++) {
+            processRequestSafe("tenant-" + i);
+        }
+        System.out.println("Cache size safely capped at: " + BOUNDED_CACHE.size());
     }
 }
 ```
