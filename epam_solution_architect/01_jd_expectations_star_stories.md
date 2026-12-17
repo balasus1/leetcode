@@ -70,8 +70,11 @@ I captured C4, HLD, LLD, and ADRs—like Quartz over Spring Scheduled and Kafka 
 
 ```mermaid
 flowchart LR
-    Biz["Architecture Vision & Domain Events"] -->|"Strangler Fig + Build vs Buy Matrix"| Design["Event-Driven Core (Kafka + Bounded Services)"]
-    Design -->|"Paved Road Templates"| Exec["Incrementally Migrate & Measure SLOs"]
+    Biz["Business goals + NFRs"] --> Ctx["C4 Context + Container views"]
+    Ctx --> Dec["ADRs for key trade-offs"]
+    Dec --> Thin["Thin-slice walking skeleton"]
+    Thin --> Gov["Fitness functions + review gates"]
+    Gov --> Evo["Evolve blueprint with feedback"]
 ```
 
 ---
@@ -100,9 +103,11 @@ The result: zero double-bookings, 99.99% inventory accuracy, and checkout P99 sl
 
 ```mermaid
 flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+    Ask["Vague business ask"] --> Disc["Discovery: outcomes, users, constraints"]
+    Disc --> Req["Functional + measurable NFRs"]
+    Req --> Opt["2-3 options with trade-offs"]
+    Opt --> Pick["Decision + ADR"]
+    Pick --> Slice["Incremental delivery + KPIs"]
 ```
 
 
@@ -131,10 +136,12 @@ That delivered a **4× batch-write throughput jump**, sustaining 7,000 real-time
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+flowchart TD
+    Dom["Domain-driven modules"] --> Layer["Hexagonal ports and adapters"]
+    Layer --> Spring["Spring Boot services"]
+    Spring --> Data[("PostgreSQL + Redis")]
+    Spring --> Msg["Kafka events"]
+    Cross["Cross-cutting: security, observability, resilience"] -.-> Spring
 ```
 
 ---
@@ -163,10 +170,11 @@ Governance stays lightweight and automated: one-page principles, repo-resident A
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Need["Technology need"] --> Crit["Criteria: fit, risk, skills, cost, lock-in"]
+    Crit --> Spike["Time-boxed POC"]
+    Spike --> ADR["ADR + review board"]
+    ADR --> Std["Golden path + guardrails"]
+    Std --> Rev["Revisit on triggers"]
 ```
 
 ---
@@ -185,13 +193,11 @@ All diagrams live as **Structurizr DSL or Mermaid in the repo**, versioned in pu
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+flowchart TD
+    C1["C4 L1 Context: users + external systems"] --> C2["L2 Containers: apps, DBs, brokers"]
+    C2 --> C3["L3 Components inside a container"]
+    C3 --> C4["L4 Code (only where needed)"]
+    K["4+1: Logical, Process, Development, Physical + Scenarios"] -.-> C2
 ```
 
 ---
@@ -211,9 +217,10 @@ The trade-off? Heavy Word LLDs drifted within two sprints, so today I pair a lea
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    HLD["HLD: scope, components, NFRs"] --> LLD["LLD: classes, APIs, schemas"]
+    HLD --> SAD["SAD: decisions + views"]
+    SAD --> Dep["Deployment + integration + security views"]
+    Dep --> SARR["SARR: review risks + actions"]
 ```
 
 ---
@@ -233,12 +240,11 @@ Still, **microservices aren't free**: when a team is small or the domain is flui
 
 ```mermaid
 flowchart LR
-    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
-    GW --> BFF["BFF Aggregator"]
-    BFF -->|"Orders Context"| S1["Orders Service + DB"]
-    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
-    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
-    Kafka -.->|"Subscribe"| S2
+    Mono["Monolith"] --> Seams["Find seams via domain events + data ownership"]
+    Seams --> Mod["Modular monolith"]
+    Mod --> Svc["Extract services by business capability"]
+    Svc --> EDA["Async events between services"]
+    EDA --> Obs["Tracing + contract tests keep it safe"]
 ```
 
 ---
@@ -270,10 +276,10 @@ Downstream outages stopped cascading, zero jobs were lost, and uptime held stead
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: failure rate over threshold
+    OPEN --> HALF_OPEN: wait duration elapsed
+    HALF_OPEN --> CLOSED: probes succeed
+    HALF_OPEN --> OPEN: probe fails
 ```
 
 ---
@@ -300,19 +306,15 @@ Three safeguards make it bulletproof: **idempotent consumers** keyed by booking 
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant O as Saga Orchestrator
+    participant I as Inventory
+    participant P as Payment
+    O->>I: Reserve
+    I-->>O: OK
+    O->>P: Charge
+    P--xO: Failed
+    O->>I: Compensate: release reservation
+    O-->>O: Mark saga FAILED
 ```
 
 ---
@@ -329,19 +331,14 @@ My rule of thumb: use **choreography for short, stable cross-team flows**, and *
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
+flowchart LR
+    subgraph Choreo["Choreography"]
+      A["Order"] -->|"event"| B["Payment"] -->|"event"| C["Shipping"]
+    end
+    subgraph Orch["Orchestration"]
+      O["Orchestrator"] --> X["Order"]
+      O --> Y["Payment"]
+      O --> Z["Shipping"]
     end
 ```
 
@@ -360,19 +357,16 @@ Instead, we chose a **Saga with compensations, idempotency, and explicit PENDING
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant C as Coordinator
+    participant A as Resource A
+    participant B as Resource B
+    C->>A: Prepare
+    C->>B: Prepare
+    A-->>C: Yes
+    B-->>C: Yes
+    C->>A: Commit
+    C->>B: Commit
+    Note over C,B: Blocks if coordinator dies after prepare
 ```
 
 ---
@@ -390,9 +384,11 @@ The trade-off is **eventual consistency**: a seat might briefly look open after 
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Cmd["Command API"] --> W[("Write model")]
+    W -->|"Outbox events"| Bus["Kafka"]
+    Bus --> Proj["Projector"]
+    Proj --> R[("Read model: denormalized")]
+    Qry["Query API"] --> R
 ```
 
 ---
@@ -410,11 +406,11 @@ Even for **AI enablement**, modernization mostly means exposing clean APIs, audi
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Legacy["Legacy app"] --> Fig["Strangler facade routes by feature"]
+    Fig -->|"old paths"| Legacy
+    Fig -->|"migrated paths"| New["New services"]
+    CDC["CDC keeps data in sync"] --> New
+    New --> Retire["Retire legacy slice by slice"]
 ```
 
 
@@ -433,9 +429,10 @@ Crucially, every NFR had a **verification mechanism and a traceability matrix** 
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Goal["Business goal"] --> NFR["NFR with number: p99 < 300 ms, 99.95%"]
+    NFR --> Test["Load + chaos tests in CI"]
+    Test --> Mon["SLIs in prod dashboards"]
+    Mon --> Gate["Release gate / error budget policy"]
 ```
 
 
@@ -454,10 +451,10 @@ Keeping the SLO tighter than the SLA gives us an **error budget**. When we burn 
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    SLI["SLI: measured good / total"] --> SLO["SLO: internal target 99.9%"]
+    SLO --> Budget["Error budget 0.1%"]
+    SLO --> SLA["SLA: contract, looser, with credits"]
+    Budget --> Pol["Budget burn controls release pace"]
 ```
 
 ---
@@ -474,12 +471,11 @@ I also lean on **PACELC**, because partitions are rare while latency trade-offs 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+flowchart LR
+    Part["Network partition"] --> Pick{"Choose"}
+    Pick -->|"CP: reject writes"| CP["Ledger, inventory counts"]
+    Pick -->|"AP: serve + reconcile"| AP["Feeds, carts, caches"]
+    AP --> Rec["Conflict resolution + eventual consistency"]
 ```
 
 ---
@@ -496,11 +492,11 @@ For **high availability**, I design assuming failure: multi-zone replicas, state
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+flowchart TD
+    HA["Multi-AZ + health checks"] --> FT["Timeouts, retries with jitter, bulkheads, breakers"]
+    FT --> Perf["Profile, cache, pool sizing, async I/O"]
+    Perf --> Test["Load + chaos tests"]
+    Test --> Obs["Metrics, traces, SLO alerts"]
 ```
 
 
@@ -518,15 +514,12 @@ Modernizing those today, I'd swap raw Java sockets for **managed WebSockets, SSE
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Client["Clients"] --> REST["REST: sync request/response"]
+    Client --> Stream["Streaming: SSE / WebSocket / gRPC"]
+    REST --> Svc["Services"]
+    Svc --> Kafka["Events: Kafka"]
+    Kafka --> Cons["Async consumers + analytics"]
 ```
 
 ---
@@ -544,10 +537,10 @@ From that experience, I bring practical enterprise governance: **contract-first 
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Cons["Consumers"] --> GW["API gateway: authN, rate limit, versioning"]
+    GW --> Svc["Services"]
+    Svc --> EIP["EIP: router, translator, idempotent receiver, DLQ"]
+    Gov["Governance: OpenAPI contracts + lifecycle"] -.-> GW
 ```
 
 ---
@@ -585,11 +578,11 @@ For every enterprise solution, I identify frameworks early—**GDPR, PCI-DSS, SO
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+flowchart TD
+    Std["Standards: OWASP, ISO 27001, PCI/GDPR"] --> Ctl["Controls: encryption, IAM, secrets, audit"]
+    Ctl --> Auto["Automated in pipeline: SAST, SCA, IaC scan"]
+    Auto --> Ev["Evidence: logs + reports"]
+    Ev --> Aud["Audit ready"]
 ```
 
 ---
@@ -607,21 +600,16 @@ Authorization layers coarse **RBAC** at the gateway with fine-grained PreAuthori
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+    participant U as User
+    participant App as Client app
+    participant IdP as OIDC Provider
+    participant API as Resource API
+    U->>App: Login
+    App->>IdP: Auth code + PKCE
+    IdP-->>App: ID + access token (JWT)
+    App->>API: Bearer token
+    API->>API: Verify signature, aud, exp, scopes
+    API-->>App: Data
 ```
 
 ---
@@ -639,10 +627,10 @@ My rule is purposeful coding: build **POCs to retire the biggest risk first**, s
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Idea["Risky assumption"] --> POC["Time-boxed POC"]
+    POC --> Metric["Measure: latency, cost, effort"]
+    Metric --> Dec["Decide + ADR"]
+    Dec --> Core["Core framework component / starter reused by teams"]
 ```
 
 ---
@@ -658,9 +646,12 @@ Six pillars separate production AI from a POC. First, an **eval-gated LLMOps pip
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Data["Data + features"] --> Train["Train + evaluate"]
+    Train --> Reg["Model registry + approvals"]
+    Reg --> Serve["Serving: canary, autoscale"]
+    Serve --> Mon["Monitor drift, cost, safety"]
+    Mon --> Train
+    Guard["Guardrails: PII scrub, auth, audit"] -.-> Serve
 ```
 
 ---
@@ -674,9 +665,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Std["Coding standards + templates"] --> PR["PR checklist + automation"]
+    PR --> Rev["Design reviews with ADRs"]
+    Rev --> Pair["Pairing + brown-bags"]
+    Pair --> Grow["Team autonomy up, rework down"]
 ```
 
 ---
@@ -690,7 +682,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Sym["Symptom: p99 spike"] --> Meas["Measure: traces, profiler, DB plans"]
+    Meas --> Hyp["Hypothesis + biggest bottleneck"]
+    Hyp --> Fix["Targeted fix + cache / index / pool"]
+    Fix --> Ver["Verify under load"]
+    Ver --> Guard["Add alert + regression test"]
 ```

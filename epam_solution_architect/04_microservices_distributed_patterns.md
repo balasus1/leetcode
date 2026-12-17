@@ -20,12 +20,10 @@
 
 ```mermaid
 flowchart LR
-    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
-    GW --> BFF["BFF Aggregator"]
-    BFF -->|"Orders Context"| S1["Orders Service + DB"]
-    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
-    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
-    Kafka -.->|"Subscribe"| S2
+    Mono["Monolith: simple, one deploy"] --> Mod["Modular monolith: strict module boundaries"]
+    Mod --> MS["Microservices: independent deploy + scale"]
+    Mono -.->|"Start here"| Mod
+    Mod -.->|"Split only when team + scale demand it"| MS
 ```
 
 ### B2. What is a circuit breaker?
@@ -36,10 +34,11 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: failures > threshold
+    OPEN --> HALF_OPEN: after wait
+    HALF_OPEN --> CLOSED: probes ok
+    HALF_OPEN --> OPEN: probe fails
+    OPEN --> Fallback: fail fast
 ```
 
 ### B3. What is the Saga pattern?
@@ -49,19 +48,15 @@ stateDiagram-v2
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant O as Order
+    participant P as Payment
+    participant I as Inventory
+    O->>P: Charge
+    P-->>O: OK
+    O->>I: Reserve
+    I--xO: Out of stock
+    O->>P: Compensate: refund
+    O-->>O: Order CANCELLED
 ```
 
 ### B4. What is CQRS?
@@ -70,12 +65,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+flowchart LR
+    Cmd["Commands"] --> WM[("Write model")]
+    WM --> Ev["Events"]
+    Ev --> RM[("Read model(s)")]
+    Q["Queries"] --> RM
 ```
 
 ### B5. What is idempotency and why does it matter in distributed systems?
@@ -85,12 +79,10 @@ Async Replica vs Sync Quorum"]
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Cl["Client retries (timeout)"] --> K["Idempotency-Key"]
+    K --> Chk{"Seen before?"}
+    Chk -->|"No"| Do["Process + store result"]
+    Chk -->|"Yes"| Ret["Return stored result"]
 ```
 
 ### B6. What does an API gateway do?
@@ -100,12 +92,12 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
-    GW --> BFF["BFF Aggregator"]
-    BFF -->|"Orders Context"| S1["Orders Service + DB"]
-    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
-    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
-    Kafka -.->|"Subscribe"| S2
+    C["Clients"] --> GW["API Gateway"]
+    GW --> A["AuthN/Z + JWT validate"]
+    GW --> R["Rate limit + quotas"]
+    GW --> Rt["Routing + aggregation"]
+    Rt --> S1["Service A"]
+    Rt --> S2["Service B"]
 ```
 
 ### B7. What is a service mesh, and do you need one?
@@ -114,16 +106,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    A["Service A + sidecar / eBPF"] -->|"mTLS, retries, telemetry"| B["Service B + sidecar"]
+    CP["Control plane: policy, certs"] --> A
+    CP --> B
+    Need["Need it when: many services, zero-trust, uniform policy"] -.-> CP
 ```
 
 ### B8. Synchronous vs asynchronous communication: how do you choose?
@@ -132,11 +119,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["API Trigger"] -->|"Start Workflow"| TS["Temporal Server (Event History)"]
-    TS -->|"Poll Task Queue"| WK["Workflow Worker (Deterministic Replay)"]
-    WK -->|"Dispatch Activity + Retries"| ACT["Activity Worker (Payment / API / LLM)"]
-    ACT -->|"Crash Recovery: Replay History"| WK
+flowchart TD
+    Q{"Need an answer now?"} -->|"Yes, user waiting"| Sync["Sync: REST / gRPC with timeouts"]
+    Q -->|"No, can be eventual"| Async["Async: Kafka / SQS events"]
+    Sync --> Risk["Temporal coupling, cascading failure"]
+    Async --> Risk2["Eventual consistency, idempotency needed"]
 ```
 
 ### B9. What is the strangler fig pattern?
@@ -146,13 +133,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    P1["1. EXPAND
-Add nullable new_col"] --> P2["2. DUAL-WRITE
-Write old + new, Backfill"]
-    P2 --> P3["3. SWITCH READS
-Verify parity"]
-    P3 --> P4["4. CONTRACT
-Drop old_col, Add NOT NULL"]
+    Cli["Clients"] --> Fac["Strangler facade"]
+    Fac -->|"old"| L["Legacy"]
+    Fac -->|"new"| N["New service"]
+    N -->|"grow slice by slice"| Fac
 ```
 
 ### B10. What is an anti-corruption layer?
@@ -161,20 +145,10 @@ Drop old_col, Add NOT NULL"]
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    New["New domain model"] --> ACL["Anti-corruption layer: translate + adapt"]
+    ACL --> Leg["Legacy / external model"]
+    Note["Keeps legacy concepts out of new code"] -.-> ACL
 ```
 
 ---
@@ -188,12 +162,10 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
-    GW --> BFF["BFF Aggregator"]
-    BFF -->|"Orders Context"| S1["Orders Service + DB"]
-    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
-    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
-    Kafka -.->|"Subscribe"| S2
+    Dom["Business capabilities + bounded contexts"] --> ES["Event Storming"]
+    ES --> Own["Data ownership per context"]
+    Own --> Team["Team-aligned services"]
+    Team --> Chk["Check: few sync hops, independent deploy"]
 ```
 
 ### M2. Why is "database per service" important, and how do you query across services?
@@ -203,9 +175,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    S1["Order svc"] --> D1[("Order DB")]
+    S2["Customer svc"] --> D2[("Customer DB")]
+    Q["Cross-service query"] --> API["API composition"]
+    Q --> CQRS["Read model via events"]
+    Q -.->|"Never shared tables"| D1
 ```
 
 
@@ -227,20 +201,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Ch["Choreography: events, no central brain"] --> P1["Loose coupling, hard to trace"]
+    Or["Orchestration: central workflow"] --> P2["Clear flow + visibility, central dependency"]
+    Rule["Few steps -> choreography; complex / compensations -> orchestration"] -.-> Or
 ```
 
 ### M4. How do you design compensations in a Saga? What can't be compensated?
@@ -249,20 +213,10 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Step["Each step has a compensation"] --> Rev["Refund, release, cancel (semantic undo)"]
+    Rev --> Idem["Compensations are idempotent + retried"]
+    Can["Cannot undo: sent email, shipped goods, external side effects"] --> Plan["Order them last, or use pending state + manual path"]
 ```
 
 ### M5. Explain the transactional outbox pattern, and the inbox pattern.
@@ -272,11 +226,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Svc["Service tx"] --> Biz[("Business table")]
+    Svc --> Out[("Outbox table")]
+    Out --> Rel["Relay / CDC"]
+    Rel --> K["Kafka"]
+    K --> In["Consumer: inbox table dedupes by event id"]
+    In --> Do["Process once"]
 ```
 
 ### M6. How does two-phase commit work, and why is it usually avoided in microservices?
@@ -286,19 +241,16 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant C as Coordinator
+    participant P1 as Participant 1
+    participant P2 as Participant 2
+    C->>P1: Prepare
+    C->>P2: Prepare
+    P1-->>C: Vote yes
+    P2-->>C: Vote yes
+    C->>P1: Commit
+    C->>P2: Commit
+    Note over C,P2: Locks held, blocking if coordinator fails
 ```
 
 ### M7. What does 3PC add, and why isn't it used much?
@@ -307,12 +259,10 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+flowchart LR
+    Two["2PC: prepare, commit"] --> Block["Can block on coordinator failure"]
+    Three["3PC adds pre-commit phase"] --> NB["Non-blocking in theory"]
+    NB --> Real["Breaks under network partitions, rarely used"]
 ```
 
 ### M8. When *is* 2PC acceptable?
@@ -321,20 +271,10 @@ Async Replica vs Sync Quorum"]
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Ok["2PC acceptable"] --> A["Few resources, same trust domain, XA, low latency"]
+    Ok --> B["Short transactions, strong consistency required"]
+    Not["Not for: cross-team microservices, cloud brokers, long flows"] -.-> Ok
 ```
 
 ### M9. Event sourcing vs CQRS: are they the same?
@@ -344,10 +284,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    ES["Event sourcing: store events as the truth"] --> Replay["Rebuild state by replay"]
+    CQRS["CQRS: split write + read models"] --> Proj["Optimized reads"]
+    ES --> Combo["Often combined, but independent"]
+    CQRS --> Combo
 ```
 
 ### M10. Timeouts, retries, bulkheads, rate limiting: how do they fit together?
@@ -356,12 +296,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Req["Call"] --> RL["Rate limit"]
+    RL --> BH["Bulkhead (isolated pool)"]
+    BH --> TO["Timeout"]
+    TO --> CB["Circuit breaker"]
+    CB --> RT["Retry with backoff + jitter (idempotent only)"]
+    RT --> Dep["Dependency"]
 ```
 
 ### M11. Distributed locking: how and when?
@@ -370,11 +311,16 @@ stateDiagram-v2
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+sequenceDiagram
+    participant A as Worker A
+    participant R as Redis
+    participant B as Worker B
+    A->>R: SET lock token NX PX 30000
+    R-->>A: OK
+    B->>R: SET lock NX
+    R-->>B: nil
+    A->>A: work + fencing token
+    A->>R: release only if token matches
 ```
 
 ### M12. How do you handle duplicate and out-of-order events?
@@ -384,10 +330,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Ev["Event stream"] --> Dedup["Dedupe by event id"]
+    Dedup --> Ord["Order by key partition + version check"]
+    Ord -->|"Old version"| Drop["Ignore / park"]
+    Ord -->|"Next version"| Apply["Apply"]
 ```
 
 ### M13. How do you trace a request across microservices?
@@ -396,20 +342,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    GW["Gateway: traceparent"] --> S1["Service A span"]
+    S1 --> K["Kafka headers carry context"]
+    K --> S2["Service B span"]
+    S1 --> Col["OTel Collector"]
+    S2 --> Col
+    Col --> UI["Trace UI + log correlation by trace_id"]
 ```
 
 ### M14. What is a distributed monolith, and how do you spot one?
@@ -419,9 +358,14 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Sym["Signs"] --> A["Lockstep deploys"]
+    Sym --> B["Shared database"]
+    Sym --> C["Long sync call chains"]
+    Sym --> D["Chatty cross-service calls"]
+    A --> Fix["Merge or re-draw boundaries"]
+    B --> Fix
+    C --> Fix
+    D --> Fix
 ```
 
 ---
@@ -448,18 +392,19 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
+    participant S as Saga
+    participant I as Inventory
+    participant P as Payment
+    participant T as Ticket
+    S->>I: Hold seats (TTL)
+    S->>P: Charge
+    alt payment fails
+        S->>I: Release seats
+    else ok
+        S->>T: Issue tickets
+        T--xS: Fail
+        S->>P: Refund
+        S->>I: Release seats
     end
 ```
 
@@ -497,20 +442,11 @@ public class RefundWorkflowImpl implements RefundWorkflow {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Wf["Workflow code (deterministic)"] --> Temp["Temporal: durable state + timers"]
+    Temp --> Act1["Activity: reserve (retry)"]
+    Temp --> Act2["Activity: charge (retry)"]
+    Act2 -->|"failure"| Comp["Compensation activities"]
 ```
 
 ### A3. Implement CQRS with Kafka projections: consistency and rebuilds
@@ -520,10 +456,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Cmd["Write side"] --> K["Kafka topic (events)"]
+    K --> Proj["Projector (idempotent)"]
+    Proj --> RM[("Read store")]
+    Reb["Rebuild: replay from offset 0 into new store, then swap"] -.-> Proj
+    Lag["Eventual: expose lag, read-your-writes via version token"] -.-> RM
 ```
 
 ### A4. Modernization assessment: monolith to microservices or cloud-native. Walk me through it ✅
@@ -533,12 +470,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
-    GW --> BFF["BFF Aggregator"]
-    BFF -->|"Orders Context"| S1["Orders Service + DB"]
-    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
-    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
-    Kafka -.->|"Subscribe"| S2
+    A["Assess: domains, coupling, data, team skills"] --> B["Prioritize by value + risk"]
+    B --> C["Strangler slices + CDC"]
+    C --> D["Platform: CI/CD, observability, IaC"]
+    D --> E["Measure: DORA, cost, SLOs"]
 ```
 
 ### A5. How do you guarantee "exactly-once" in an event-driven system?
@@ -548,12 +483,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Prod["Producer: idempotent, acks=all"] --> Br["Kafka"]
+    Br --> Cons["Consumer: dedupe + transactional write of result + offset"]
+    Cons --> Eff["Effectively-once outcome"]
+    Note["Exactly-once = at-least-once + idempotent processing"] -.-> Cons
 ```
 
 ### A6. Designing for partial failure: what happens when Kafka itself is down?
@@ -563,10 +496,10 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Down["Kafka unavailable"] --> Buf["Outbox keeps events in DB"]
+    Buf --> Back["Backlog drains on recovery"]
+    Down --> Deg["Degrade: sync fallback, queue locally, shed non-critical"]
+    Back --> Lag["Watch consumer lag + replay"]
 ```
 
 ### A7. Microservice versioning and backward compatibility across services and events
@@ -576,10 +509,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Pub["Publisher v2"] --> Add["Additive changes only, optional fields"]
+    Add --> Reg["Schema registry: BACKWARD / FULL"]
+    Reg --> Old["Old consumers keep working"]
+    Brk["Breaking change: new versioned topic / endpoint"] -.-> Pub
 ```
 
 ### A8. When would you NOT use microservices? Decisions that could have been better ✅
@@ -588,20 +521,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Q{"Do you need microservices?"} -->|"Small team, unclear domain"| Mod["Modular monolith"]
+    Q -->|"Independent scaling + teams + clear boundaries"| MS["Microservices"]
+    Mod --> Les["Lesson: premature splitting -> distributed monolith"]
 ```
 
 ### A9. Service granularity: how small is too small?
@@ -611,12 +534,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Client["Web / Mobile"] --> GW["API Gateway (AuthN + Rate Limit)"]
-    GW --> BFF["BFF Aggregator"]
-    BFF -->|"Orders Context"| S1["Orders Service + DB"]
-    BFF -->|"Inventory Context"| S2["Inventory Service + DB"]
-    S1 -.->|"Async Domain Event"| Kafka["Kafka"]
-    Kafka -.->|"Subscribe"| S2
+    Big["Too coarse: team bottleneck, scale all"] --> Right["Right size: one team, one business capability, owns data"]
+    Tiny["Too fine: chatty calls, many deploys"] --> Right
+    Right --> Test["Test: can deploy alone, change reasons are few"]
 ```
 
 ### A10. How do you design a highly concurrent reservation system (seats, inventory, slots) generically?
@@ -626,8 +546,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Req["Reserve seat"] --> Cache["Redis atomic hold: SET NX PX"]
+    Cache --> DB["DB: unique(seat, show) or optimistic version"]
+    DB --> Pay["Confirm on payment"]
+    TTL["TTL expiry releases hold"] -.-> Cache
+    Queue["Waiting room smooths peaks"] -.-> Req
 ```

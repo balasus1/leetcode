@@ -22,10 +22,10 @@
 
 ```mermaid
 flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+    Q{"Data shape + access"} -->|"Relational, joins, transactions"| SQL["SQL (PostgreSQL)"]
+    Q -->|"Key-value, massive scale"| KV["DynamoDB / Redis"]
+    Q -->|"Documents, flexible schema"| Doc["MongoDB"]
+    Q -->|"Search / analytics"| Srch["OpenSearch"]
 ```
 
 ### DB-B2. ACID vs BASE?
@@ -34,11 +34,9 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    ACID["ACID: atomic, consistent, isolated, durable"] --> Strict["Money, inventory"]
+    BASE["BASE: basically available, soft state, eventual"] --> Scale["Scale, availability"]
 ```
 
 ### DB-B3. What index types do you use?
@@ -48,8 +46,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    BT["B-tree: default, range + equality"] --> U1["Most queries"]
+    Hash["Hash: equality only"] --> U2["Exact lookups"]
+    GIN["GIN: JSONB, arrays, full text"] --> U3["Contains queries"]
+    Part["Partial / covering indexes"] --> U4["Smaller, index-only scans"]
 ```
 
 ### DB-B4. Transaction isolation levels and anomalies?
@@ -58,11 +58,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+flowchart TD
+    RU["Read uncommitted"] --> RC["Read committed: no dirty reads"]
+    RC --> RR["Repeatable read: no non-repeatable reads"]
+    RR --> Ser["Serializable: no phantoms / write skew, retries needed"]
 ```
 
 ### DB-B5. Normalization vs denormalization?
@@ -72,8 +71,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    N["Normalize: no duplication, integrity"] --> W["Write-heavy OLTP"]
+    D["Denormalize: duplicate for fast reads"] --> R["Read models, reporting"]
+    R --> Sync["Keep in sync via events"]
 ```
 
 
@@ -84,11 +84,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    App["Many pods"] --> Pool["Pool size = (cores x 2) + spindles"]
+    Pool --> DB[("Database max_connections")]
+    Proxy["PgBouncer / RDS Proxy multiplexing"] -.-> DB
 ```
 
 ### DB-B7. Optimistic vs pessimistic locking (concept)?
@@ -98,10 +96,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    Opt["Optimistic: version check at commit"] --> Low["Low contention, retry on conflict"]
+    Pes["Pessimistic: row lock FOR UPDATE"] --> High["High contention, short critical section"]
 ```
 
 ---
@@ -115,10 +111,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    Worker["Worker polls due triggers"] --> Lock["SELECT ... FOR UPDATE SKIP LOCKED"]
+    Lock --> Run["Run job once"]
+    Run --> Upd["Update state in same tx"]
+    Better["Change: partition triggers, shorter locks, lease with heartbeat"] -.-> Lock
 ```
 
 ### DB-M2. How do you read an EXPLAIN ANALYZE plan? ✅
@@ -127,11 +123,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+flowchart TD
+    Plan["EXPLAIN (ANALYZE, BUFFERS)"] --> Scan{"Seq Scan on big table?"}
+    Scan -->|"Yes"| Idx["Add / fix index"]
+    Plan --> Est["Estimated vs actual rows far apart?"]
+    Est --> Stat["ANALYZE / extended stats"]
+    Plan --> Buf["Shared hit vs read: I/O cost"]
 ```
 
 ### DB-M3. Table partitioning in PostgreSQL: when and how? ✅
@@ -152,10 +149,9 @@ CREATE INDEX ON interactions_2026_11 (client_id, occurred_at DESC);
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Big["Huge table"] --> Part["Range / list partitions by date or tenant"]
+    Part --> Prune["Partition pruning on queries"]
+    Part --> Drop["Drop old partition = instant retention"]
 ```
 
 ### DB-M4. Sharding: strategies and pitfalls?
@@ -165,11 +161,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    Key["Shard key"] --> H["Hash: even, no range scans"]
+    Key --> R["Range: scans easy, hotspots"]
+    Key --> D["Directory: flexible, lookup cost"]
+    Pit["Pitfalls: cross-shard joins, resharding, hot keys"] -.-> Key
 ```
 
 ### DB-M5. Redis: what do you use it for, and what are the risks? ✅
@@ -178,11 +173,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Redis["Redis"] --> U1["Cache"]
+    Redis --> U2["Rate limits + locks"]
+    Redis --> U3["Sessions, leaderboards"]
+    Risk["Risks: eviction, persistence gaps, hot keys, failover"] -.-> Redis
 ```
 
 ### DB-M6. Zero-downtime schema migrations?
@@ -192,13 +187,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    P1["1. EXPAND
-Add nullable new_col"] --> P2["2. DUAL-WRITE
-Write old + new, Backfill"]
-    P2 --> P3["3. SWITCH READS
-Verify parity"]
-    P3 --> P4["4. CONTRACT
-Drop old_col, Add NOT NULL"]
+    E["Expand: add column / table (backward compatible)"] --> M["Migrate: dual write + backfill"]
+    M --> S["Switch reads"]
+    S --> C["Contract: drop old"]
 ```
 
 ### DB-M7. Read replicas: what problems do they introduce?
@@ -208,9 +199,10 @@ Drop old_col, Add NOT NULL"]
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    W["Writes -> primary"] --> Rep["Async replication"]
+    Rep --> R["Read replicas"]
+    R --> Lag["Problem: replica lag, stale reads"]
+    Lag --> Fix["Read-your-writes: route to primary or version token"]
 ```
 
 ### DB-M8. OpenSearch/Elasticsearch: when, and how do you keep it in sync?
@@ -220,9 +212,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Search Query"] -->|"Prefix < 50ms"| Trie["Redis / In-Memory Trie Top-K"]
-    Q -->|"Full-Text"| Coord["OpenSearch Coordinator"]
-    Coord -->|"Scatter-Gather"| Shards["Inverted Index + Vector Shards"]
+    DB[("Source of truth")] --> CDC["CDC / outbox"]
+    CDC --> K["Kafka"]
+    K --> Idx["Indexer -> OpenSearch"]
+    Q["Search + facets + relevance"] --> Idx
+    Reindex["Reindex via alias swap"] -.-> Idx
 ```
 
 ### DB-M9. Hadoop lakehouse (HBase/Hive) on your resume: what would you do today? ✅
@@ -232,11 +226,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Old["HDFS + HBase + Hive"] --> Now["S3 + Iceberg / Delta tables"]
+    Now --> Eng["Spark / Trino / Athena"]
+    Now --> Gov["Lake Formation governance"]
 ```
 
 ### DB-M10. How would you store time-series or audit data at scale?
@@ -246,10 +238,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Ev["Audit / time-series events"] --> K["Kafka"]
+    K --> Hot["Hot: TimescaleDB / ClickHouse"]
+    K --> Cold["Cold: S3 Parquet, partitioned by date"]
+    Hot --> Ret["Retention + downsampling"]
 ```
 
 ---
@@ -282,10 +274,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P["Producers"] --> T["Topic"]
+    T --> P0["Partition 0"]
+    T --> P1["Partition 1"]
+    P0 --> CG["Consumer group: one consumer per partition"]
+    P1 --> CG
+    Br["Brokers replicate partitions"] -.-> T
 ```
 
 ### K-B2. How does Kafka guarantee ordering?
@@ -295,10 +289,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Key["Key = client id"] --> Hash["hash(key) % partitions"]
+    Hash --> One["Same partition"]
+    One --> Ord["Order guaranteed within partition only"]
 ```
 
 ### K-B3. Delivery semantics?
@@ -308,9 +301,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    AMO["At most once: commit then process"] --> Loss["May lose"]
+    ALO["At least once: process then commit"] --> Dup["May duplicate: idempotent consumer"]
+    EO["Exactly once: transactions + idempotence"] --> Ok["Within Kafka scope"]
 ```
 
 ### K-B4. Durability settings you always set?
@@ -320,10 +313,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    P["Producer: acks=all, idempotence"] --> B["Topic RF=3, min.insync.replicas=2"]
+    B --> U["unclean.leader.election=false"]
+    U --> Safe["No acknowledged write lost"]
 ```
 
 ### K-B5. What is a consumer group rebalance?
@@ -332,13 +324,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+sequenceDiagram
+    participant C1 as Consumer 1
+    participant G as Group coordinator
+    participant C2 as Consumer 2 (joins)
+    C2->>G: JoinGroup
+    G-->>C1: Rebalance: revoke partitions
+    G-->>C2: Assign partitions
+    Note over C1,C2: Cooperative sticky + static membership shrink the pause
 ```
 
 ### K-B6. Log compaction: what is it for?
@@ -374,12 +367,10 @@ public void dlt(PaymentEvent e, @Header(KafkaHeaders.EXCEPTION_MESSAGE) String e
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Msg["Message"] --> Cons["Consumer"]
+    Cons -->|"Transient error"| Retry["Retry topic with backoff"]
+    Retry --> Cons
+    Cons -->|"Poison / exhausted"| DLQ["DLQ + alert + replay tool"]
 ```
 
 ### K-M2. How do you design idempotent consumers? ✅
@@ -389,12 +380,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Ev["Event with id"] --> Chk{"processed_events has id?"}
+    Chk -->|"No"| Do["Apply + insert id in same tx"]
+    Chk -->|"Yes"| Skip["Skip"]
 ```
 
 ### K-M3. How many partitions should a topic have?
@@ -404,10 +392,9 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Tgt["Target throughput"] --> Calc["partitions = max(T/producer, T/consumer)"]
+    Calc --> Head["+ headroom for growth"]
+    Head --> Cap["Limits: more partitions = more files + rebalance cost"]
 ```
 
 ### K-M4. Schema evolution with a schema registry?
@@ -417,10 +404,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Prod["Producer"] --> SR["Schema Registry"]
+    SR -->|"Compatibility check BACKWARD / FULL"| Ok["Register v2"]
+    Ok --> Cons["Consumers read by schema id"]
 ```
 
 ### K-M5. Kafka transactions and exactly-once: how do they work?
@@ -429,13 +415,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant P as Producer (transactional.id)
+    participant K as Kafka
+    participant C as Consumer (read_committed)
+    P->>K: beginTransaction
+    P->>K: send to topics + offsets
+    P->>K: commitTransaction
+    K-->>C: committed records only
 ```
 
 ### K-M6. CDC with Debezium: why and how?
@@ -445,11 +432,10 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    DB[("DB WAL / binlog")] --> Deb["Debezium connector"]
+    Deb --> K["Kafka topics"]
+    K --> Down["Consumers, search, cache"]
+    Why["No dual writes, low latency, full history"] -.-> Deb
 ```
 
 ### K-M7. Kafka Streams vs Flink vs Spark Structured Streaming? ✅
@@ -459,11 +445,9 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    KS["Kafka Streams: library, stateful apps in JVM"] --> U1["Event-driven microservices"]
+    Fl["Flink: cluster, event-time, large state"] --> U2["Complex real-time analytics"]
+    Sp["Spark Structured Streaming: micro-batch"] --> U3["Unified batch + stream"]
 ```
 
 ### K-M8. How do you monitor Kafka?
@@ -473,10 +457,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    B["Kafka"] --> Lag["Consumer lag"]
+    B --> URP["Under-replicated partitions"]
+    B --> Req["Request latency + ISR shrink"]
+    Lag --> Al["Alerts: Prometheus + Burrow / CloudWatch"]
+    URP --> Al
+    Req --> Al
 ```
 
 ### K-M9. Kafka security?
@@ -486,10 +472,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    C["Client"] --> TLS["TLS encryption"]
+    TLS --> Auth["SASL / mTLS / IAM auth"]
+    Auth --> ACL["ACLs per topic + group"]
+    ACL --> Aud["Audit logs"]
 ```
 
 ### K-M10. Kafka consumer processing slower than production: what do you do?
@@ -498,11 +484,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+flowchart TD
+    Lag["Lag growing"] --> Cheap["Optimize handler, batch, async I/O"]
+    Lag --> Scale["Add consumers up to partition count"]
+    Lag --> Part["Increase partitions if needed"]
+    Lag --> Shed["Backpressure / pause + DLQ slow keys"]
 ```
 
 ### K-A1. Design the Kafka topology for the scheduler's dual channel ✅
@@ -512,10 +498,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Ctl["Job command"] --> Rest["REST (primary)"]
+    Ctl -->|"Breaker open"| Kafka["Kafka topic keyed by job id"]
+    Kafka --> W["Worker (idempotent)"]
+    Rest --> W
 ```
 
 ### K-A2. 7,000 msgs/s with per-client ordering: design it on Kafka today ✅
@@ -525,10 +511,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    In["7,000 msg/s"] --> Key["Key = client id"]
+    Key --> Parts["48-64 partitions"]
+    Parts --> CG["Consumer group sized to partitions"]
+    CG --> Ord["Per-client order preserved"]
 ```
 
 ### K-A3. Kafka vs a database outbox poller vs CDC for event publishing: trade-offs?
@@ -538,11 +524,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Poll["DB outbox poller: simple, polling lag"] --> A["Small scale"]
+    CDC["CDC (Debezium): low latency, ops complexity"] --> B["Scale + many consumers"]
+    Direct["Publish directly: dual-write risk"] --> C["Avoid"]
 ```
 
 ### K-A4. Kafka decisions that could be better ✅
@@ -552,10 +536,8 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Past["Earlier Kafka choices"] --> Gap["Too few partitions, weak schema governance"]
+    Gap --> Now["Capacity planning, schema registry, DLQ standards"]
 ```
 
 ---
@@ -569,11 +551,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+    P["Producer"] --> Ex["Exchange (direct / topic / fanout)"]
+    Ex -->|"binding key"| Q["Queue"]
+    Q --> C["Consumer"]
+    Ex --> Q2["Queue 2"]
 ```
 
 ### R-B2. Acks, prefetch and reliability in RabbitMQ?
@@ -583,11 +564,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+    Q["Queue"] --> Pre["Prefetch N"]
+    Pre --> C["Consumer"]
+    C -->|"ack after processing"| Q
+    C -.->|"nack / crash: requeue"| Q
+    Pub["Publisher confirms + durable queues"] -.-> Q
 ```
 
 ### R-B3. Dead-lettering and delayed retry in RabbitMQ?
@@ -597,12 +578,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Q["Work queue"] -->|"reject / TTL expire"| DLX["Dead-letter exchange"]
+    DLX --> DLQ["DLQ"]
+    DLQ -->|"TTL then route back"| Q
+    Note["Delayed retry = DLQ with message TTL"] -.-> DLQ
 ```
 
 ### R-B4. Where does RabbitMQ fit better than Kafka?
@@ -612,10 +591,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    R["RabbitMQ: smart broker, routing, task queues, low latency"] --> U1["Work distribution, RPC, complex routing"]
+    K["Kafka: log, replay, huge throughput"] --> U2["Event streaming, analytics"]
 ```
 
 ### R-M1. Kafka vs RabbitMQ vs SQS/SNS vs EventBridge vs ActiveMQ: decision matrix
@@ -636,12 +613,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+flowchart TD
+    Q{"Need"} -->|"Replay + stream processing"| K["Kafka"]
+    Q -->|"Routing + task queues"| R["RabbitMQ"]
+    Q -->|"Serverless simple queue"| SQS["SQS (+ SNS fanout)"]
+    Q -->|"SaaS / AWS event routing"| EB["EventBridge"]
+    Q -->|"JMS legacy"| AMQ["ActiveMQ"]
 ```
 
 ### R-M2. How do you guarantee ordering in RabbitMQ?
@@ -651,11 +628,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+    Ord["Order needed"] --> One["Single queue + single consumer"]
+    Ord --> Hash["Consistent-hash exchange -> N queues, 1 consumer each"]
+    Ord --> Pre["prefetch=1, no requeue reordering"]
 ```
 
 ### R-M3. Spring AMQP essentials?
@@ -674,8 +649,10 @@ public void send(NotificationCommand cmd) { dispatcher.send(cmd); }   // idempot
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Tpl["RabbitTemplate send"] --> Ex["Exchange"]
+    Ex --> Q["Queue"]
+    Q --> L["@RabbitListener"]
+    L --> Err["Retry + recoverer to DLQ"]
 ```
 
 ### R-M4. Messaging anti-patterns you've seen?
@@ -685,12 +662,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    AP["Anti-patterns"] --> A["Shared DB via queue"]
+    AP --> B["Giant messages"]
+    AP --> C["No idempotency / DLQ"]
+    AP --> D["Using queue as request/response everywhere"]
 ```
 
 ### R-M5. When would you pick SQS over Kafka on AWS?
@@ -700,9 +675,7 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+    Need["AWS, simple async, no ops"] --> SQS["SQS: managed, DLQ, scale-to-zero"]
+    Need2["Replay, ordering at scale, stream joins"] --> K["Kafka / MSK"]
+    SQS --> Pick["Pick SQS unless you need log semantics"]
 ```

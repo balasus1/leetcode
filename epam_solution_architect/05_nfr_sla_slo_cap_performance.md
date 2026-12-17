@@ -19,9 +19,12 @@
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    NFR["NFRs"] --> P["Performance: p95/p99, throughput"]
+    NFR --> A["Availability + resilience"]
+    NFR --> S["Security + compliance"]
+    NFR --> C["Scalability + capacity"]
+    NFR --> O["Observability + operability"]
+    NFR --> Co["Cost"]
 ```
 
 
@@ -32,10 +35,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    SLI["SLI: what you measure (good / total)"] --> SLO["SLO: internal target, e.g. 99.9%"]
+    SLO --> SLA["SLA: customer contract + penalties"]
+    SLO --> EB["Error budget = 1 - SLO"]
 ```
 
 ### B3. What does "four nines" mean in downtime?
@@ -45,8 +47,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    N2["99% = 3.65 days / year"] --> N3["99.9% = 8.76 h"]
+    N3 --> N4["99.99% = 52.6 min"]
+    N4 --> N5["99.999% = 5.26 min"]
+    N4 --> Cost["Each extra nine costs far more: redundancy, automation, ops"]
 ```
 
 ### B4. RTO vs RPO?
@@ -55,15 +59,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Fail["Incident"] --> RPO["RPO: how much data loss is acceptable (backup / replication gap)"]
+    Fail --> RTO["RTO: how long until service is back"]
+    RPO --> D1["Drives replication choice"]
+    RTO --> D2["Drives DR pattern + automation"]
 ```
 
 ### B5. What does the CAP theorem say?
@@ -73,11 +73,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+    CAP["During a partition choose"] -->|"C"| CP["Reject / wait: consistent"]
+    CAP -->|"A"| AP["Serve possibly stale: available"]
+    Note["No partition: you can have both; trade latency instead (PACELC)"] -.-> CAP
 ```
 
 ### B6. Horizontal vs vertical scaling?
@@ -87,11 +85,9 @@ Async Replica vs Sync Quorum"]
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    H["Horizontal: add instances"] --> Pro["Elastic, HA, needs stateless / sharding"]
+    V["Vertical: bigger instance"] --> Pro2["Simple, hits ceiling, single failure domain"]
+    Pro --> Rule["Scale out stateless tier, scale up DB first"]
 ```
 
 ### B7. Why P95/P99 rather than average latency?
@@ -101,9 +97,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+    Avg["Average hides tails"] --> Bad["Fast 95% mask slow 5%"]
+    P99["p99 = what your unluckiest 1% feel"] --> Real["Users + fan-out calls hit tails often"]
+    Real --> SLO["Set SLOs on p95 / p99"]
 ```
 
 ### B8. Availability vs reliability vs resilience?
@@ -113,8 +109,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Avail["Availability: is it up?"] --> Rel["Reliability: does it work correctly over time?"]
+    Rel --> Res["Resilience: does it recover from failure?"]
+    Res --> Tools["Redundancy, timeouts, retries, bulkheads, chaos"]
 ```
 
 
@@ -124,12 +121,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Fail["Dependency down / overloaded"] --> Deg["Degrade: serve cache, hide recs, queue writes"]
+    Deg --> Core["Core journey stays up"]
+    Shed["Load shedding with 429 for low priority"] -.-> Deg
 ```
 
 ---
@@ -143,10 +138,10 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Req["NFR with number"] --> Test["Automated perf / chaos test in CI"]
+    Test --> Gate["Pipeline gate"]
+    Gate --> Prod["SLO dashboards + alerts"]
+    Prod --> Rev["Review misses in post-incident"]
 ```
 
 ### M2. Error budgets and burn-rate alerting?
@@ -164,11 +159,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+flowchart TD
+    Burn["Burn rate = error rate / (1 - SLO)"] --> F["Fast: 14.4x on 5m + 1h -> page"]
+    Burn --> S["Slow: 6x on 30m + 6h -> page"]
+    Burn --> T["1x on 6h + 3d -> ticket"]
+    F --> Policy["Budget policy: freeze releases when exhausted"]
 ```
 
 ### M3. Explain PACELC and why it's more practical than CAP.
@@ -177,12 +172,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+flowchart LR
+    P{"Partition?"} -->|"Yes"| PA["Choose A or C"]
+    P -->|"No"| EL{"Else: latency vs consistency"}
+    EL --> Lat["Low latency (async replicas, stale reads)"]
+    EL --> Cons["Strong consistency (sync, higher latency)"]
 ```
 
 ### M4. Consistency models you design with?
@@ -191,12 +185,11 @@ Async Replica vs Sync Quorum"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+flowchart LR
+    Strong["Linearizable: latest always"] --> Ex1["Balances, locks"]
+    Seq["Causal / read-your-writes"] --> Ex2["User profile, carts"]
+    Ev["Eventual"] --> Ex3["Feeds, analytics, caches"]
+    Pick["Pick weakest model that keeps business invariants"] -.-> Seq
 ```
 
 ### M5. Designing HA within a region on Kubernetes/OpenShift or AWS ✅
@@ -205,11 +198,14 @@ Async Replica vs Sync Quorum"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+flowchart TD
+    LB["Load balancer"] --> A1["AZ-a pods"]
+    LB --> A2["AZ-b pods"]
+    LB --> A3["AZ-c pods"]
+    A1 --> DB[("Multi-AZ primary + standby")]
+    A2 --> DB
+    A3 --> DB
+    Spread["topologySpread + PDB + probes"] -.-> A1
 ```
 
 ### M6. DR strategies, and how you choose?
@@ -227,15 +223,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    BR["Backup + restore (hours)"] --> PL["Pilot light (tens of min)"]
+    PL --> WS["Warm standby (minutes)"]
+    WS --> AA["Active-active (seconds, highest cost)"]
+    Pick["Pick by RTO / RPO vs cost"] -.-> WS
 ```
 
 ### M7. Capacity planning: do the math for the ticketing peak.
@@ -245,9 +237,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Peak["Peak 50k users x 2 req/s"] --> RPS["~100k rps"]
+    RPS --> Per["Per-pod capacity (e.g. 500 rps)"]
+    Per --> Pods["Pods = 100k / 500 x 1.3 headroom"]
+    Pods --> DB["DB connections + cache hit ratio check"]
 ```
 
 ### M8. Caching strategies and their failure modes?
@@ -257,13 +250,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Cache["Cache-aside / write-through / write-behind"] --> Fail["Failure modes"]
+    Fail --> S["Stampede: single-flight + jitter"]
+    Fail --> P["Penetration: bloom filter / negative cache"]
+    Fail --> St["Stale data: TTL + event invalidation"]
 ```
 
 ### M9. Database scaling options in order?
@@ -273,11 +263,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    S1["1. Index + query tuning"] --> S2["2. Caching"]
+    S2 --> S3["3. Read replicas"]
+    S3 --> S4["4. Partitioning"]
+    S4 --> S5["5. Sharding (last)"]
 ```
 
 ### M10. How do you run a load test that actually tells you something? ✅
@@ -287,9 +276,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Model["Realistic workload model + data"] --> Env["Prod-like environment"]
+    Env --> Ramp["Ramp, soak, spike tests"]
+    Ramp --> Obs["Observe p99, saturation, errors"]
+    Obs --> Find["Find knee point + bottleneck"]
+    Find --> Fix["Fix, retest"]
 ```
 
 
@@ -300,9 +291,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Budget["Perf budget: LCP < 2.5 s, INP < 200 ms"] --> Tech["Code split, CDN, image optimize, SSR/RSC"]
+    Tech --> RUM["Real-user monitoring"]
+    RUM --> CI["Lighthouse CI gate"]
 ```
 
 
@@ -313,10 +304,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    App["Structured logs + metrics + traces (OTel)"] --> Col["Collector"]
+    Col --> L["Logs"]
+    Col --> M["Metrics + SLOs"]
+    Col --> T["Traces"]
+    L --> Corr["Correlated by trace_id"]
+    M --> Corr
+    T --> Corr
 ```
 
 ---
@@ -329,15 +323,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Users["Users"] --> R53["Latency routing"]
+    R53 --> R1["Region 1"]
+    R53 --> R2["Region 2"]
+    R1 <-->|"Async replication"| R2
+    CP["CP: payments, inventory (single writer region)"] -.-> R1
+    AP["AP: catalog, sessions (multi-writer)"] -.-> R2
 ```
 
 ### A2. End-to-end performance tuning case: from symptom to proof ✅
@@ -347,9 +339,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Sym["Symptom"] --> Base["Baseline + hypothesis"]
+    Base --> Prof["Profile / trace"]
+    Prof --> Change["One change at a time"]
+    Change --> Proof["Re-run load test: before vs after numbers"]
 ```
 
 
@@ -367,9 +360,9 @@ static final ArchRule domain_is_framework_free =
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    NFR["NFR: latency, coupling, security rule"] --> FF["Fitness function (ArchUnit, perf test, SAST)"]
+    FF --> CI["Runs in CI"]
+    CI --> Fail["Build fails on violation"]
 ```
 
 
@@ -380,10 +373,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    X10["10x traffic"] --> W["Find first wall: DB, hot keys, fan-out"]
+    W --> C["Cache + async + partition"]
+    C --> A["Autoscale + capacity tests"]
+    A --> Cost["Watch cost per request"]
 ```
 
 ### A5. Chaos engineering: how do you introduce it safely?
@@ -393,9 +386,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    H["Hypothesis + steady state"] --> Small["Smallest blast radius first"]
+    Small --> Stop["Automatic stop conditions"]
+    Stop --> Learn["Fix gaps, widen scope"]
 ```
 
 ### A6. How do you balance consistency, latency and cost in a data-store decision?
@@ -405,9 +398,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Need["Data-store decision"] --> C["Consistency need"]
+    Need --> L["Latency target"]
+    Need --> K["Cost"]
+    C --> Pick["Choose store + replication mode"]
+    L --> Pick
+    K --> Pick
 ```
 
 
@@ -418,12 +414,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Fan["Request fans out to 20 services"] --> Tail["p99 of whole = worst of many"]
+    Tail --> Fix["Hedged requests, timeouts, caching, fewer hops, async"]
 ```
 
 ### A8. NFR decisions that could have been better ✅

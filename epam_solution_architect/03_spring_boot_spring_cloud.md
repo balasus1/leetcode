@@ -21,10 +21,9 @@
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Cfg["@Configuration / @Component definitions"] --> Ctx["ApplicationContext (IoC container)"]
+    Ctx -->|"creates + wires"| Bean["Beans with injected dependencies (DI)"]
+    Bean --> Win["Loose coupling, easy testing, swap implementations"]
 ```
 
 ### B2. What are the bean scopes?
@@ -33,20 +32,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sing["singleton (default): one per container"] --> Use1["Stateless services"]
+    Proto["prototype: new per injection"] --> Use2["Stateful helpers"]
+    Web["request / session / application"] --> Use3["Web-scoped state"]
+    Trap["Injecting prototype into singleton: use ObjectProvider"] -.-> Proto
 ```
 
 ### B3. `@Component` vs `@Bean` vs `@Configuration`?
@@ -56,10 +46,10 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Comp["@Component: scanned class"] --> Scan["Component scan"]
+    Bean["@Bean: method returns object (third-party types)"] --> Reg["Registered bean"]
+    Conf["@Configuration: CGLIB-proxied factory class"] --> Bean
+    Scan --> Reg
 ```
 
 ### B4. How does Spring Boot auto-configuration work?
@@ -69,8 +59,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    App["@SpringBootApplication"] --> Imp["AutoConfiguration.imports"]
+    Imp --> Cond{"@Conditional: class on classpath? property? bean missing?"}
+    Cond -->|"Yes"| Cfg["Register default beans"]
+    Cond -->|"No"| Skip["Skip"]
+    User["Your own bean wins (@ConditionalOnMissingBean)"] -.-> Cond
 ```
 
 ### B5. Profiles and externalized configuration: what's the precedence?
@@ -79,12 +72,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+flowchart TD
+    A["1. Command-line args"] --> B["2. Env vars / SPRING_APPLICATION_JSON"]
+    B --> C["3. application-{profile}.yml"]
+    C --> D["4. application.yml"]
+    D --> E["5. @PropertySource / defaults"]
+    Note["Higher wins; secrets from Vault / Secrets Manager, not files"] -.-> B
 ```
 
 ### B6. How do you handle errors globally in a REST API?
@@ -107,9 +100,9 @@ class ApiErrors {
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Ctl["Controller throws DomainException"] --> Adv["@RestControllerAdvice"]
+    Adv --> PD["RFC 7807 ProblemDetail: type, title, status, traceId"]
+    PD --> Cli["Consistent JSON errors, no stack traces"]
 ```
 
 ### B7. What is Spring Boot Actuator, and what do you expose?
@@ -118,11 +111,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Act["Actuator"] --> H["/health liveness + readiness"]
+    Act --> M["/metrics -> Micrometer -> Prometheus"]
+    Act --> I["/info, /loggers, /threaddump"]
+    Sec["Expose few endpoints on a separate port, secured"] -.-> Act
 ```
 
 ### B8. `@RestController` vs `@Controller`; how are requests mapped?
@@ -132,8 +125,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Req["HTTP request"] --> DS["DispatcherServlet"]
+    DS --> HM["HandlerMapping: @GetMapping paths"]
+    HM --> Ctl["@RestController method"]
+    Ctl --> Conv["HttpMessageConverter -> JSON"]
+    Conv --> Res["Response"]
+    VC["@Controller returns view name"] -.-> DS
 ```
 
 ### B9. How does bean validation work?
@@ -143,8 +140,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Dto["Request DTO with @NotBlank, @Size, @Email"] --> V["@Valid in controller"]
+    V --> Val["Hibernate Validator"]
+    Val -->|"Violations"| Ex["MethodArgumentNotValidException"]
+    Ex --> Adv["@RestControllerAdvice -> 400 ProblemDetail"]
 ```
 
 ### B10. What is Spring Boot DevTools / Testcontainers for local dev?
@@ -154,10 +153,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Dev["DevTools: restart + live reload"] --> Fast["Fast inner loop"]
+    TC["Testcontainers: real Postgres / Kafka"] --> Dep["@ServiceConnection auto-wires"]
+    Dep --> Same["Dev and CI use same containers"]
 ```
 
 ---
@@ -180,11 +178,12 @@ public JobRun claimAndMarkRunning(long jobId) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+flowchart TD
+    Call["Service A.m() @Transactional"] --> Prop{"Propagation"}
+    Prop -->|"REQUIRED"| Join["Join existing tx"]
+    Prop -->|"REQUIRES_NEW"| New["Suspend, start new tx"]
+    Pit["Pitfalls: self-invocation, private method, checked exception no rollback"] -.-> Call
+    Iso["Isolation: READ_COMMITTED default, SERIALIZABLE costly"] -.-> Prop
 ```
 
 ### M2. How does Spring AOP work? JDK proxy vs CGLIB, and its limits?
@@ -204,10 +203,10 @@ class AuditAspect {
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Call["Caller"] --> Proxy["Proxy (JDK if interface, else CGLIB)"]
+    Proxy --> Adv["Advice: @Transactional, @Cacheable, @Async"]
+    Adv --> Tgt["Target bean"]
+    Self["this.method() bypasses proxy"] -.->|"Limit"| Tgt
 ```
 
 ### M3. JPA/Hibernate: the N+1 problem and how you fix it?
@@ -217,8 +216,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Q1["1 query for 100 orders"] --> N["100 extra queries for items (lazy)"]
+    N --> Slow["Latency spike"]
+    Fix1["JOIN FETCH / @EntityGraph"] --> One["1-2 queries"]
+    Fix2["@BatchSize or DTO projection"] --> One
 ```
 
 ### M4. Optimistic vs pessimistic locking in Spring Data? ✅
@@ -237,10 +238,11 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    Opt["Optimistic: @Version column"] --> Chk["Update WHERE version = ?"]
+    Chk -->|"0 rows"| Retry["OptimisticLockException -> retry"]
+    Pes["Pessimistic: SELECT ... FOR UPDATE"] --> Block["Blocks other writers"]
+    Opt --> When1["Low contention"]
+    Pes --> When2["High contention, short tx"]
 ```
 
 ### M5. Caching with Spring: `@Cacheable`, L1/L2, invalidation? ✅
@@ -250,9 +252,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Req["Request"] --> L1["L1 Caffeine"]
+    L1 -->|"miss"| L2["L2 Redis"]
+    L2 -->|"miss"| DB[("Database")]
+    DB --> Fill["Fill caches with TTL + jitter"]
+    Evict["@CacheEvict + event invalidation"] -.-> L2
 ```
 
 ### M6. How do you test Spring Boot apps (slices, Testcontainers, contracts)?
@@ -261,11 +265,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+flowchart TD
+    U["Unit: plain JUnit + Mockito"] --> S["Slices: @WebMvcTest, @DataJpaTest"]
+    S --> I["Integration: @SpringBootTest + Testcontainers"]
+    I --> C["Contract: Pact / Spring Cloud Contract"]
+    C --> E["Few e2e smoke tests"]
 ```
 
 ### M7. Spring MVC vs WebFlux, now that virtual threads exist?
@@ -275,9 +279,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    MVC["Spring MVC + virtual threads"] --> A["Simple blocking code, high concurrency"]
+    WF["WebFlux: reactive, backpressure"] --> B["Streaming, event-heavy, fully non-blocking stack"]
+    A --> Rule["Default to MVC + virtual threads"]
+    B --> Rule2["WebFlux when you need streams / backpressure"]
 ```
 
 ### M8. `RestTemplate` vs `WebClient` vs `RestClient` vs OpenFeign vs HTTP interfaces?
@@ -299,20 +304,12 @@ interface JobClient {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    RT["RestTemplate: maintenance mode"] --> New["Migrate"]
+    RC["RestClient: sync fluent (Boot 3.2+)"] --> New
+    WC["WebClient: reactive / async"] --> New
+    HI["HTTP interface: @HttpExchange declarative"] --> New
+    FG["OpenFeign: Spring Cloud declarative"] --> New
 ```
 
 ### M9. How do you make Spring Boot startup and memory lean?
@@ -322,9 +319,12 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Slow["Slow start + big RAM"] --> L["Lazy init, trim starters"]
+    Slow --> CDS["AppCDS / CRaC"]
+    Slow --> Nat["GraalVM native (when it fits)"]
+    L --> Win["Faster scale-out, lower cost"]
+    CDS --> Win
+    Nat --> Win
 ```
 
 ### M10. How do you schedule work in Spring: `@Scheduled` vs Quartz vs a workflow engine? ✅
@@ -334,10 +334,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["API Trigger"] -->|"Start Workflow"| TS["Temporal Server (Event History)"]
-    TS -->|"Poll Task Queue"| WK["Workflow Worker (Deterministic Replay)"]
-    WK -->|"Dispatch Activity + Retries"| ACT["Activity Worker (Payment / API / LLM)"]
-    ACT -->|"Crash Recovery: Replay History"| WK
+    S["@Scheduled: single node, simple"] --> Ok["Fine for cheap idempotent tasks"]
+    Q["Quartz clustered: DB-backed, misfire policies"] --> Ok2["Many scheduled jobs on K8s"]
+    W["Workflow engine (Temporal): durable, retries, timers"] --> Ok3["Long-running multi-step processes"]
 ```
 
 ### M11. Spring Batch: when do you use it?
@@ -347,10 +346,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Read["ItemReader (chunk)"] --> Proc["ItemProcessor"]
+    Proc --> Write["ItemWriter"]
+    Write --> Repo[("JobRepository: restart + skip")]
+    Use["Use for large, restartable, auditable batch"] -.-> Read
 ```
 
 ### M12. How do you implement idempotent REST endpoints in Spring?
@@ -359,13 +358,18 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant C as Client
+    participant A as Spring API
+    participant S as Idempotency store
+    C->>A: POST /payments (Idempotency-Key K)
+    A->>S: insert K (unique)
+    alt new key
+        A->>A: process, save response
+    else seen
+        S-->>A: stored response
+    end
+    A-->>C: same result on retries
 ```
 
 ---
@@ -464,9 +468,10 @@ public class PlatformAutoConfiguration {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Starter["platform-starter"] --> Auto["AutoConfiguration: tenant filter, audit, metrics"]
+    Auto --> Props["@ConfigurationProperties + conditions"]
+    Props --> Teams["Teams add dependency, get defaults"]
+    Ver["Versioned + changelog + opt-out"] -.-> Starter
 ```
 
 ### A2. Multi-tenancy in Spring/Hibernate: strategies and choice ✅
@@ -476,13 +481,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+    MT{"Multi-tenancy"} -->|"Shared schema + tenant_id"| S1["Cheapest, strongest discipline (Hibernate filter / RLS)"]
+    MT -->|"Schema per tenant"| S2["Balanced isolation"]
+    MT -->|"DB per tenant"| S3["Strongest isolation, highest cost"]
+    S1 --> Res["TenantIdentifierResolver from JWT claim"]
+    S2 --> Res
+    S3 --> Res
 ```
 
 ### A3. Zero-downtime deployments and DB schema changes with Spring Boot
@@ -492,9 +496,11 @@ USING tenant_id = current_setting('app.tenant_id')")]
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    V1["v1 pods running"] --> M1["Expand: add nullable column"]
+    M1 --> V2["Deploy v2 (reads both)"]
+    V2 --> Mig["Backfill data"]
+    Mig --> Con["Contract: drop old column later"]
+    Rolling["Rolling update + readiness probes"] -.-> V2
 ```
 
 ### A4. Event publishing inside Spring transactions: the dual-write problem
@@ -513,11 +519,10 @@ public void confirm(Booking b) {
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Bad["save(entity) then kafka.send()"] --> Risk["Crash between = lost / phantom event"]
+    Good["@Transactional: save + outbox row"] --> Relay["Relay / Debezium publishes"]
+    Relay --> Kafka["Kafka"]
+    Alt["@TransactionalEventListener(AFTER_COMMIT) is still at-most-once"] -.-> Bad
 ```
 
 ### A5. Diagnosing a Spring Boot service slow under load ✅
@@ -526,12 +531,14 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+flowchart TD
+    Slow["Slow under load"] --> Tr["Trace: which span is slow?"]
+    Tr --> DB["DB: slow query / pool wait"]
+    Tr --> Thr["Threads: blocked / pool exhausted"]
+    Tr --> GC["GC pauses"]
+    DB --> Fix["Index, fetch plan, pool size"]
+    Thr --> Fix2["Timeouts, bulkhead, async"]
+    GC --> Fix3["Heap + collector tuning"]
 ```
 
 ### A6. Spring decisions you made that could be better?
@@ -541,10 +548,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Past["Spring choice that hurt"] --> Why["Why: hidden magic, fat starters, shared DB"]
+    Why --> Now["Now: explicit config, thin starters, ADRs"]
 ```
 
 
@@ -555,8 +560,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    API["adapter.in.web (controllers)"] --> App["application: use cases"]
+    App --> Dom["domain: entities, rules"]
+    App --> Port["ports (interfaces)"]
+    Port --> Out["adapter.out: JPA, Kafka, HTTP"]
+    Dom -.->|"No framework imports"| Dom
 ```

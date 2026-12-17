@@ -20,12 +20,11 @@
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+flowchart TD
+    JDK["JDK: javac, jar, jcmd, tools"] --> JRE["JRE: libraries + deployment"]
+    JRE --> JVM["JVM: classloader, JIT, GC, runtime"]
+    Src["Source .java"] -->|"javac"| BC["Bytecode .class"]
+    BC --> JVM
 ```
 
 ### B2. `==` vs `equals()`, and the `hashCode` contract?
@@ -35,9 +34,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ref["a == b"] -->|"Compare Memory Addresses"| Ptr["True Only If Same Object"]
-    Obj["a.equals(b)"] -->|"Logical Value Check"| Hash["Same hashCode Required -> Same HashMap Bucket"]
-    Record["Java record: Auto equals + hashCode + toString"] --> Obj
+    Eq["== compares references"] --> Id["Same object?"]
+    Eq2["equals() compares logical value"] --> Val["Same state?"]
+    Con["Contract: equal objects => equal hashCode"] --> Map["HashMap bucket lookup works"]
 ```
 
 ### B3. Why is `String` immutable?
@@ -59,12 +58,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    AL["ArrayList: array, O(1) get, O(n) middle insert"] --> Use1["Default choice, cache friendly"]
+    LL["LinkedList: nodes, O(1) at ends with iterator"] --> Use2["Rarely wins in practice"]
 ```
 
 ### B5. How does `HashMap` work internally?
@@ -74,11 +69,10 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    Key["key.hashCode() spread"] --> Idx["bucket index"]
+    Idx --> B["Bucket: linked list"]
+    B -->|"8+ collisions"| Tree["Red-black tree"]
+    Load["load factor 0.75 -> resize x2"] -.-> Idx
 ```
 
 ### B6. Checked vs unchecked exceptions? How do you design exception handling?
@@ -87,10 +81,12 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+flowchart TD
+    Ex["Throwable"] --> Err["Error: do not catch"]
+    Ex --> E["Exception"]
+    E --> Chk["Checked: recoverable, caller must handle"]
+    E --> RT["RuntimeException: programming / domain failure"]
+    RT --> Adv["@RestControllerAdvice maps to API errors"]
 ```
 
 ### B7. `final` vs `finally` vs `finalize`?
@@ -100,8 +96,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    F1["final: variable, method, class cannot change"] --> A["Compile-time guard"]
+    F2["finally: block always runs"] --> B["Cleanup (prefer try-with-resources)"]
+    F3["finalize(): deprecated"] --> C["Use Cleaner / AutoCloseable"]
 ```
 
 ### B8. Interface vs abstract class (modern Java)?
@@ -111,8 +108,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    I["Interface: contract, default + static methods, multiple"] --> Cap["Capabilities"]
+    Ab["Abstract class: shared state + partial impl, single"] --> Base["Base type"]
+    Sealed["sealed + records"] --> Model["Closed domain models"]
 ```
 
 ### B9. `Comparable` vs `Comparator`?
@@ -122,8 +120,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Cmp["Comparable: natural order inside class"] --> One["One ordering"]
+    Cr["Comparator: external, composable"] --> Many["comparing().thenComparing()"]
 ```
 
 ### B10. When should you use `Optional`?
@@ -133,8 +131,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Ret["Return type Optional<T>"] --> Good["Absent value in API results"]
+    Bad["Fields, params, collections"] --> No["Avoid: use null-object / overloads"]
+    Good --> Chain["map / orElseThrow, never get()"]
 ```
 
 ### B11. Streams: intermediate vs terminal; `map` vs `flatMap`?
@@ -144,8 +143,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Src["Source"] --> Inter["Intermediate (lazy): filter, map, flatMap"]
+    Inter --> Term["Terminal triggers pipeline: collect, reduce"]
+    Map["map: 1 to 1"] -.-> Inter
+    Flat["flatMap: 1 to many, flattens"] -.-> Inter
 ```
 
 ### B12. What are records? When would you not use them?
@@ -155,9 +156,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ref["a == b"] -->|"Compare Memory Addresses"| Ptr["True Only If Same Object"]
-    Obj["a.equals(b)"] -->|"Logical Value Check"| Hash["Same hashCode Required -> Same HashMap Bucket"]
-    Record["Java record: Auto equals + hashCode + toString"] --> Obj
+    Rec["record Point(int x, int y)"] --> Gen["Final fields, equals, hashCode, toString"]
+    Gen --> Use["DTOs, value objects, sealed hierarchies"]
+    No["Not for JPA entities or mutable state"] -.-> Rec
 ```
 
 ### B13. What's new and useful from Java 11 → 21 for an architect?
@@ -167,9 +168,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    J11["Java 11: HttpClient, var in lambdas"] --> J17["17: records, sealed, text blocks"]
+    J17 --> J21["21: virtual threads, pattern switch, sequenced collections"]
+    J21 --> Arch["Architect impact: simpler code, cheaper concurrency, faster startup"]
 ```
 
 ### B14. Stack vs heap memory?
@@ -178,11 +179,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Stack["Stack: per thread, frames, primitives + refs"] --> Fast["Fast, auto freed"]
+    Heap["Heap: shared, objects, GC managed"] --> GC["Young / Old generations"]
+    Meta["Metaspace: class metadata (native)"] -.-> Heap
 ```
 
 ---
@@ -202,11 +202,9 @@ perTenant.computeIfAbsent(tenantId, t -> new LongAdder()).increment();
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    Put["put: CAS on empty bin"] --> Lock["Contended bin: synchronized on bin head"]
+    Get["get: lock-free volatile read"] --> Fast["Scales with cores"]
+    Tree["Treeify long chains"] -.-> Lock
 ```
 
 ### M2. Explain `volatile`, happens-before and the Java Memory Model.
@@ -215,10 +213,15 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+sequenceDiagram
+    participant W as Writer thread
+    participant M as Memory
+    participant R as Reader thread
+    W->>M: write data
+    W->>M: volatile write flag=true
+    R->>M: volatile read flag
+    M-->>R: true (happens-before)
+    R->>M: read data: guaranteed visible
 ```
 
 ### M3. `synchronized` vs `ReentrantLock` vs `ReadWriteLock` vs `StampedLock`?
@@ -228,9 +231,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+    Need{"Need"} -->|"Simple mutual exclusion"| S["synchronized"]
+    Need -->|"tryLock, timeout, fairness, conditions"| RL["ReentrantLock"]
+    Need -->|"Read heavy"| RW["ReadWriteLock"]
+    Need -->|"Optimistic reads, very hot"| SL["StampedLock"]
 ```
 
 ### M4. How do you size thread pools?
@@ -248,9 +252,11 @@ ThreadPoolExecutor ingest = new ThreadPoolExecutor(
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    CPU["CPU-bound: N cores + 1"] --> Size["Pool size"]
+    IO["I/O-bound: cores x (1 + wait/compute)"] --> Size
+    Size --> Q["Bounded queue + rejection policy"]
+    Q --> Mon["Monitor queue depth, saturation"]
+    VT["Or virtual threads for blocking I/O"] -.-> IO
 ```
 
 ### M5. `CompletableFuture`: composition, error handling, pitfalls?
@@ -268,9 +274,12 @@ SearchResult r = seats.thenCombine(fares, SearchResult::new).join();
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    A["supplyAsync(fetchUser)"] --> B["thenCompose(fetchOrders)"]
+    A --> C["thenCombine(fetchPrefs)"]
+    B --> D["allOf(...)"]
+    C --> D
+    D --> E["exceptionally / handle"]
+    Pit["Pitfall: default pool + blocking calls"] -.-> A
 ```
 
 ### M6. Virtual threads: when to use them, and when not to?
@@ -280,9 +289,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    Req["Request"] --> VT["Virtual thread (cheap, millions)"]
+    VT -->|"Blocking I/O parks"| Carrier["Few carrier threads"]
+    Good["Great: blocking I/O services"] -.-> VT
+    Bad["Avoid: CPU-bound, synchronized pinning, ThreadLocal heavy"] -.-> VT
 ```
 
 ### M7. G1 vs ZGC vs Shenandoah vs Parallel: how do you choose?
@@ -292,10 +302,10 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    Q{"Priority"} -->|"Balanced default"| G1["G1"]
+    Q -->|"Ultra-low pause, big heaps"| Z["Generational ZGC"]
+    Q -->|"Low pause, Red Hat stacks"| Sh["Shenandoah"]
+    Q -->|"Batch throughput"| P["Parallel"]
 ```
 
 ### M8. How do you diagnose a memory leak in production?
@@ -304,10 +314,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Sym["Heap grows after GC"] --> Dump["jcmd GC.heap_dump / -XX:+HeapDumpOnOutOfMemoryError"]
+    Dump --> MAT["Eclipse MAT: dominator tree"]
+    MAT --> Path["Path to GC roots"]
+    Path --> Fix["Fix static cache / listener / ThreadLocal leak"]
 ```
 
 ### M9. Immutability and defensive copying: why does an architect care?
@@ -317,8 +328,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Mut["Mutable shared object"] --> Risk["Races + hidden coupling"]
+    Imm["Immutable + defensive copies"] --> Safe["Thread-safe, cache-safe, easy to reason"]
+    Imm --> Tools["records, List.copyOf, unmodifiable"]
 ```
 
 ### M10. `equals`/`hashCode` for JPA entities?
@@ -328,9 +340,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ref["a == b"] -->|"Compare Memory Addresses"| Ptr["True Only If Same Object"]
-    Obj["a.equals(b)"] -->|"Logical Value Check"| Hash["Same hashCode Required -> Same HashMap Bucket"]
-    Record["Java record: Auto equals + hashCode + toString"] --> Obj
+    Ent["JPA Entity"] --> ID["Use business key or id with null-safe equals"]
+    ID --> HC["hashCode stable across persist (constant or business key)"]
+    Proxy["Hibernate proxies: use instanceof / getClass carefully"] -.-> ID
 ```
 
 ### M11. `ThreadLocal` pitfalls, especially with thread pools and tenant context?
@@ -345,9 +357,9 @@ finally { TenantContext.clear(); }     // never skip this
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Req["Request sets TenantContext in ThreadLocal"] --> Pool["Thread returns to pool"]
+    Pool -->|"No remove()"| Leak["Next request sees old tenant (data leak)"]
+    Fix["try/finally remove(), or ScopedValue"] --> Safe["Context cleared"]
 ```
 
 ### M12. Parallel streams: when are they a bad idea?
@@ -357,9 +369,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    PS["parallelStream"] --> FJ["Common ForkJoinPool shared by all"]
+    FJ --> Bad["Blocking I/O, small data, ordering, shared state"]
+    Good["Large CPU-bound, stateless"] --> OK["Safe to use + measure"]
 ```
 
 ### M13. Generics: type erasure, wildcards (PECS)?
@@ -369,8 +381,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Erase["Type erasure at runtime"] --> Lim["No new T(), no List<int>"]
+    PECS["PECS: Producer extends, Consumer super"] --> Wild["? extends T read, ? super T write"]
+    Wild --> API["Flexible, safe APIs"]
 ```
 
 ### M14. How do you make code testable and refactorable in a legacy Java codebase?
@@ -380,9 +393,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Legacy["Legacy code"] --> Char["Characterization tests"]
+    Char --> Seam["Introduce seams: interfaces, DI"]
+    Seam --> Ref["Small safe refactors"]
+    Ref --> CI["Mutation + coverage gates in CI"]
 ```
 
 ---
@@ -448,9 +462,10 @@ public final class MicroBatchWriter implements Runnable {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Prod["Producers"] --> Ring["Ring buffer (LMAX Disruptor / MPSC queue)"]
+    Ring --> Cons["Single-writer batch consumers"]
+    Cons --> Sink[("Store / CRM")]
+    Back["Bounded + backpressure"] -.-> Ring
 ```
 
 ### A2. How do you detect and prevent deadlocks?
@@ -473,10 +488,10 @@ RETURNING j.id;
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    T1["Thread 1 holds A wants B"] --- Cycle["Cycle = deadlock"]
+    T2["Thread 2 holds B wants A"] --- Cycle
+    Fix["Global lock order, tryLock timeout, fewer locks"] --> Safe["Prevented"]
+    Det["Detect: jstack / ThreadMXBean"] -.-> Cycle
 ```
 
 ### A3. Production: high CPU or latency spikes in a Java service. Walk me through your diagnosis ✅
@@ -485,10 +500,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+flowchart TD
+    Sym["High CPU / latency"] --> Top["top -H -> hot thread id"]
+    Top --> JS["jstack: map hex id to stack"]
+    JS --> Prof["JFR / async-profiler flame graph"]
+    Prof --> Cause{"Cause"}
+    Cause -->|"GC"| GC["GC logs"]
+    Cause -->|"Lock"| Lk["Contention fix"]
+    Cause -->|"Hot loop"| Hot["Optimize / cache"]
 ```
 
 ### A4. What is false sharing and how do you avoid it?
@@ -498,11 +517,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    C1["Core 1 writes var A"] --> Line["Same 64-byte cache line"]
+    C2["Core 2 writes var B"] --> Line
+    Line --> Bounce["Cache line ping-pong"]
+    Fix["@Contended / padding / separate lines"] --> Fast["Scales"]
 ```
 
 ### A5. Structured concurrency and scoped values: why should an architect care?
@@ -512,9 +530,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    Scope["StructuredTaskScope"] --> F1["fork task A"]
+    Scope --> F2["fork task B"]
+    F1 --> Join["join + shutdownOnFailure"]
+    F2 --> Join
+    SV["ScopedValue: immutable per-scope context"] -.-> Scope
 ```
 
 ### A6. Running the JVM in containers on OpenShift/Kubernetes: what do you tune?
@@ -523,11 +543,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Lim["Container limit"] --> Pct["MaxRAMPercentage 70-75%"]
+    Pct --> GCc["Pick GC by cores: Serial < 2 cores, else G1/ZGC"]
+    GCc --> CPU["-XX:ActiveProcessorCount awareness"]
+    CPU --> Probe["Readiness + graceful shutdown"]
 ```
 
 ### A7. How do you implement backpressure in Java services?
@@ -537,10 +557,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Prod["Fast producer"] --> Q["Bounded queue"]
+    Q --> Cons["Slow consumer"]
+    Cons -->|"signals demand"| Prod
+    Q -->|"Full"| Pol["Block, drop, or shed with 429"]
+    RS["Reactive Streams request(n)"] -.-> Cons
 ```
 
 ### A8. Refactor a legacy 5,000-line God class. What's your hands-on approach?
@@ -550,9 +571,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    God["5,000-line God class"] --> Test["Characterization tests"]
+    Test --> Extract["Extract method / class by responsibility"]
+    Extract --> Strangle["Delegate old methods to new classes"]
+    Strangle --> Clean["Delete dead code, add unit tests"]
 ```
 
 ### A9. Design an in-memory rate limiter / token bucket in Java (thread-safe).
@@ -580,10 +602,10 @@ public final class TokenBucket {
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["tryAcquire()"] --> Refill["Refill tokens from elapsed time"]
+    Refill --> Chk{"tokens >= 1?"}
+    Chk -->|"Yes"| Take["Decrement atomically (CAS / lock)"]
+    Chk -->|"No"| Rej["Reject / wait"]
 ```
 
 ### A10. Java decisions you made that could have been better?
@@ -593,8 +615,7 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    Past["Past decision"] --> Reflect["What changed? Which signal was ignored?"]
+    Reflect --> Lesson["Lesson: measure earlier, simpler design"]
+    Lesson --> Now["Applied to next design: ADRs + fitness checks"]
 ```
