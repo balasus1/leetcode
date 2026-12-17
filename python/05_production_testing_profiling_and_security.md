@@ -1065,8 +1065,8 @@ def process_webhook_event(event: dict) -> str:
 
 ```mermaid
 flowchart LR
-    Cmd["match command"] --> C1["case [\"go\", direction]"]
-    Cmd --> C2["case {\"type\": \"click\", \"x\": x}"]
+    Cmd["match command"] --> C1["case ['go', direction]"]
+    Cmd --> C2["case {'type': 'click', 'x': x}"]
     Cmd --> C3["case _: default"]
 ```
 

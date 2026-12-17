@@ -32,7 +32,7 @@ function deepMerge(target, source) {
 
 ```mermaid
 flowchart LR
-    Payload["{\"__proto__\": {...}}"] --> Merge["Recursive merge"]
+    Payload["{'__proto__': {...}}"] --> Merge["Recursive merge"]
     Merge --> Poll["Object.prototype modified"]
     Poll --> Eff["Every object inherits attacker values"]
 ```

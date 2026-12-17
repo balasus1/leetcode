@@ -588,7 +588,7 @@ Unmarked: [2, 3, 5, 7, 11]
 ```mermaid
 flowchart LR
     A["Boolean array isComposite[n+1]"] --> B["For p=2..sqrt(n)"]
-    B -->|!isComposite[p]| C["Mark multiples p*p, p*p+p ... <= n"]
+    B -->|"!isComposite[p]"| C["Mark multiples p*p, p*p+p ... <= n"]
     C --> D["Collect all indices where !isComposite[i]"]
 ```
 
@@ -2027,7 +2027,7 @@ col 2: 'o' == 'o' != 'i' (Mismatch!) -> Return strs[0].substring(0, 2) = "fl"
 ```mermaid
 flowchart LR
     A["For col i in strs[0]"] --> B["Compare with strs[j][i] for j=1..n-1"]
-    B -->|Mismatch or i == strs[j].length| C["Return strs[0].substring(0, i)"]
+    B -->|"Mismatch or i == strs[j].length"| C["Return strs[0].substring(0, i)"]
 ```
 
 ### 3. Optimized Working Java Code

@@ -876,7 +876,7 @@ Object.freeze(Object.prototype);
 
 ```mermaid
 flowchart LR
-    Evil["JSON {\"__proto__\": {\"admin\": true}}"] --> Merge["Unsafe deep merge"]
+    Evil["JSON {'__proto__': {'admin': true}}"] --> Merge["Unsafe deep merge"]
     Merge --> Poll["Object.prototype polluted"]
     Def["Defend: schema validation, Object.create(null), block __proto__, Object.freeze"] --> Safe["Safe"]
 ```

@@ -2902,12 +2902,11 @@ Confirm Recovery + @AiAudited Hash"]
 ### Architectural Diagram
 ```mermaid
 flowchart TD
-    Q["User Query"] --> Router{"Agentic Query Analyzer
-(Simple vs Multi-Hop / Live State)"}
+    Q["User Query"] --> Router{"Agentic Query Analyzer<br/>(Simple vs Multi-Hop / Live State)"}
     Router -->|Direct Fact| Hyb["Hybrid Search (BM25 40 + Vector 40 -> RRF -> Rerank Top-6)"]
     Router -->|Multi-Hop / Live Ops| Decomp["Decompose Sub-Queries + Live MCP/Tool Call"] --> Hyb
     Hyb --> Grade{"Retrieval Confidence >= Threshold?"}
-    Grade -->|Low (Max 1 Retry)| Rewrite["Rewrite Query / Broaden Metadata Filter"] --> Hyb
+    Grade -->|"Low (Max 1 Retry)"| Rewrite["Rewrite Query / Broaden Metadata Filter"] --> Hyb
     Grade -->|High| Gen["Grounded Generation (Temp 0-0.2) + Cite chunkId"]
     Grade -->|No Evidence after Retry| Safe["Return INSUFFICIENT_EVIDENCE (Never Guess)"]
 ```

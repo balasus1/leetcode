@@ -362,13 +362,13 @@ flowchart TD
 ```mermaid
 flowchart TD
     subgraph ExternalCall ["External Call: Proxy Interception Works"]
-        ClientA[Controller] -->|1. Calls placeOrder()| ProxyA[Spring CGLIB Proxy]
+        ClientA[Controller] -->|"1. Calls placeOrder()"| ProxyA[Spring CGLIB Proxy]
         ProxyA -->|2. Starts Transaction| InterceptorA[TransactionInterceptor]
         InterceptorA -->|3. Delegates| TargetA[OrderService Instance]
     end
 
     subgraph InternalCall ["Self-Invocation: Proxy Bypassed!"]
-        TargetA -->|4. Calls this.saveAuditLog()| TargetA
+        TargetA -->|"4. Calls this.saveAuditLog()"| TargetA
         noteA["Bypasses Proxy!<br>@Transactional on saveAuditLog() is IGNORED!"]
     end
 ```

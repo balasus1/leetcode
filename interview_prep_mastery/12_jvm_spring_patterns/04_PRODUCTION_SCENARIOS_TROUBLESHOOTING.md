@@ -498,7 +498,7 @@ flowchart TD
         T2 --> BH["Bulkhead (Max 15 concurrent calls)"]
         BH --> CB{"Circuit Breaker"}
         CB -->|CLOSED| EXT2["Third-Party API (Timeout: 2s)"]
-        CB -->|OPEN: Short Circuit (0ms)| FB["Fallback: Return Cached / Async Queue"]
+        CB -->|"OPEN: Short Circuit (0ms)"| FB["Fallback: Return Cached / Async Queue"]
         BH -->|"Excess > 15 rejected"| FB
     end
 ```
