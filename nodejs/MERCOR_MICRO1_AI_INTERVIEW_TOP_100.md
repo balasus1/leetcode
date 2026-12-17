@@ -53,10 +53,10 @@ Promise.all([
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    JS["Your JS"] --> V8["V8: parse, JIT, GC"]
+    JS --> Bind["Node C++ bindings"]
+    Bind --> Uv["Libuv: event loop, thread pool, sockets"]
+    Uv --> OS["epoll / kqueue / IOCP"]
 ```
 
 ---
@@ -91,10 +91,8 @@ Promise.resolve().then(() => console.log('0. Promise Microtask'));
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    T["timers"] --> P["pending"] --> I["idle/prepare"] --> Po["poll"] --> Ch["check"] --> Cl["close"]
+    Cl --> T
 ```
 
 ---
@@ -132,10 +130,10 @@ fs.readFile('package.json', () => {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Sync["Sync code"] --> NT["process.nextTick"]
+    NT --> PR["Promise microtasks"]
+    PR --> TM["Timers phase: setTimeout"]
+    TM --> IM["Check phase: setImmediate"]
 ```
 
 ---
@@ -181,10 +179,11 @@ slow2.b = 2; slow2.a = 1; // Different hidden class! De-optimization occurs.
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Src["JS source"] --> Ign["Ignition bytecode"]
+    Ign --> Prof["Profile hot code"]
+    Prof --> TF["TurboFan machine code"]
+    HC["Hidden classes + inline caches make property access fast"] -.-> TF
+    TF -->|"Shape changes"| Deopt["Deoptimize"]
 ```
 
 ---
@@ -226,11 +225,14 @@ async function safeStreamCopy(sourcePath, destPath) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+sequenceDiagram
+    participant R as Readable
+    participant W as Writable
+    R->>W: write(chunk)
+    W-->>R: false (buffer > highWaterMark)
+    R->>R: pause()
+    W-->>R: drain event
+    R->>R: resume()
 ```
 
 ---
@@ -275,11 +277,9 @@ export function logHeapMetrics() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Young["Young gen: Scavenge (Cheney copy semispaces)"] --> Surv["Survivors promoted"]
+    Surv --> Old["Old gen: Mark-Sweep-Compact (incremental, concurrent)"]
 ```
 
 ---
@@ -327,10 +327,10 @@ const cache = new WeakMap(); // Keys are weakly held; collected automatically!
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Leak["Growing heap: globals, closures, listeners, caches"] --> Snap["Heap snapshots (3 snapshot technique)"]
+    Snap --> Diff["Compare retained objects"]
+    Diff --> Fix["Fix + --inspect in Chrome DevTools"]
 ```
 
 ---
@@ -376,10 +376,9 @@ if (isMainThread) {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    WT["Worker threads: shared memory, CPU work"] --> A["Same process"]
+    CP["Child process: isolated, any binary"] --> B["Separate process"]
+    CL["Cluster: N workers sharing port"] --> C["Scale HTTP across cores"]
 ```
 
 ---
@@ -425,11 +424,9 @@ if (cluster.isPrimary) {
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    S1["100 rps: tune code + DB queries"] --> S2["1k: cache + connection pooling"]
+    S2 --> S3["5k: cluster + horizontal scale + LB"]
+    S3 --> S4["10k+: queues, read replicas, CDN, backpressure"]
 ```
 
 ---
@@ -491,13 +488,10 @@ export async function getProduct(productId) {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    R1["Request 1 (miss)"] --> M["Map<key, Promise>"]
+    R2["Request 2..N"] --> M
+    M --> One["One backend call"]
+    One --> All["All awaiters get the same result"]
 ```
 
 ---
@@ -537,11 +531,10 @@ fastBuffer.fill(0); // MUST manually zero out before exposure!
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Buf["Buffer"] --> Off["Off V8 heap (C++ memory)"]
+    Off --> Ptr["Small JS wrapper on heap"]
+    Pool["Buffer.allocUnsafe pool (8 KB slab)"] -.-> Buf
 ```
 
 ---
@@ -584,10 +577,9 @@ console.log('Good StringDecoder:', decoder.write(part1) + decoder.write(part2));
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    C1["Chunk 1 ends mid-character"] --> SD["StringDecoder keeps partial bytes"]
+    C2["Chunk 2 completes it"] --> SD
+    SD --> OK["Correct UTF-8 string, no mojibake"]
 ```
 
 ---
@@ -635,10 +627,10 @@ process.on('uncaughtException', (err) => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+flowchart TD
+    Err["unhandledRejection / uncaughtException"] --> Log["Log + flush telemetry"]
+    Log --> Exit["Graceful shutdown: stop accepting, drain"]
+    Exit --> Proc["Process manager restarts"]
 ```
 
 ---
@@ -676,10 +668,9 @@ diagnostics_channel.subscribe('undici:request:create', (message, name) => {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Lib["Library publishes to channel"] --> DC["diagnostics_channel"]
+    DC --> Sub["APM subscribes"]
+    Sub --> Span["Creates spans, near-zero cost if no subscriber"]
 ```
 
 ---
@@ -723,10 +714,9 @@ export function createUserLoader() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Rows["100 resolvers each load(userId)"] --> DL["DataLoader batches in one tick"]
+    DL --> Q["Single SELECT ... WHERE id IN (...)"]
+    Q --> Dist["Results distributed + cached per request"]
 ```
 
 ---
@@ -775,10 +765,10 @@ export async function processOrder(orderId, amount) {
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    In["Incoming request: traceparent"] --> Ctx["Context via AsyncLocalStorage"]
+    Ctx --> Out["Outgoing HTTP / Kafka headers"]
+    Out --> Next["Next service continues same trace"]
+    Ctx --> Exp["OTLP exporter to collector"]
 ```
 
 ---
@@ -831,9 +821,10 @@ export function logWithContext(message) {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Req["Request"] --> Run["als.run(store, handler)"]
+    Run --> Await["await / callbacks keep store"]
+    Await --> Get["als.getStore() anywhere"]
+    Cost["Small overhead per async hop"] -.-> Await
 ```
 
 ---
@@ -885,10 +876,9 @@ Object.freeze(Object.prototype);
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Evil["JSON {\"__proto__\": {\"admin\": true}}"] --> Merge["Unsafe deep merge"]
+    Merge --> Poll["Object.prototype polluted"]
+    Def["Defend: schema validation, Object.create(null), block __proto__, Object.freeze"] --> Safe["Safe"]
 ```
 
 ---
@@ -931,14 +921,8 @@ export function verifyWebhookSignature(receivedSignature, expectedSecret) {
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Eq["=== returns early on first mismatch"] --> Leak["Timing side channel"]
+    TS["crypto.timingSafeEqual: constant time (equal length buffers)"] --> OK["No leak"]
 ```
 
 ---
@@ -998,11 +982,13 @@ process.on('SIGINT', () => initiateGracefulShutdown('SIGINT'));
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+sequenceDiagram
+    participant K as Kubernetes
+    participant N as Node app
+    K->>N: SIGTERM
+    N->>N: readiness fails, stop accepting
+    N->>N: drain in-flight, close DB
+    N-->>K: exit 0 before SIGKILL
 ```
 
 ---
@@ -1046,9 +1032,9 @@ const ndjsonParser = new Transform({
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    R["Readable: source"] --> T["Transform: read AND write, modify data"]
+    T --> W["Writable: sink"]
+    D["Duplex: independent read + write sides (socket)"] -.-> T
 ```
 
 
@@ -1089,10 +1075,8 @@ async function processLargeFile(filePath) {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Flow["Flowing: data events push, auto"] --> A["pipe / on data"]
+    Pau["Paused: read() pull on demand"] --> B["Manual control"]
 ```
 
 ---
@@ -1134,15 +1118,10 @@ while (true) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Web["Web Streams: standard, browser + Node, BYOB"] --> A["Portable code, fetch body"]
+    Nat["Node streams: EventEmitter based, mature"] --> B["fs, net, http"]
+    Conv["Readable.fromWeb / toWeb"] -.-> Web
 ```
 
 ---
@@ -1186,9 +1165,9 @@ console.log(jsonString);
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Schema["JSON schema compiled once"] --> Fn["Generated serializer function"]
+    Fn --> Fast["No runtime type sniffing: 2-5x faster"]
+    Native["JSON.stringify inspects every value"] -.-> Fast
 ```
 
 
@@ -1244,11 +1223,10 @@ export class LRUCache {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Map["Map key -> node (O(1))"] --> DLL["Doubly linked list: head = MRU, tail = LRU"]
+    Get["get: move to head"] --> DLL
+    Put["put at capacity: evict tail"] --> DLL
 ```
 
 ---
@@ -1305,13 +1283,9 @@ export async function xfetch(redis, key, ttlSeconds, computeFn, beta = 1.0) {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Hit["Read near expiry"] --> P{"now - delta * beta * ln(rand) >= expiry?"}
+    P -->|"Yes"| Rec["Recompute early (one request)"]
+    P -->|"No"| Serve["Serve cached"]
 ```
 
 ---
@@ -1358,13 +1332,9 @@ export async function getProductWithBloomProtection(productId) {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Req["Request key"] --> BF{"Bloom filter: might exist?"}
+    BF -->|"No"| Rej["Reject: skip cache and DB"]
+    BF -->|"Maybe"| Cache["Cache then DB"]
 ```
 
 ---
@@ -1417,11 +1387,10 @@ export async function createOrderWithOutbox(dbClient, orderData) {
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Svc["Service tx: business row + outbox row"] --> DB[("DB")]
+    DB --> Relay["Relay / Debezium"]
+    Relay --> Bus["Kafka / RabbitMQ"]
+    Bus --> Cons["Idempotent consumers"]
 ```
 
 ---
@@ -1467,9 +1436,9 @@ setGlobalDispatcher(productionAgent);
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    App["undici Agent: pool per origin"] --> KA["Keep-alive sockets reused"]
+    KA --> Pipe["Pipelining + connection limits"]
+    Tune["keepAliveTimeout < server idle timeout"] -.-> KA
 ```
 
 
@@ -1513,10 +1482,9 @@ export function validateInput(userInput) {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Big["Huge JSON.parse / catastrophic regex"] --> Block["Event loop blocked"]
+    Block --> Lag["All requests stall"]
+    Fix["Stream parse, worker thread, safe regex (re2), size limits"] --> OK["Responsive loop"]
 ```
 
 # Part 3: Concurrency, Clustering & 10,000 RPS Scaling (Q31 – Q60)
@@ -1562,10 +1530,11 @@ if (isMainThread) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+flowchart LR
+    W1["Worker 1"] --> SAB["SharedArrayBuffer"]
+    W2["Worker 2"] --> SAB
+    Atom["Atomics.add / compareExchange / wait"] --> SAB
+    SAB --> NoCopy["Shared without copying"]
 ```
 
 ---
@@ -1617,8 +1586,10 @@ const worker = new Worker('emails', async (job) => {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    API["API producer: queue.add(job)"] --> Redis[("Redis")]
+    Redis --> W["Workers (concurrency N)"]
+    W --> Retry["Retries + backoff"]
+    Retry --> DLQ["Failed set + alerts"]
 ```
 
 ---
@@ -1670,14 +1641,9 @@ export async function validateUrlAgainstSSRF(targetUrl) {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    URL["User-supplied URL"] --> Val["Allowlist host + resolve DNS"]
+    Val --> Block["Block private / link-local / metadata IPs"]
+    Block --> Fetch["Fetch with timeout, no redirects"]
 ```
 
 ---
@@ -1722,11 +1688,9 @@ ENV NODE_OPTIONS="--max-old-space-size=768"
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Mem["Process exceeds container memory"] --> OOM["Linux OOM killer: SIGKILL"]
+    Cfg["--max-old-space-size ~75% of limit"] --> OK["V8 GCs before kernel kills"]
 ```
 
 ---
@@ -1771,9 +1735,8 @@ dnscache({
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Lk["dns.lookup: getaddrinfo on thread pool, OS cache"] --> A["Can saturate pool of 4"]
+    Rs["dns.resolve: c-ares, no OS cache, async network"] --> B["Own caching needed"]
 ```
 
 
@@ -1832,11 +1795,12 @@ end
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+sequenceDiagram
+    participant N as Node
+    participant R as Redis
+    N->>R: EVAL token bucket Lua (refill + take)
+    R-->>N: allowed, remaining
+    Note over N,R: Atomic across all instances
 ```
 
 ---
@@ -1887,10 +1851,10 @@ export async function rollingRestart() {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Primary["Primary: signal workers one by one"] --> Fork["Fork new worker"]
+    Fork --> Ready["Wait for listening"]
+    Ready --> Kill["Gracefully stop old worker"]
+    Kill --> Next["Repeat: zero downtime"]
 ```
 
 ---
@@ -1934,10 +1898,9 @@ dbPool.on('error', (err, client) => {
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    App["Node app"] --> Pool["pg.Pool: max, idleTimeout, connectionTimeout"]
+    Pool --> PGB["PgBouncer (transaction mode)"]
+    PGB --> PG[("PostgreSQL")]
 ```
 
 ---
@@ -1991,15 +1954,14 @@ export async function processExclusiveTransaction(accountId) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Cl["Client"] --> N1["Redis 1: SET NX PX"]
+    Cl --> N2["Redis 2"]
+    Cl --> N3["Redis 3"]
+    N1 --> Q{"Majority acquired within TTL?"}
+    N2 --> Q
+    N3 --> Q
+    Q -->|"Yes"| Lock["Lock held (use fencing tokens)"]
 ```
 
 ---
@@ -2037,14 +1999,9 @@ export async function authenticateUser(pool, email, passwordHash) {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Input["User input"] --> Param["Parameterized query: $1, $2"]
+    Param --> DB[("DB executes as data, not SQL")]
+    Val["Validate / allowlist identifiers"] -.-> Param
 ```
 
 # Part 5: Full Stack AI, LLM Streaming & Modern Node.js v20–v22+ (Q81 – Q100)
@@ -2106,14 +2063,15 @@ app.post('/api/chat/stream', async (req, res) => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+sequenceDiagram
+    participant C as Browser
+    participant S as Fastify / Express
+    participant L as LLM
+    C->>S: POST /chat (Accept: text/event-stream)
+    S->>L: stream request
+    L-->>S: token chunks
+    S-->>C: data: token (SSE)
+    S-->>C: data: [DONE]
 ```
 
 ---
@@ -2156,15 +2114,11 @@ export async function handleAIChat(messages) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    UI["useChat (client)"] --> Route["Route handler: streamText"]
+    Route --> Model["Provider model"]
+    Route --> Tools["Tool calls (zod schemas)"]
+    Model --> Stream["UI message stream back to client"]
 ```
 
 ---
@@ -2212,10 +2166,10 @@ export async function createVectorRetriever() {
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Docs["Documents"] --> Emb["Embeddings (LangChain.js)"]
+    Emb --> PGV[("pgvector + HNSW index")]
+    Q["Query"] --> QE["Embed"] --> PGV
+    PGV --> Top["Top-k via cosine distance"]
 ```
 
 ---
@@ -2259,9 +2213,9 @@ console.log(greet({ id: 1, name: 'Bala' }));
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    TS["file.ts"] --> Strip["--experimental-strip-types removes annotations"]
+    Strip --> Run["Node runs JS"]
+    Limit["No type-check, no enums / namespaces transforms; run tsc separately"] -.-> Strip
 ```
 
 ---
@@ -2309,7 +2263,7 @@ describe('User Authentication Suite', () => {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    NT["node --test: built-in runner"] --> Rep["Reporters + coverage"]
+    EF["--env-file=.env: no dotenv"] --> Cfg["Config loading"]
+    W["--watch: restart on change"] --> Dev["Fast dev loop"]
 ```

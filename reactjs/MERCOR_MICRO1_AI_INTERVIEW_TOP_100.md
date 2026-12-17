@@ -64,10 +64,11 @@ export function UserProfileCard({ user, onUpdate }: { user: User; onUpdate: (u: 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    R19["React 19"] --> A["Actions + use()"]
+    R19 --> B["ref as prop, document metadata"]
+    R19 --> C["React Compiler: auto-memoization"]
+    C --> D["No manual useMemo/useCallback in most code"]
 ```
 
 ---
@@ -118,10 +119,9 @@ export function AppWrapper({ promise }: { promise: Promise<User> }) {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Prom["use(promise)"] --> Susp["Suspends until resolved"]
+    Ctx["use(Context)"] --> Cond["Allowed inside if / loops"]
+    Susp --> Boundary["Suspense fallback"]
 ```
 
 ---
@@ -179,8 +179,9 @@ export function ProfileForm() {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Form["<form action={fn}>"] --> UAS["useActionState: result + pending"]
+    Form --> UFS["useFormStatus: pending in children"]
+    UAS --> Trans["Runs in transition"]
 ```
 
 ---
@@ -232,10 +233,14 @@ export function LikeButton({ likeCount, onLikeServerAction }: { likeCount: numbe
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+sequenceDiagram
+    participant U as User
+    participant UI
+    participant S as Server
+    U->>UI: Submit
+    UI->>UI: useOptimistic shows result now
+    UI->>S: Action
+    S-->>UI: success: keep / error: revert automatically
 ```
 
 ---
@@ -286,14 +291,8 @@ export function ParentForm() {
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Old["forwardRef wrapper"] -.->|"Not needed"| New["function Input({ ref, ...props })"]
+    New --> Dom["ref passed like any prop"]
 ```
 
 ---
@@ -347,11 +346,8 @@ interface FiberNode {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Stack["Stack reconciler: synchronous, uninterruptible"] --> Jank["Long renders block input"]
+    Fiber["Fiber: linked units of work"] --> Slice["Time-slice, pause, prioritize, resume"]
 ```
 
 ---
@@ -394,11 +390,8 @@ function commitRoot(root) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Cur["current tree (on screen)"] --> WIP["workInProgress tree (being built)"]
+    WIP -->|"Commit: swap pointers"| Cur2["Becomes current"]
 ```
 
 ---
@@ -443,11 +436,8 @@ export function LifecycleDemo() {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Render["Render phase: pure, interruptible, builds effect list"] --> Commit["Commit phase: synchronous DOM mutations + layout effects"]
+    Commit --> Paint["Paint, then passive effects"]
 ```
 
 ---
@@ -490,9 +480,9 @@ function isLaneWorkPending(fiberLanes: number, targetLane: number): boolean {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Ev["Update"] --> Lane["Assign lane (31-bit bitmask)"]
+    Lane --> Pri["SyncLane > Input > Default > Transition > Idle"]
+    Pri --> Sched["Process highest priority lanes first"]
 ```
 
 ---
@@ -528,11 +518,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Old["Old tree"] --> Diff["Compare same position + type"]
+    Diff --> Key["Stable key matches moved children"]
+    Key --> Min["O(N) heuristic, minimal DOM updates"]
+    Idx["Index keys on reorder: wrong state reuse"] -.-> Key
 ```
 
 ---
@@ -575,11 +564,8 @@ interface Hook {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Fiber["Fiber.memoizedState: linked list"] --> H1["Hook 1"] --> H2["Hook 2"] --> H3["Hook 3"]
+    Order["Order must be identical every render"] --> Why["Index-by-position lookup, no names"]
 ```
 
 ---
@@ -623,10 +609,10 @@ export function Timer() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Render["Render 1: count=0"] --> Cl["Callback closes over count=0"]
+    Cl --> Stale["Later fires: still sees 0"]
+    Fix["Functional update / deps array / ref to latest"] --> OK["Fresh value"]
 ```
 
 ---
@@ -675,9 +661,9 @@ export function useWindowWidth() {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Store["External store"] --> Snap["getSnapshot must be consistent in one render"]
+    Snap --> NoTear["All components read same version"]
+    Conc["Concurrent render pauses mid-tree"] -.-> Tear["Tearing risk without it"]
 ```
 
 ---
@@ -733,10 +719,10 @@ export function LargeListSearch({ fullDataset }: { fullDataset: string[] }) {
 
 ```mermaid
 flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+    Input["Typing"] --> Imm["Immediate state: input stays responsive"]
+    Imm --> Def["useDeferredValue: lagging value for heavy list"]
+    Deb["Debounce: fixed delay, timer"] -.-> Def
+    Def --> Int["Interruptible, no arbitrary wait"]
 ```
 
 ---
@@ -791,8 +777,9 @@ export function useVirtualList({ itemCount, itemHeight, viewportHeight, overscan
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Scroll["scrollTop"] --> Win["Compute visible index range + overscan"]
+    Win --> Slice["Render only ~20 of 100,000 rows"]
+    Slice --> Pad["Spacer height keeps scrollbar correct"]
 ```
 
 ---
@@ -839,15 +826,9 @@ export default async function UsersPage() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Trad["Traditional SSR: HTML then hydrate everything"] --> JS1["Full component JS shipped"]
+    RSC["RSC: components run on server, payload streamed"] --> JS2["Zero JS for server components"]
 ```
 
 ---
@@ -897,15 +878,11 @@ export default function ProductPage() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Req["Request"] --> Shell["Static shell from CDN instantly"]
+    Req --> Dyn["Dynamic holes stream in (Suspense)"]
+    Shell --> Page["Complete page"]
+    Dyn --> Page
 ```
 
 ---
@@ -957,15 +934,11 @@ export function SafeClientClock() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    SSR["Server HTML"] --> Cmp{"Client first render equals HTML?"}
+    Cmp -->|"Yes"| Ok["Hydrated"]
+    Cmp -->|"No: Date.now, window, random"| Err["Hydration mismatch"]
+    Fix["useEffect for client-only, suppressHydrationWarning, stable ids"] -.-> Err
 ```
 
 ---
@@ -1033,14 +1006,14 @@ export function AIChatBox() {
 
 ```mermaid
 sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+    participant UI as Chat UI
+    participant API
+    participant LLM
+    UI->>API: POST message
+    API->>LLM: stream
+    LLM-->>API: tokens
+    API-->>UI: SSE tokens
+    UI->>UI: append + render Markdown incrementally
 ```
 
 ---
@@ -1100,11 +1073,8 @@ export function App() {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Bad["Parent state change re-renders heavy child"] --> Cost["Wasted renders"]
+    Lift["Move state down or pass heavy child as children prop"] --> Same["Same element reference: React skips it"]
 ```
 
 ---
@@ -1148,11 +1118,9 @@ export function initWebVitalsMonitoring() {
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    CWV["Core Web Vitals"] --> LCP["LCP: preload hero, SSR"]
+    CWV --> CLS["CLS: reserve space"]
+    CWV --> INP["INP: break long tasks, transitions, less hydration"]
 ```
 
 ---
@@ -1209,15 +1177,10 @@ export function useUpdateUser() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Q["TanStack Query cache (queryKey)"] --> Stale["staleTime / gcTime"]
+    Q --> Opt["onMutate optimistic update, rollback onError"]
+    Q --> SSR["Prefetch + dehydrate on server, hydrate on client"]
 ```
 
 ---
@@ -1299,8 +1262,7 @@ export function SettingsView() {
 
 ```mermaid
 flowchart LR
-    Tenant["Tenant Theme Manifest (Tokens + Flags)"] --> Root[":root CSS Variables"]
-    Headless["Headless Hook (Keyboard Nav + ARIA)"] --> Table["Reusable DataTable (Virtual Scroll)"]
-    Root --> Table
-    CI["CI Gate: axe-core + Playwright a11y"] --> Table
+    DS["Design system"] --> Tok["Design tokens"]
+    DS --> Comp["Compound components: Tabs, Tabs.List, Tabs.Panel (context)"]
+    DS --> A11y["Accessibility + docs + versioning"]
 ```
