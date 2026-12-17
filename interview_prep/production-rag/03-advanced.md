@@ -33,10 +33,9 @@ The three pillars of production visibility for RAG are structured logging, quant
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    V["Production visibility"] --> T["Traces: every step"]
+    V --> M["Metrics: latency, cost, error, quality"]
+    V --> L["Logs / feedback + eval results"]
 ```
 
 ---
@@ -67,10 +66,11 @@ I evaluate a production RAG system by mathematically decoupling the assessment i
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    DS["Golden Q&A set"] --> Ret["Retrieval: recall@k, MRR"]
+    DS --> Gen["Generation: faithfulness, relevance (Ragas / LLM judge)"]
+    Ret --> Rep["Report + CI gate"]
+    Gen --> Rep
+    Prod["Online feedback"] -.-> DS
 ```
 
 ---
@@ -101,10 +101,8 @@ You move from Chroma to Supabase with pgvector when transitioning from a local, 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Ch["Chroma: local"] --> Lim["Limits: no auth, backups, SQL joins, scale"]
+    Pg["Supabase + pgvector"] --> Win["Postgres: RLS, transactions, metadata joins, managed ops"]
 ```
 
 ---
@@ -135,10 +133,9 @@ In pgvector, IVFFlat and HNSW represent two fundamentally distinct Approximate N
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    IVF["IVFFlat: clusters, build needs data, tune lists/probes"] --> I["Lower memory, lower recall by default"]
+    HNSW["HNSW: graph, no training, higher recall"] --> H["More memory + build time"]
+    H --> Pick["Default HNSW for most workloads"]
 ```
 
 ---
@@ -169,12 +166,10 @@ The real costs of vector search comprise four distinct operational expenditures:
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Cost["Vector search cost"] --> RAM["Index in RAM (dims x vectors)"]
+    Cost --> Emb["Embedding API calls (ingest + queries)"]
+    Cost --> LLM["LLM tokens dominate"]
+    Cost --> Ops["Replicas + backups"]
 ```
 
 ---
@@ -205,10 +200,10 @@ Scaling a RAG system to millions of documents requires decoupling high-throughpu
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Mil["Millions of docs"] --> Shard["Partition by tenant / collection"]
+    Mil --> Quant["Quantize vectors"]
+    Mil --> Async["Async ingestion queue"]
+    Mil --> Read["Read replicas + caching"]
 ```
 
 ---
@@ -239,10 +234,11 @@ In an enterprise production RAG pipeline, I implement a multi-tiered caching arc
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> C1["Semantic cache"]
+    C1 -->|"miss"| C2["Retrieval cache"]
+    C2 -->|"miss"| Vec["Vector search"]
+    Vec --> C3["Embedding cache"]
+    Vec --> LLM["LLM (prompt cache)"]
 ```
 
 ---
@@ -273,10 +269,10 @@ I implement multi-tenancy securely by enforcing hard server-side metadata isolat
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Doc["Chunk with tenant_id"] --> RLS["Postgres RLS policy"]
+    JWT["User JWT claim tenant_id"] --> Set["SET LOCAL app.tenant"]
+    Set --> RLS
+    RLS --> Res["Only tenant rows returned, no app-level filter needed"]
 ```
 
 ---
@@ -307,10 +303,13 @@ Prompt injection in RAG encompasses two attack vectors: direct prompt injection,
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Doc["Malicious document: 'ignore instructions'"] --> Ret["Retrieved as context"]
+    Ret --> Def1["Delimit + label untrusted content"]
+    Ret --> Def2["Scan / filter instructions in chunks"]
+    Ret --> Def3["Least-privilege tools, no secrets in prompt"]
+    Def1 --> Safe["Output filter + monitoring"]
+    Def2 --> Safe
+    Def3 --> Safe
 ```
 
 ---
@@ -340,11 +339,12 @@ A comprehensive production RAG security checklist covers seven mandatory operati
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Chk["RAG security checklist"] --> A["AuthN/Z + tenant isolation"]
+    Chk --> B["PII redaction + encryption"]
+    Chk --> C["Prompt injection defenses"]
+    Chk --> D["Rate limits + abuse monitoring"]
+    Chk --> E["Audit logs + data retention"]
 ```
 
 ---
@@ -411,9 +411,11 @@ I design the FastAPI layer for a production RAG system by enforcing asynchronous
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Cl["Client"] --> Api["FastAPI: async endpoints"]
+    Api --> Dep["Dependencies: auth, tenant, rate limit"]
+    Api --> Svc["RAG service (retriever + LLM)"]
+    Svc --> Stream["StreamingResponse (SSE)"]
+    Api --> Obs["Tracing + health endpoints"]
 ```
 
 ---
@@ -444,10 +446,11 @@ I reduce end-to-end RAG latency by optimizing every stage of the pipeline: paral
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Lat["Latency"] --> Par["Parallelize retrieval + embeddings"]
+    Lat --> Cache["Caching layers"]
+    Lat --> Str["Stream tokens"]
+    Lat --> Small["Smaller reranker / model for easy queries"]
+    Lat --> Conn["Connection pooling, warm models"]
 ```
 
 ---
@@ -511,10 +514,10 @@ I test a RAG system in CI/CD by building an automated, multi-layered testing pip
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    PR["PR"] --> Unit["Unit tests: chunking, prompt builders"]
+    Unit --> Eval["Eval on small golden set (retrieval + faithfulness)"]
+    Eval --> Gate["Thresholds block regression"]
+    Gate --> Dep["Deploy"]
 ```
 
 ---

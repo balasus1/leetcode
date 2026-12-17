@@ -33,11 +33,10 @@ RAG is emphatically not dead; in fact, million-token context windows make RAG ar
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Q{"Long context vs RAG"} -->|"Huge, changing corpus, cost, ACLs"| RAG["RAG still needed"]
+    Q -->|"Small, static docs"| LC["Long context may suffice"]
+    RAG --> Why["Latency, cost per query, freshness, attribution, access control"]
 ```
 
 ---
@@ -68,10 +67,9 @@ Contextual retrieval is an advanced ingestion architecture pioneered by Anthropi
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Chunk["Chunk"] --> Ctx["LLM adds 50-100 token context from whole doc"]
+    Ctx --> Emb["Embed + BM25 index the contextualized chunk"]
+    Emb --> Win["Fewer retrieval misses"]
 ```
 
 ---
@@ -102,10 +100,8 @@ Early chunking splits a document into isolated text fragments first and then emb
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Early["Early chunking: split, then embed each chunk alone"] --> Lose["Loses surrounding context"]
+    Late["Late chunking: embed whole doc with long-context model, then pool per chunk"] --> Keep["Chunk vectors keep document context"]
 ```
 
 ---
@@ -136,10 +132,13 @@ Agentic RAG, or self-correcting retrieval, is an architectural pattern that repl
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Ret["Retrieve"]
+    Ret --> Grade{"Relevant enough?"}
+    Grade -->|"No"| Rewrite["Rewrite / expand / other source"]
+    Rewrite --> Ret
+    Grade -->|"Yes"| Gen["Generate"]
+    Gen --> Chk{"Grounded?"}
+    Chk -->|"No"| Ret
 ```
 
 ---
@@ -170,8 +169,9 @@ You need GraphRAG when your application must answer multi-hop relational questio
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Q["Multi-hop / relational question"] --> G["GraphRAG: entities + relations + communities"]
+    G --> Sum["Community summaries for global questions"]
+    Plain["Single-fact lookup"] -.->|"Plain RAG is enough"| V["Vector search"]
 ```
 
 ---
@@ -202,10 +202,10 @@ Multimodal RAG with ColPali is a paradigm shift in document retrieval that proce
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Pdf["Page images"] --> Col["ColPali: embed page as image patches"]
+    Q["Text query"] --> Match["Late-interaction match"]
+    Col --> Match
+    Match --> Page["Right page, tables + figures preserved"]
 ```
 
 ---
@@ -402,11 +402,11 @@ I choose among pgvector, Pinecone, Qdrant, and Weaviate by evaluating five archi
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Q{"Choose vector store"} -->|"Already Postgres, moderate scale, transactions"| PG["pgvector"]
+    Q -->|"Managed, zero ops, scale"| Pine["Pinecone"]
+    Q -->|"Fast OSS, filtering, Rust"| Qd["Qdrant"]
+    Q -->|"Hybrid + modules, GraphQL"| We["Weaviate"]
 ```
 
 ---
@@ -437,10 +437,12 @@ I handle complex formats like tables, source code, and scanned documents by impl
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Tab["Tables"] --> TP["Table-aware parse -> markdown / rows"]
+    Code["Code"] --> CP["Split by function / class + language metadata"]
+    Scan["Scanned PDFs"] --> OCR["OCR + layout model"]
+    TP --> Chunk["Structure-aware chunks"]
+    CP --> Chunk
+    OCR --> Chunk
 ```
 
 ---
@@ -471,11 +473,12 @@ I make RAG answers trustworthy for business users by building a verifiable prove
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Ans["Answer"] --> Cite["Citations to sources + page"]
+    Ans --> Conf["Confidence / 'not found' fallback"]
+    Ans --> Fb["User feedback + review queue"]
+    Cite --> Trust["Trust for business users"]
+    Conf --> Trust
+    Fb --> Trust
 ```
 
 ---
@@ -506,10 +509,10 @@ In our production customer intelligence RAG platform deployed on FastAPI, Neon P
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    F["Production failures"] --> A["Stale index -> incremental re-embed"]
+    F --> B["Bad chunking -> structure-aware splits"]
+    F --> C["Missed exact terms -> hybrid search"]
+    F --> D["Cross-tenant leak risk -> RLS + filters"]
 ```
 
 ---
@@ -540,10 +543,10 @@ RAG has evolved across four distinct architectural generations over the past thr
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    V1["Naive RAG"] --> V2["Hybrid + rerank"]
+    V2 --> V3["Agentic / self-correcting"]
+    V3 --> V4["Graph + multimodal + long-context blend"]
+    V4 --> V5["Evals + governance as the moat"]
 ```
 
 ---
@@ -573,11 +576,11 @@ I evaluate the build-versus-buy decision for RAG by analyzing four strategic cri
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Q{"Build vs buy"} -->|"Generic docs, speed, small team"| Buy["Managed RAG (Bedrock KB, Vertex Search)"]
+    Q -->|"Custom ACLs, domain tuning, cost control"| Build["Build on pgvector / OSS"]
+    Buy --> Watch["Watch lock-in, quality ceiling"]
+    Build --> Watch2["Watch ops burden"]
 ```
 
 ---

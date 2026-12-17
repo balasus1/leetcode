@@ -32,10 +32,9 @@ I choose chunk size by conducting empirical evaluations driven by the structural
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Small["Too small: loses context"] --> Mid["Sweet spot depends on content + questions"]
+    Big["Too large: diluted embeddings, costly prompts"] --> Mid
+    Mid --> Test["Test sizes against an eval set"]
 ```
 
 ---
@@ -66,10 +65,8 @@ Recursive character splitting divides text using a hierarchical list of natural 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Rec["Recursive: split by headings, paragraphs, sentences (fast, predictable)"] --> Def["Default"]
+    Sem["Semantic: split where embedding similarity drops"] --> Use["Messy prose, higher cost"]
 ```
 
 ---
@@ -100,10 +97,10 @@ Embedding dimensions represent the degree of latent semantic expressiveness: hig
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Dim["Higher dimensions"] --> Q["Richer meaning"]
+    Dim --> S["More storage + RAM"]
+    Dim --> L["Slower search"]
+    Trim["Matryoshka / truncation, quantization"] -.-> S
 ```
 
 ---
@@ -134,10 +131,12 @@ I pick an embedding model by combining public benchmarks from the Massive Text E
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Need["Pick embedding model"] --> M1["Domain + language fit"]
+    Need --> M2["Benchmark (MTEB) + your own eval set"]
+    Need --> M3["Dimensions, latency, cost, licensing"]
+    M1 --> Dec["Decision + re-embed plan"]
+    M2 --> Dec
+    M3 --> Dec
 ```
 
 ---
@@ -167,11 +166,11 @@ When a production RAG system produces incorrect answers, I systematically decoup
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Bad["Wrong answers"] --> Log["Log query, retrieved chunks, prompt, answer"]
+    Log --> Ret{"Right chunk retrieved?"}
+    Ret -->|"No"| R["Fix chunking, embeddings, hybrid, rewrite"]
+    Ret -->|"Yes"| G["Fix prompt, model, context order"]
 ```
 
 ---
@@ -202,9 +201,11 @@ You distinguish a retrieval failure from a generation failure by asking one simp
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Case["Failing case"] --> Gold{"Gold chunk in top-k?"}
+    Gold -->|"No"| RF["Retrieval failure"]
+    Gold -->|"Yes, answer wrong"| GF["Generation failure"]
+    RF --> M["Metrics: recall@k, MRR"]
+    GF --> M2["Metrics: faithfulness"]
 ```
 
 ---
@@ -235,10 +236,11 @@ Hybrid search is an information retrieval technique that executes both sparse le
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> BM["BM25: exact terms, IDs, names"]
+    Q --> Vec["Vector: meaning"]
+    BM --> Fuse["Fuse"]
+    Vec --> Fuse
+    Fuse --> Win["Handles both 'ERR-4021' and paraphrases"]
 ```
 
 ---
@@ -269,12 +271,10 @@ You fuse keyword and vector search results using either score-based linear combi
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    B["BM25 ranks"] --> RRF["RRF: sum 1/(k + rank)"]
+    V["Vector ranks"] --> RRF
+    RRF --> Out["Fused list, no score normalization"]
+    Alt["Or weighted score fusion after normalizing"] -.-> RRF
 ```
 
 ---
@@ -338,10 +338,12 @@ When retrieved context exceeds the token budget, I apply a tiered reduction stra
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Ctx["Too much context"] --> Rank["Rerank + keep best"]
+    Ctx --> Comp["Compress / summarize chunks"]
+    Ctx --> MR["Map-reduce over chunks"]
+    Rank --> Fit["Fit token budget"]
+    Comp --> Fit
+    MR --> Fit
 ```
 
 ---
@@ -372,9 +374,8 @@ Maximal Marginal Relevance, or MMR, is a retrieval re-ranking algorithm designed
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Top["Top-20 by similarity (redundant)"] --> MMR["MMR: relevance minus similarity to already chosen"]
+    MMR --> Div["Diverse top-5"]
 ```
 
 ---
@@ -405,10 +406,9 @@ Re-ranking is the process of re-evaluating and re-ordering a preliminary candida
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> S1["Stage 1: fast retrieval top-50 (bi-encoder)"]
+    S1 --> S2["Stage 2: cross-encoder rerank"]
+    S2 --> Top["Top-5 to LLM"]
 ```
 
 ---
@@ -439,9 +439,12 @@ Query rewriting, Multi-Query expansion, and Hypothetical Document Embeddings, or
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Q["User query"] --> RW["Rewrite: clearer standalone question"]
+    Q --> MQ["Multi-query: several phrasings, merge"]
+    Q --> HyDE["HyDE: embed a hypothetical answer"]
+    RW --> Ret["Retrieve"]
+    MQ --> Ret
+    HyDE --> Ret
 ```
 
 ---
@@ -472,9 +475,10 @@ I handle document updates and deletes by establishing deterministic document ide
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Upd["Document changed"] --> Id["Find chunks by doc id + hash"]
+    Id --> Del["Delete old chunks"]
+    Del --> Re["Re-chunk + re-embed + upsert"]
+    Hash["Content hash skips unchanged docs"] -.-> Id
 ```
 
 ---
@@ -505,10 +509,9 @@ You add observability with LangSmith because a production RAG system is a non-de
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Chain["RAG chain run"] --> Trace["LangSmith trace: retrieval, prompt, tokens, latency"]
+    Trace --> Dbg["Debug bad answers"]
+    Trace --> Ds["Save failing runs as eval dataset"]
 ```
 
 ---

@@ -32,10 +32,10 @@ Retrieval-Augmented Generation, or RAG, is an architecture where an external ret
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Question"] --> Ret["Retrieve relevant chunks"]
+    Ret --> Prompt["Prompt = question + context"]
+    Prompt --> LLM["LLM answers from context"]
+    KB[("Private / fresh knowledge")] --> Ret
 ```
 
 ---
@@ -66,10 +66,13 @@ Every production RAG system is split into two distinct, decoupled pipelines: the
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    subgraph Ing["Ingestion (offline)"]
+      L["Load"] --> C["Chunk"] --> E["Embed"] --> V[("Vector store")]
+    end
+    subgraph Qry["Query (online)"]
+      Q["Question"] --> QE["Embed"] --> S["Search"] --> G["Generate"]
+    end
+    V --> S
 ```
 
 ---
@@ -100,10 +103,9 @@ An embedding is a dense, high-dimensional vector of floating-point numbers that 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Txt["Text"] --> Model["Embedding model"]
+    Model --> Vec["Vector of floats (e.g. 1536 dims)"]
+    Vec --> Sim["Similar meaning = nearby vectors"]
 ```
 
 ---
@@ -134,10 +136,9 @@ A vector database specializes in indexing, storing, and performing Approximate N
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    SQL["Normal DB: exact match / filters"] --> Ex["WHERE name = 'x'"]
+    VDB["Vector DB: approximate nearest neighbour"] --> Sem["Find meaning-closest chunks fast (HNSW / IVF)"]
+    VDB --> Meta["+ metadata filters"]
 ```
 
 ---
@@ -168,9 +169,9 @@ Cosine similarity measures the angular difference between two vector directions 
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Cos["Cosine: angle"] --> A["Default for text"]
+    Dot["Dot product: angle + magnitude"] --> B["Same as cosine if normalized"]
+    Euc["Euclidean: distance"] --> C["When magnitude matters"]
 ```
 
 ---
@@ -201,10 +202,9 @@ We chunk documents because embedding models and LLMs have finite token context l
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Doc["Long document"] --> Why["Models have context limits + embeddings blur long text"]
+    Why --> Chunk["Chunks (about 300-800 tokens)"]
+    Chunk --> Prec["Precise retrieval + cheaper prompts"]
 ```
 
 ---
@@ -235,10 +235,9 @@ Chunk overlap is the intentional repetition of a specified percentage of tokens 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    C1["Chunk 1: ... sentence A B"] --> Ov["Overlap: B repeated"]
+    Ov --> C2["Chunk 2: B C D ..."]
+    Ov --> Why["Keeps ideas that straddle a boundary"]
 ```
 
 ---
@@ -269,9 +268,10 @@ Top-k is the hyperparameter that dictates the maximum number of most similar doc
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Q["Query"] --> Rank["Rank all chunks by similarity"]
+    Rank --> K["Top-k (e.g. 4)"]
+    K --> Prompt["Into prompt"]
+    Trade["Small k: miss info, large k: noise + cost"] -.-> K
 ```
 
 ---
@@ -302,9 +302,9 @@ Document loaders are the foundational ingestion components responsible for readi
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Src["PDF / HTML / DB / Notion"] --> Load["Document loader"]
+    Load --> Doc["Uniform Document: text + metadata"]
+    Doc --> Next["Chunking"]
 ```
 
 ---
@@ -335,10 +335,10 @@ Metadata is critical in a vector store because it provides the structured contex
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Chunk["Chunk text"] --> Meta["Metadata: source, page, tenant, date, ACL"]
+    Meta --> Use1["Filter results"]
+    Meta --> Use2["Citations"]
+    Meta --> Use3["Updates / deletes by doc id"]
 ```
 
 ---
@@ -369,9 +369,11 @@ LangChain is an open-source orchestration framework that provides standardized a
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Ret["Retriever"] --> Pipe["| (pipe)"]
+    Pipe --> Prompt["Prompt template"]
+    Prompt --> LLM["LLM"]
+    LLM --> Parse["Output parser"]
+    Note["LCEL: composable chain, streaming + async built in"] -.-> Pipe
 ```
 
 ---
@@ -402,10 +404,8 @@ Chroma is a lightweight, open-source embedded vector database designed for fast 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Chroma["Chroma: embedded, simple, local"] --> Use["Prototypes, notebooks, small apps"]
+    Use --> Move["Move to pgvector / managed when you need scale + ops"]
 ```
 
 ---
@@ -436,9 +436,9 @@ A similarity score quantifies the relative semantic closeness between a query ve
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Score["Similarity score 0.82"] --> Meaning["Closeness of vectors, not truth"]
+    Meaning --> Use["Use for ranking + thresholds"]
+    Warn["High score can still be irrelevant: validate with evals"] -.-> Meaning
 ```
 
 ---
@@ -469,10 +469,8 @@ A hallucination in RAG occurs when an LLM generates an answer that is factually 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Hall["Hallucination: confident wrong answer"] --> Why["Model fills gaps from training data"]
+    Ret["Retrieval supplies facts"] --> Reduce["Grounded answers + 'say I don't know' instruction"]
 ```
 
 ---
@@ -502,11 +500,11 @@ A production RAG prompt template contains four core architectural components: a 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    T["RAG prompt template"] --> Sys["System: role + rules (answer only from context)"]
+    T --> Ctx["Context: retrieved chunks with sources"]
+    T --> Q["User question"]
+    T --> Fmt["Output format + citation + fallback phrase"]
 ```
 
 ---
