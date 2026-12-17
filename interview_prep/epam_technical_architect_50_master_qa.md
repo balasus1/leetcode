@@ -38,9 +38,11 @@
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Vis["Vision: customer outcomes + AI leverage"] --> Pri["Prioritize bets: impact, effort, risk"]
+    Pri --> Road["Now / Next / Later roadmap"]
+    Road --> Plat["Platform investments: data, eval, gateway"]
+    Plat --> Met["Metrics: adoption, cost per user, quality"]
+    Met --> Vis
 ```
 
 ---
@@ -65,10 +67,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    Lead["Engineering manager / architect"] --> SL["Second-line leaders"]
+    SL --> T1["Team A"]
+    SL --> T2["Team B"]
+    Lead --> Cad["Rhythm: 1:1s, growth plans, delegation with context"]
+    Cad --> SL
 ```
 
 ---
@@ -95,20 +99,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Users["Millions of users"] --> Edge["CDN + edge cache"]
+    Edge --> Svc["Stateless services autoscale"]
+    Svc --> Data["Cache + read replicas + partitioning"]
+    Svc --> Async["Queues for non-critical work"]
+    Obs["SLOs + load tests + cost per request"] -.-> Svc
 ```
 
 
@@ -137,9 +133,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Pilot["Pilot AI tools with volunteers"] --> Guard["Guardrails: security, licensing, review"]
+    Guard --> Train["Training + shared prompts"]
+    Train --> Measure["Measure: cycle time, defects, satisfaction"]
+    Measure --> Scale["Scale what works"]
 ```
 
 ---
@@ -159,9 +156,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Exec["Executive wants AI now"] --> Fact["Show risk + cost of failure with data"]
+    Fact --> Slice["Offer thin-slice pilot with eval gates"]
+    Slice --> Gate["Launch criteria: accuracy, safety, cost"]
+    Gate --> Ship["Staged rollout"]
 ```
 
 ---
@@ -182,9 +180,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Debt["Tech debt register"] --> Score["Score by risk + drag on velocity"]
+    Score --> Cap["Reserve 15-20% capacity"]
+    Cap --> Fix["Fix debt on critical path first"]
+    Fix --> Rep["Report impact in business terms"]
 ```
 
 ---
@@ -204,9 +203,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Role["Define role + bar"] --> Src["Source + structured interview loop"]
+    Src --> Sig["Signals: design, coding, collaboration"]
+    Sig --> Off["Offer + calibrated decision"]
+    Off --> On["30-60-90 onboarding + buddy"]
 ```
 
 ---
@@ -226,10 +226,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Inc["Incident resolved"] --> TL["Timeline from logs + chat"]
+    TL --> Why["5 whys: system causes, not people"]
+    Why --> Act["Actions with owners + dates"]
+    Act --> Share["Share learnings, track completion"]
 ```
 
 ---
@@ -249,9 +249,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Cos["Cosine: angle (ignores length)"] --> U1["Default for normalized text embeddings"]
+    Dot["Dot product: angle + magnitude"] --> U2["Same ranking when vectors are normalized"]
+    Euc["Euclidean: straight distance"] --> U3["When magnitude matters"]
 ```
 
 ---
@@ -272,10 +272,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Rw["Rewrite / expand"]
+    Rw --> Hyb["Hybrid retrieval: BM25 + vectors"]
+    Hyb --> Rr["Cross-encoder rerank top 50 -> 5"]
+    Rr --> Ctx["Context assembly + citations"]
+    Ctx --> LLM["LLM generate"]
+    Cache["Semantic cache + streaming for sub-second feel"] -.-> Q
 ```
 
 ## Section 2: Generative AI, RAG & Vector Search Architectures
@@ -298,10 +300,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Doc["Document"] --> Fix["Fixed-size: simple, may cut ideas"]
+    Doc --> Rec["Recursive: headings, paragraphs, sentences"]
+    Doc --> Sem["Semantic: split where meaning shifts"]
+    Fix --> Ov["Overlap 10-20% preserves context"]
+    Rec --> Ov
+    Sem --> Ov
 ```
 
 ---
@@ -323,10 +327,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> B["BM25 keyword ranks"]
+    Q --> V["Vector ranks"]
+    B --> RRF["RRF: score = sum 1/(k + rank)"]
+    V --> RRF
+    RRF --> Top["Fused top-k, no score normalization"]
 ```
 
 ---
@@ -348,9 +353,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Bi["Bi-encoder: embed query + doc separately (fast)"] --> Cand["Top 50 candidates"]
+    Cand --> Cross["Cross-encoder reads query + doc together (accurate, slower)"]
+    Cross --> Best["Top 5 reranked"]
+    Trade["Adds 100-300 ms; rerank only small candidate set"] -.-> Cross
 ```
 
 ---
@@ -371,10 +377,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Doc["Retrieved document (untrusted)"] --> Scan["Injection scan + strip hidden text"]
+    Scan --> Iso["Delimit data vs instructions"]
+    Iso --> LLM["LLM with least-privilege tools"]
+    LLM --> Out["Output filter + human approval for actions"]
 ```
 
 ---
@@ -398,11 +404,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Gen["Reduce: ground in retrieved context + cite"] --> Chk["Verify claims against sources"]
+    Chk --> Eval["Ragas: faithfulness, answer relevance, context precision"]
+    Eval --> Judge["LLM-as-judge + human sample"]
+    Judge --> CI["Regression gate in CI"]
 ```
 
 ---
@@ -426,10 +431,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Ing["Ingest chunk + metadata: tenant_id, ACL groups"] --> VDB[("Vector DB")]
+    Q["Query + user claims"] --> Filt["Pre-filter: tenant_id and ACL in user groups"]
+    Filt --> VDB
+    VDB --> Res["Only permitted chunks"]
 ```
 
 ---
@@ -448,11 +453,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Q{"Need"} -->|"Behavior / format"| PE["Prompt engineering"]
+    Q -->|"Fresh private knowledge"| RAG["RAG"]
+    Q -->|"Style / task specialization at scale"| FT["Fine-tune"]
+    PE --> Order["Try in this order, combine when needed"]
+    RAG --> Order
+    FT --> Order
 ```
 
 ---
@@ -477,14 +484,15 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+    participant C as Web / mobile
+    participant GW as API
+    participant L as LLM
+    C->>GW: POST /chat (SSE)
+    GW->>L: stream=true
+    L-->>GW: token chunks
+    GW-->>C: data: token events
+    C->>C: Render incrementally
+    Note over C,GW: Heartbeats, cancel on disconnect
 ```
 
 ---
@@ -506,9 +514,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
-    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
-    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+    Cost["LLM cost"] --> Cache["Semantic + prompt cache"]
+    Cost --> Route["Route to smaller models"]
+    Cost --> Trim["Trim context + compress"]
+    Cost --> Quota["Per-user quotas"]
+    Cost --> Batch["Batch + async for non-urgent"]
 ```
 
 ---
@@ -533,10 +543,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Emb["Embed"]
+    Emb --> Redis[("Redis vector index")]
+    Redis --> Sim{"similarity > 0.95?"}
+    Sim -->|"Yes"| Hit["Return cached answer"]
+    Sim -->|"No"| LLM["Call LLM, store answer + embedding with TTL"]
 ```
 
 ## Section 3: LLM Cost Optimization, FinOps & Multi-Model Governance
@@ -559,10 +570,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Task["Task"] --> Cls["Router: complexity + risk classifier"]
+    Cls -->|"Simple"| SLM["Small model (cheap, fast)"]
+    Cls -->|"Hard / high stakes"| LLM["Frontier model"]
+    SLM -->|"Low confidence"| LLM
+    LLM --> Log["Log outcomes to tune router"]
 ```
 
 ---
@@ -585,10 +597,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> Id["Tenant + user id"]
+    Id --> TB["Token bucket (tokens/min) + daily budget"]
+    TB -->|"Within"| Go["Call model, meter usage"]
+    TB -->|"Exceeded"| Th["429 / degrade to smaller model"]
+    Go --> Bill["Usage store for billing + alerts"]
 ```
 
 ---
@@ -609,9 +622,12 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
-    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
-    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+    Ctx["Long context"] --> Sum["Summarize history"]
+    Ctx --> Prune["Retrieve only relevant chunks"]
+    Ctx --> Comp["Prompt compression (LLMLingua)"]
+    Sum --> Short["Shorter prompt: lower latency + cost"]
+    Prune --> Short
+    Comp --> Short
 ```
 
 ---
@@ -635,11 +651,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
-    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
-    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
-    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
-    Act2 --> SLO
+    Spend["Total AI spend"] --> Per["/ active users or queries"]
+    Per --> UE["Cost per query vs revenue per user"]
+    UE --> Levers["Levers: caching, routing, tiers"]
+    Levers --> Dash["FinOps dashboard + budget alerts"]
 ```
 
 ---
@@ -665,12 +680,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    App["App"] --> CB["Circuit breaker per provider"]
+    CB --> P1["Primary: OpenAI"]
+    CB -->|"Open"| P2["Fallback: Bedrock / Anthropic"]
+    P2 -->|"Open"| P3["Self-hosted model"]
+    Health["Health + latency scoring"] -.-> CB
 ```
 
 ---
@@ -726,10 +741,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Agent["Agent memory writes"] --> Enc["Client-side encryption in customer perimeter"]
+    Enc --> PG[("PostgreSQL + pgvector (self-hosted)")]
+    PG --> Rec["Recall: decrypt locally, send minimal context"]
+    Keys["Customer-held keys, crypto-shredding"] -.-> Enc
 ```
 
 ---
@@ -749,11 +764,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Step["Agent step"] --> Guard["Step + token budget, loop detector"]
+    Guard --> Val["Validate tool call against schema"]
+    Val --> Exec["Execute"]
+    Guard -->|"Repeated state"| Stop["Break + escalate / replan"]
 ```
 
 ---
@@ -778,20 +792,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Spec["Spec / skill files"] --> Agent["OpenHands agent in sandbox"]
+    Agent --> PR["Pull request"]
+    PR --> Gate["Deterministic gates: build, tests, lint, SAST"]
+    Gate -->|"Pass"| Rev["Human review"]
+    Gate -->|"Fail"| Agent
 ```
 
 ---
@@ -811,9 +817,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
-    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
-    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+    Turn["User turn"] --> St["State store (Postgres / Redis): messages + summary"]
+    St --> Ctx["Rebuild context: summary + recent turns + retrieved memory"]
+    Ctx --> LLM["LLM"]
+    LLM --> Upd["Update summary + memory"]
 ```
 
 ## Section 5: Distributed Systems, Scalability & Event-Driven Architecture
@@ -839,12 +846,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+    Agent["Agent proposes action"] --> Risk{"Risk level"}
+    Risk -->|"Low"| Auto["Auto-execute"]
+    Risk -->|"High: payment, delete, external send"| HITL["Approval request to human"]
+    HITL -->|"Approve"| Exec["Execute + audit"]
+    HITL -->|"Reject"| Back["Agent replans"]
 ```
 
 ---
@@ -865,9 +871,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
-    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
-    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+    Agent["Agent"] --> Tok["Scoped, short-lived token per user"]
+    Tok --> GW["Tool gateway: allow-list + schema validation"]
+    GW --> Pol["Policy check: user's own permissions"]
+    Pol --> Tool["Tool / API"]
+    GW --> Aud["Audit log"]
 ```
 
 ---
@@ -893,19 +901,18 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant U as User
+    participant B as Booking
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payment
+    U->>B: Book seat
+    B->>K: SeatRequested
+    K->>I: hold seat (TTL)
+    I->>K: SeatHeld
+    K->>P: charge
+    P->>K: PaymentSucceeded
+    K->>B: confirm + issue ticket
 ```
 
 ---
@@ -927,20 +934,12 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Fail["Payment fails / user drops"] --> Comp["Saga compensation"]
+    Comp --> Rel["Release provisional seat (TTL or event)"]
+    Comp --> Ref["Refund if captured"]
+    Comp --> Not["Notify user"]
+    Idem["All steps idempotent + retried"] -.-> Comp
 ```
 
 ---
@@ -964,12 +963,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Key["Key = entity id"] --> Part["Same partition: ordered"]
+    Part --> Cons["Single consumer per partition"]
+    Cons --> Dedup["Idempotency: processed_events table"]
+    Dedup --> Commit["Commit offset after DB commit"]
 ```
 
 ---
@@ -989,13 +986,14 @@ ON CONFLICT DO NOTHING"}
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant P as Producer (transactional)
+    participant K as Kafka
+    participant C as Consumer (read_committed)
+    P->>K: begin + send + offsets
+    P->>K: commit
+    K-->>C: committed records only
+    Note over P,C: Avoid EOS for external side effects: use idempotent consumer instead
 ```
 
 ---
@@ -1016,12 +1014,10 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Main["Main topic"] -->|"fail"| R1["retry-5s"]
+    R1 -->|"fail"| R2["retry-1m"]
+    R2 -->|"fail"| DLT["Dead-letter topic"]
+    DLT --> Alert["Alert + inspect + redrive"]
 ```
 
 ---
@@ -1044,10 +1040,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    In["7,000 interactions/s"] --> Buf["Bounded queue + batch writers"]
+    Buf --> Part["Partitioned tables by month"]
+    Part --> DB[("PostgreSQL")]
+    Pool["Hikari sized to cores"] -.-> DB
 ```
 
 ---
@@ -1070,13 +1066,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Req["Read"] --> L1["Caffeine L1"]
+    L1 -->|"miss"| L2["Redis L2"]
+    L2 -->|"miss"| SF["Single-flight loader"]
+    SF --> DB[("DB")]
+    Inv["Pub/sub invalidation to all pods"] -.-> L1
 ```
 
 ---
@@ -1099,12 +1093,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Cmd["Job command"] --> Gw["Gateway"]
+    Gw --> Br{"Breaker state"}
+    Br -->|"Closed"| Rest["REST to worker"]
+    Br -->|"Open"| K["Kafka topic keyed by job id"]
+    Rest --> W["Idempotent worker"]
+    K --> W
 ```
 
 ## Section 6: Cloud-Native, Reliability, Security & EPAM Delivery
@@ -1124,10 +1118,10 @@ FOR UPDATE SKIP LOCKED")]
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Dep["Deployment (3 AZ spread)"] --> HPA["HPA: custom metric (queue depth)"]
+    Dep --> Roll["Rolling: maxSurge 25%, maxUnavailable 0"]
+    Roll --> Probe["Readiness + preStop + graceful shutdown"]
+    PDB["PodDisruptionBudget"] -.-> Roll
 ```
 
 ---
@@ -1148,10 +1142,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+flowchart TD
+    Sp["P99 spike"] --> Tr["Trace: slow span?"]
+    Tr --> Thr["Thread dump: BLOCKED / pool exhausted"]
+    Tr --> DB["DB: slow query, locks"]
+    Tr --> GC["GC pauses"]
+    Thr --> Fix["Bulkhead, timeouts, smaller critical sections"]
+    DB --> Fix2["Index, query, pool"]
+    GC --> Fix3["Tune collector / heap"]
 ```
 
 ---
@@ -1171,10 +1169,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    App["Apps (OTel SDK)"] --> Col["OTel Collector"]
+    Col --> Prom["Prometheus: metrics"]
+    Col --> Tempo["Tempo: traces"]
+    Col --> Loki["Loki: logs"]
+    Prom --> Graf["Grafana + alerts"]
+    Tempo --> Graf
+    Loki --> Graf
 ```
 
 ---
@@ -1196,11 +1197,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+flowchart TD
+    Slow["Slow query"] --> Ex["EXPLAIN (ANALYZE, BUFFERS)"]
+    Ex --> Seq{"Seq scan?"}
+    Seq -->|"Yes"| Idx["Add / partial index"]
+    Ex --> Part["Large table: partition by date, prune"]
+    Idx --> Re["Re-measure"]
+    Part --> Re
 ```
 
 ---
@@ -1223,11 +1226,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Need{"Latency goal"} -->|"Balanced throughput"| G1["G1: tune pause target, IHOP"]
+    Need -->|"Sub-ms pauses, big heap"| ZGC["Generational ZGC"]
+    G1 --> Meas["Measure with GC logs + JFR"]
+    ZGC --> Meas
 ```
 
 ---
@@ -1249,22 +1252,12 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    Cl["Client"] --> IdP["IdP: OIDC, short-lived JWT"]
+    Cl --> GW["Gateway validates JWT"]
+    GW --> S1["Service A: re-verify + scopes"]
+    S1 -->|"mTLS + token exchange"| S2["Service B"]
+    Pol["Least-privilege policy per service"] -.-> S1
 ```
 
 ---
@@ -1289,10 +1282,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Aud["Tenant-aware audit log (hash chain)"] --> Trace["Who did what, when"]
+    Data["Tenant data"] --> DEK["Per-tenant DEK wrapped by KMS CMK"]
+    Erase["Right to be forgotten"] --> Shred["Delete / disable CMK: backups unreadable"]
 ```
 
 ---
@@ -1319,8 +1311,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Bad["IST = UTC+5:30 (30-min offset)"] --> Trap["Hour-granular math or cron in local time breaks"]
+    Fix["Store UTC instants + IANA zone (Asia/Kolkata)"] --> Safe["Convert only at display / cut-off rules"]
+    Cut["Settlement cut-off defined per calendar + zone, tested around DST of partners"] -.-> Fix
 ```
 
 ---
@@ -1339,10 +1332,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+flowchart TD
+    Q{"State needs"} -->|"Local UI"| Hook["useState / useReducer"]
+    Q -->|"Rare global (theme, auth)"| Ctx["Context"]
+    Q -->|"Frequent real-time updates"| Zu["Zustand selectors"]
+    Q -->|"Large team, strict patterns, devtools"| RTK["Redux Toolkit"]
+    Zu --> Why["Fewer re-renders"]
 ```
 
 ---
@@ -1367,7 +1362,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Gov["Architecture governance, remote"] --> Adr["ADRs + RFCs in repo"]
+    Gov --> Guard["Automated guardrails + templates"]
+    Gov --> Cad["Weekly design forum across time zones"]
+    Adr --> Out["Autonomy with alignment"]
+    Guard --> Out
+    Cad --> Out
 ```
