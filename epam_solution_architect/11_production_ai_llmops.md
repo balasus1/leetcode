@@ -21,10 +21,10 @@
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Pick{"Problem"} -->|"Structured, tabular, predictable"| ML["Classical ML"]
+    Pick -->|"Language, unstructured, reasoning"| LLM["LLM"]
+    ML --> Cheap["Cheap, explainable, fast"]
+    LLM --> Cost["Flexible, costlier, needs guardrails"]
 ```
 
 ### B2. What is RAG and why use it?
@@ -34,10 +34,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Question"] --> Ret["Retrieve relevant chunks"]
+    Ret --> Aug["Augment prompt with context"]
+    Aug --> LLM["LLM answers with citations"]
+    KB[("Company knowledge base")] --> Ret
 ```
 
 ### B3. What are embeddings and vector databases?
@@ -47,10 +47,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Txt["Text chunk"] --> Emb["Embedding model -> vector"]
+    Emb --> VDB[("Vector DB: HNSW index")]
+    Q["Query vector"] --> VDB
+    VDB --> Top["Top-k similar chunks"]
 ```
 
 ### B4. What causes hallucinations, and how do you reduce them?
@@ -60,11 +60,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Cause["Causes: no grounding, ambiguity, weak retrieval"] --> Mit["Mitigate"]
+    Mit --> R["RAG + citations"]
+    Mit --> G["Constrain output + validation"]
+    Mit --> E["Evals + human review for high risk"]
 ```
 
 ### B5. Prompt engineering vs fine-tuning vs RAG?
@@ -73,11 +72,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Q{"Need"} -->|"Format / behavior"| PE["Prompt engineering"]
+    Q -->|"Fresh / private knowledge"| RAG["RAG"]
+    Q -->|"Style, specialized task at scale"| FT["Fine-tuning"]
+    PE --> Start["Start here, escalate only if metrics demand"]
 ```
 
 ### B6. What is an AI agent?
@@ -87,9 +86,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
-    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
-    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+    Goal["Goal"] --> Plan["LLM plans"]
+    Plan --> Tool["Calls tools / APIs"]
+    Tool --> Obs["Observes result"]
+    Obs --> Plan
+    Plan --> Done["Answer + guardrails + budget limit"]
 ```
 
 ### B7. What's MCP?
@@ -99,11 +100,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    MCP["External MCP Server"] -->|"tools/list JSON"| Proxy["MCP Security Gateway"]
-    Proxy --> Hash{"SHA-256 Matches Pinned Manifest?"}
-    Hash -->|"Drift Detected"| Block["Block Tool + Alert SecOps"]
-    Hash -->|"Verified"| San["Strip Hidden Instructions + Least-Priv Scope"]
-    San --> Agent["LLM Agent Loop"]
+    Host["AI app / agent (MCP client)"] <-->|"Model Context Protocol"| Srv["MCP server"]
+    Srv --> T["Tools"]
+    Srv --> R["Resources"]
+    Srv --> P["Prompts"]
+    Std["One standard instead of custom integrations"] -.-> Host
 ```
 
 ### B8. MLOps vs LLMOps?
@@ -113,9 +114,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    MLOps["MLOps: data, training, registry, drift"] --> Common["Shared: CI/CD, monitoring, governance"]
+    LLMOps["LLMOps: prompts, evals, RAG, guardrails, token cost"] --> Common
 ```
 
 ---
@@ -128,11 +128,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+flowchart TD
+    POC["POC"] --> Prod["Production-grade"]
+    Prod --> E["Evals + regression suite"]
+    Prod --> G["Guardrails + security"]
+    Prod --> O["Observability + cost tracking"]
+    Prod --> R["Reliability: fallbacks, rate limits"]
+    Prod --> Gov["Governance + audit"]
 ```
 
 ### M2. Model serving / inference engines: what are the options and how do you choose?
@@ -153,12 +155,11 @@ Refill Tokens + Check >= 1"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Prompt (System Prefix + Query)"] --> Radix{"KV Prefix Hit?"}
-    Radix -->|"Yes"| Skip["Reuse Pre-Computed KV Blocks"]
-    Radix -->|"No"| Prefill["Prefill Phase -> Paged KV Blocks"]
-    Skip --> Decode["Decode Phase (Continuous Batching)"]
-    Prefill --> Decode
+flowchart TD
+    Q{"Serving"} -->|"Managed, fast start"| Bed["Bedrock / vendor API"]
+    Q -->|"Self-host GPU throughput"| VLLM["vLLM / TGI / TensorRT-LLM"]
+    Q -->|"Classic models"| KS["KServe / SageMaker"]
+    VLLM --> Ctl["Control + cost at scale"]
 ```
 
 ### M3. Key inference optimizations?
@@ -168,11 +169,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Prompt (System Prefix + Query)"] --> Radix{"KV Prefix Hit?"}
-    Radix -->|"Yes"| Skip["Reuse Pre-Computed KV Blocks"]
-    Radix -->|"No"| Prefill["Prefill Phase -> Paged KV Blocks"]
-    Skip --> Decode["Decode Phase (Continuous Batching)"]
-    Prefill --> Decode
+    Opt["Inference optimizations"] --> KV["KV cache + paged attention"]
+    Opt --> Batch["Continuous batching"]
+    Opt --> Quant["Quantization (INT8/FP8)"]
+    Opt --> Spec["Speculative decoding"]
+    Opt --> Cache["Prompt / semantic cache"]
 ```
 
 ### M4. Describe your production RAG agent architecture ✅
@@ -182,10 +183,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    U["User"] --> GW["API gateway + authz"]
+    GW --> Ag["Agent orchestrator"]
+    Ag --> Ret["Hybrid retrieval + rerank"]
+    Ret --> VS[("Vector + keyword stores")]
+    Ag --> LLM["LLM"]
+    Ag --> Tools["Tools"]
+    LLM --> Out["Answer + citations + PII filter"]
 ```
 
 ### M5. How do you evaluate an LLM application?
@@ -195,10 +199,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    DS["Golden dataset"] --> Off["Offline evals: faithfulness, relevance, accuracy"]
+    Off --> Judge["LLM-as-judge + human spot checks"]
+    Judge --> Gate["CI gate"]
+    Prod["Online: feedback, drift, cost"] --> DS
 ```
 
 ### M6. CI/CD for AI: what quality gates?
@@ -208,9 +212,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["Prompt / model change"] --> T["Unit + eval suite"]
+    T --> S["Safety / red-team checks"]
+    S --> C["Cost + latency budget"]
+    C --> Can["Canary + shadow traffic"]
+    Can --> Roll["Promote or rollback"]
 ```
 
 ### M7. Integrating AI into a Java/Spring estate?
@@ -231,10 +237,10 @@ TriageAssistant assistant = AiServices.builder(TriageAssistant.class)
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Spring["Spring Boot service"] --> SAI["Spring AI / LangChain4j"]
+    SAI --> GW["LLM gateway"]
+    GW --> M["Model providers"]
+    Spring --> Res["Resilience4j timeouts, retries, fallbacks"]
 ```
 
 ### M8. Securing enterprise AI integrations?
@@ -244,11 +250,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    App["App"] --> Auth["Auth + tenant scoping"]
+    Auth --> Red["PII redaction + prompt-injection defenses"]
+    Red --> Pr["Private endpoints, no training on data"]
+    Pr --> Aud["Audit + output filters"]
 ```
 
 ### M9. Cost management for LLM workloads?
@@ -258,10 +263,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Cost["LLM cost"] --> Route["Route easy tasks to small models"]
+    Cost --> Cache["Cache prompts / responses"]
+    Cost --> Trim["Trim context, compress"]
+    Cost --> Lim["Per-tenant quotas + budgets"]
+    Cost --> Obs["Token metering dashboards"]
 ```
 
 ### M10. MLOps for a classic model (forecasting) in production?
@@ -271,9 +277,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Data["Sales history"] --> Feat["Feature pipeline"]
+    Feat --> Tr["Train + backtest"]
+    Tr --> Reg["Model registry"]
+    Reg --> Srv["Batch / online serving"]
+    Srv --> Mon["Monitor accuracy + drift"]
+    Mon --> Tr
 ```
 
 ---
@@ -286,11 +295,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Teams["Many teams + tenants"] --> GW["Platform gateway: authn, quotas"]
+    GW --> Ing["Ingestion pipelines"]
+    GW --> Qry["Retrieval service"]
+    Ing --> VS[("Per-tenant namespaces / indexes")]
+    Qry --> VS
+    Qry --> LLM["Model layer"]
+    Gov["ACL-aware retrieval + audit + evals"] -.-> Qry
 ```
 
 ### A2. Scaling self-hosted LLM inference on Kubernetes
@@ -300,10 +312,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Req["Requests"] --> Gw["Gateway + queue"]
+    Gw --> VL["vLLM pods on GPU nodes"]
+    VL --> HPA["KEDA scale on queue depth / GPU util"]
+    HPA --> Karp["Karpenter GPU nodes"]
+    Mod["Model cache on shared volume"] -.-> VL
 ```
 
 ### A3. Agentic AI in production: how do you keep it safe? ✅
@@ -313,12 +326,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+    Agent["Agent"] --> Pol["Policy: allowed tools + scopes"]
+    Pol --> HITL["Human approval for risky actions"]
+    HITL --> Exec["Sandboxed execution"]
+    Exec --> Log["Full trace + audit + kill switch"]
 ```
 
 ### A4. How do you move an organization from AI POCs to production?
@@ -328,9 +339,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    POC["POC"] --> Val["Business value + metrics"]
+    Val --> Plat["Shared platform: gateway, evals, guardrails"]
+    Plat --> Pilot["Pilot with real users"]
+    Pilot --> Scale["Operate: SLOs, cost, governance"]
 ```
 
 ### A5. AI decisions that could be better ✅
@@ -340,10 +352,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Past["AI choices"] --> Gap["Weak evals early, model lock-in"]
+    Gap --> Now["Eval-first, gateway abstraction, cost telemetry"]
 ```
 
 ### A6. What's your view on AI-assisted software delivery (your OpenHands work)? ✅
@@ -353,7 +363,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dev["Engineer defines task"] --> Agent["AI agent (OpenHands) in sandbox"]
+    Agent --> PR["Pull request"]
+    PR --> Rev["Human review + CI gates"]
+    Rev --> Merge["Merge"]
+    Guard["Scoped repo access, tests required"] -.-> Agent
 ```

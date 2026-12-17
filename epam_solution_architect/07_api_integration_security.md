@@ -23,8 +23,11 @@
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    R["RESTful API"] --> Res["Resources as nouns + URIs"]
+    R --> Verb["HTTP verbs + status codes"]
+    R --> SL["Stateless requests"]
+    R --> HM["Hypermedia / cacheability"]
+    R --> Ct["Content negotiation + uniform interface"]
 ```
 
 ### API-B2. Which HTTP methods are idempotent and safe?
@@ -34,12 +37,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    GET["GET, HEAD, OPTIONS: safe + idempotent"] --> Retry1["Retry freely"]
+    PUT["PUT, DELETE: idempotent"] --> Retry2["Retry safe"]
+    POST["POST, PATCH: not idempotent"] --> Key["Add Idempotency-Key"]
 ```
 
 ### API-B3. Status codes you use deliberately?
@@ -49,10 +49,9 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    S2["200/201/204 success"] --> Ok["Be specific"]
+    S4["400 validation, 401 authn, 403 authz, 404, 409 conflict, 422, 429"] --> Cl["Client fixable"]
+    S5["500, 502, 503 + Retry-After"] --> Sv["Server / dependency"]
 ```
 
 ### API-B4. API versioning strategies?
@@ -62,9 +61,9 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    V["Versioning"] --> U["URI /v1/: explicit, simple"]
+    V --> H["Header / media type: clean URIs"]
+    V --> E["Evolve additively, deprecate with Sunset header"]
 ```
 
 ### API-B5. Pagination: offset vs cursor?
@@ -74,9 +73,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Off["Offset: page=5 -> OFFSET scan, drift on inserts"] --> Small["Small, static data"]
+    Cur["Cursor: after=id/token -> index seek, stable"] --> Big["Large feeds, infinite scroll"]
 ```
 
 ### API-B6. REST vs gRPC vs GraphQL?
@@ -85,10 +83,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+flowchart TD
+    Q{"Use case"} -->|"Public / browser, cacheable"| REST["REST"]
+    Q -->|"Internal low latency, streaming, strong contracts"| GRPC["gRPC + Protobuf"]
+    Q -->|"Many clients, flexible shape"| GQL["GraphQL (watch N+1, cost limits)"]
 ```
 
 ### API-B7. What's contract-first vs code-first? ✅
@@ -98,9 +96,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Spec["OpenAPI contract first"] --> Mock["Mocks + review"]
+    Spec --> Gen["Generate server stubs + clients"]
+    Spec --> CT["Contract tests in CI"]
+    Code["Code-first: faster start, drift risk"] -.-> Spec
 ```
 
 ### API-B8. How do you secure a public REST API at minimum?
@@ -109,22 +108,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    API["Public API"] --> TLS["TLS everywhere"]
+    API --> Auth["OAuth2 / JWT validation"]
+    API --> Val["Input validation + schema"]
+    API --> RL["Rate limits"]
+    API --> Log["Audit logs, no secrets in URLs"]
 ```
 
 ---
@@ -138,9 +127,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Gov["API governance"] --> Style["Style guide: naming, errors, pagination"]
+    Gov --> Lint["Spectral linting in CI"]
+    Gov --> Life["Lifecycle: design, review, publish, deprecate"]
+    Gov --> Cat["Catalog + ownership"]
 ```
 
 ### API-M2. API gateway vs API management platform?
@@ -165,15 +155,18 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant W as Worker
+    C->>A: POST /reports
+    A-->>C: 202 Accepted + Location /jobs/42
+    A->>W: enqueue
+    C->>A: GET /jobs/42
+    A-->>C: 200 status=running (Retry-After)
+    W->>A: complete
+    C->>A: GET /jobs/42
+    A-->>C: 303 See Other -> /reports/42
 ```
 
 ### API-M4. Designing webhooks reliably (getConsenso + GitHub) ✅
@@ -192,14 +185,11 @@ boolean valid(String payload, String signatureHeader, byte[] secret) throws Exce
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Ev["Event"] --> Out["Outbox"]
+    Out --> Send["Sender: HMAC signature + timestamp + id"]
+    Send --> Rec["Receiver endpoint"]
+    Rec -->|"2xx"| Done["Done"]
+    Rec -->|"fail"| Retry["Exponential backoff + DLQ + replay UI"]
 ```
 
 ### API-M5. Rate limiting and quotas: algorithms and placement?
@@ -209,10 +199,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Algo["Token bucket (bursts)"] --> Where["Edge: gateway / WAF"]
+    Algo2["Sliding window (fair)"] --> Where2["Per-key in Redis (Lua)"]
+    Where --> Resp["429 + Retry-After + quota headers"]
+    Where2 --> Resp
 ```
 
 ### API-M6. ETags and optimistic concurrency over HTTP?
@@ -221,9 +211,17 @@ Refill Tokens + Check >= 1"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: GET /orders/1
+    S-->>C: 200 ETag "v7"
+    C->>S: PUT /orders/1 If-Match "v7"
+    alt unchanged
+        S-->>C: 200
+    else changed
+        S-->>C: 412 Precondition Failed
+    end
 ```
 
 ### API-M7. BFF (Backend for Frontend): when?
@@ -232,22 +230,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    Web["Web client"] --> BFF1["Web BFF"]
+    Mob["Mobile client"] --> BFF2["Mobile BFF"]
+    BFF1 --> S["Domain services"]
+    BFF2 --> S
+    Use["Use when clients need different shapes / aggregation"] -.-> BFF1
 ```
 
 ### API-M8. How do you document and test APIs?
@@ -257,9 +245,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Spec["OpenAPI spec"] --> Docs["Docs portal"]
+    Spec --> Lint["Lint + breaking-change check"]
+    Spec --> CT["Contract tests (Pact / Schemathesis)"]
+    CT --> CI["CI gate"]
 ```
 
 ---
@@ -272,11 +261,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+flowchart TD
+    Doc["Integration architecture document"] --> Ctx["Context + systems inventory"]
+    Doc --> Pat["Patterns: sync, async, batch, EIPs"]
+    Doc --> Sec["Security + data contracts"]
+    Doc --> NFR["NFRs + SLAs per integration"]
+    Doc --> Ops["Monitoring, error handling, runbooks"]
 ```
 
 ### API-A2. Migrating a large API estate with breaking changes: how?
@@ -285,11 +275,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    V1["v1 clients"] --> GW["Gateway + translation layer"]
+    GW --> V2["v2 service"]
+    Dep["Telemetry: who still uses v1?"] --> Sun["Sunset timeline + migration guides"]
+    Sun --> Off["Decommission v1"]
 ```
 
 ### API-A3. REST API design for the scheduler (show me)
@@ -314,22 +304,12 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    A["POST /jobs"] --> Cr["Create job"]
+    B["PATCH /jobs/{id}/pause"] --> St["State transition"]
+    C["GET /jobs?status=&cursor="] --> List["Filtered, paginated list"]
+    D["GET /jobs/{id}/runs"] --> Runs["Run history"]
+    Err["RFC 7807 errors + 409 for invalid transitions"] -.-> St
 ```
 
 
@@ -343,20 +323,12 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Src["Source"] --> Router["Content-based router"]
+    Router --> Tr["Message translator"]
+    Tr --> Idem["Idempotent receiver"]
+    Idem --> Dst["Target"]
+    Idem -.-> DLQ["Dead letter channel"]
 ```
 
 ### INT-M2. Integrating with a flaky third-party payment gateway ✅
@@ -366,14 +338,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    App["Service"] --> CB["Circuit breaker + timeout"]
+    CB --> Pay["Payment gateway (flaky)"]
+    App --> Key["Idempotency key per attempt"]
+    Pay -->|"unknown"| Rec["Reconcile via status API / webhooks"]
+    CB -->|"open"| Q["Queue + retry later"]
 ```
 
 ### INT-M3. Integrating SaaS tools (Jira, Linear, GitHub) into a product ✅
@@ -383,11 +352,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    SaaS["Jira / Linear / GitHub"] -->|"Webhooks"| Hook["Verify signature + enqueue"]
+    Hook --> W["Idempotent worker"]
+    W --> Sync["Sync state, per-tenant OAuth tokens"]
+    Poll["Reconciliation poll (rate-limit aware)"] -.-> Sync
 ```
 
 ### INT-M4. File-based / batch integration with legacy systems?
@@ -397,12 +365,10 @@ Ciphertext + Encrypted DEK")]
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Legacy["Legacy drops file (SFTP)"] --> Ing["Ingest + checksum + schema check"]
+    Ing --> Stage["Staging"]
+    Stage --> Proc["Batch process + audit"]
+    Proc --> Ack["Ack / reject file"]
 ```
 
 ### INT-M5. ESB vs microservices integration?
@@ -412,8 +378,8 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    ESB["ESB: central smart pipe, bottleneck, coupling"] -.->|"Move to"| MS["Smart endpoints + dumb pipes (Kafka / HTTP)"]
+    MS --> Own["Teams own integrations"]
 ```
 
 
@@ -427,22 +393,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    AuthN["Authentication: who are you?"] --> Id["Identity (token / session)"]
+    Id --> AuthZ["Authorization: what may you do?"]
+    AuthZ --> Dec["Allow / deny with policy"]
 ```
 
 ### SEC-B2. OAuth2 roles and main grant types?
@@ -451,22 +405,13 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    RO["Resource Owner"] --> C["Client"]
+    C --> AS["Authorization Server"]
+    AS --> RS["Resource Server"]
+    G1["Auth Code + PKCE: user apps"] -.-> AS
+    G2["Client Credentials: service to service"] -.-> AS
+    G3["Device code: input-limited"] -.-> AS
 ```
 
 ### SEC-B3. OIDC vs OAuth2?
@@ -475,22 +420,9 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    OA["OAuth2: delegated authorization (access token)"] --> API["Call APIs"]
+    OIDC["OIDC: adds identity (ID token, userinfo)"] --> Login["Sign users in"]
 ```
 
 ### SEC-B4. What's inside a JWT, and how is it validated?
@@ -500,14 +432,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    JWT["header.payload.signature"] --> V1["Verify signature via JWKS"]
+    V1 --> V2["Check iss, aud, exp, nbf"]
+    V2 --> V3["Check scopes / roles"]
+    V3 --> Ok["Accept"]
 ```
 
 ### SEC-B5. Session cookies vs tokens?
@@ -517,9 +445,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Cookie["Session cookie: server state, HttpOnly, SameSite"] --> Web["Browser apps (BFF)"]
+    Token["Bearer token: stateless, short TTL"] --> API["APIs / mobile"]
 ```
 
 ### SEC-B6. What is SSO, and how is it achieved?
@@ -529,21 +456,16 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+    participant U as User
+    participant A as App A
+    participant I as IdP
+    participant B as App B
+    U->>A: Open
+    A->>I: Redirect to login
+    I-->>A: Code / token (session at IdP)
+    U->>B: Open
+    B->>I: Redirect
+    I-->>B: Token (already logged in)
 ```
 
 ### SEC-B7. RBAC vs ABAC vs ReBAC?
@@ -553,14 +475,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    RBAC["RBAC: roles"] --> Simple["Simple, coarse"]
+    ABAC["ABAC: attributes + policy (OPA)"] --> Ctx["Context-aware rules"]
+    ReBAC["ReBAC: relationships (Zanzibar / OpenFGA)"] --> Share["Sharing, hierarchies"]
 ```
 
 ### SEC-B8. Encryption in transit and at rest?
@@ -570,11 +487,9 @@ WHERE tenant_id = ctx"]
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    Transit["In transit: TLS 1.2+/mTLS"] --> Safe["Confidentiality"]
+    Rest["At rest: AES-256, KMS envelope keys"] --> Safe
+    Keys["Rotate keys, separate duties"] -.-> Rest
 ```
 
 ---
@@ -588,21 +503,15 @@ Ciphertext + Encrypted DEK")]
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+    participant S as React SPA
+    participant IdP as Authorization Server
+    participant API
+    S->>S: Generate code_verifier + challenge
+    S->>IdP: /authorize (challenge, state)
+    IdP-->>S: code
+    S->>IdP: /token (code + verifier)
+    IdP-->>S: access token (+ refresh in memory / BFF)
+    S->>API: Bearer token
 ```
 
 ### SEC-M2. Spring Security as an OAuth2 resource server: how do you configure it? ✅
@@ -653,22 +562,11 @@ public void pause(String jobId) { ... }
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    Req["Request + Bearer JWT"] --> F["Spring Security filter chain"]
+    F --> Dec["JwtDecoder (issuer-uri / JWKS)"]
+    Dec --> Conv["JwtAuthenticationConverter: roles from claims"]
+    Conv --> Auth["@PreAuthorize / authorizeHttpRequests"]
 ```
 
 ### SEC-M3. JWT revocation: how do you handle logout or compromise?
@@ -678,8 +576,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Short["Short-lived access tokens (5-15 min)"] --> Rev["Revocation window small"]
+    Rev --> Deny["Denylist jti in Redis until exp"]
+    Rev --> Refresh["Rotate refresh tokens, revoke family"]
+    Comp["Compromise: rotate signing keys"] -.-> Rev
 ```
 
 ### SEC-M4. Service-to-service authentication?
@@ -688,16 +588,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    A["Service A"] -->|"mTLS (SPIFFE identity)"| B["Service B"]
+    A -->|"Client credentials JWT"| C["Service C"]
+    Mesh["Mesh / workload identity (IRSA)"] -.-> A
 ```
 
 ### SEC-M5. Choosing an IdP: Keycloak vs Okta/Auth0 vs Entra ID vs Cognito?
@@ -715,22 +609,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart TD
+    Q{"Need"} -->|"Self-host, open source, control"| KC["Keycloak"]
+    Q -->|"SaaS, fast, enterprise SSO"| OK["Okta / Auth0"]
+    Q -->|"Microsoft estate"| EN["Entra ID"]
+    Q -->|"AWS native apps"| CG["Cognito"]
 ```
 
 ### SEC-M6. How do you design multi-tenant authorization? ✅
@@ -739,14 +622,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    JWT["JWT carries tenant_id + roles"] --> Ctx["TenantContext (per request)"]
+    Ctx --> Pol["Policy: tenant match + role"]
+    Ctx --> Data["Row-level filter / schema routing"]
+    Pol --> Aud["Audit with tenant id"]
 ```
 
 ### SEC-M7. OWASP API Security Top 10: which bite most often?
@@ -756,14 +636,11 @@ USING tenant_id = current_setting('app.tenant_id')")]
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Top["OWASP API Top 10"] --> B1["BOLA: object-level authz"]
+    Top --> B2["Broken auth"]
+    Top --> B3["Excessive data exposure / mass assignment"]
+    Top --> B4["No rate limits"]
+    B1 --> Fix["Check ownership on every object access"]
 ```
 
 ### SEC-M8. Secrets management?
@@ -773,9 +650,10 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Sec["Secrets"] --> Store["Vault / Secrets Manager (not Git, not env files)"]
+    Store --> Rot["Automatic rotation"]
+    Store --> Inj["Inject at runtime: ESO / CSI driver"]
+    Inj --> Aud["Audit access"]
 ```
 
 ### SEC-M9. IAM on AWS: principles you apply?
@@ -801,10 +679,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Fw["Frameworks: PCI, GDPR, SOC2, ISO 27001"] --> Map["Map controls to architecture"]
+    Map --> Auto["Automate evidence: IaC scan, logs, access reviews"]
+    Auto --> Scope["Reduce scope: tokenize, isolate"]
 ```
 
 ### SEC-M11. JCA/JCE and PKCS#11: what did you do, and what's the architect's takeaway? ✅
@@ -814,11 +691,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    App["Java app"] --> JCA["JCA / JCE providers"]
+    JCA --> P11["PKCS#11 provider"]
+    P11 --> HSM["HSM: keys never leave device"]
+    Take["Takeaway: abstract crypto behind an interface, keep keys in HSM / KMS"] -.-> JCA
 ```
 
 ### SEC-M12. Securing Kafka-based event-driven services ✅
@@ -828,10 +704,10 @@ Ciphertext + Encrypted DEK")]
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P["Producer"] -->|"mTLS / SASL"| B["Kafka"]
+    B --> ACL["Topic ACLs"]
+    B --> Enc["Encryption in transit + at rest"]
+    Sch["Schema + PII field encryption"] -.-> P
 ```
 
 ---
@@ -845,11 +721,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
-    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
-    App -->|"SAML AuthnRequest / OIDC"| Okta
-    Okta -->|"Signed Assertion / JWT"| App
-    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+    Apps["Apps + tenants"] --> Broker["Identity broker (Keycloak / Okta)"]
+    Broker --> Fed["Federation: SAML / OIDC to customer IdPs"]
+    Broker --> Dir["Directory + MFA"]
+    Broker --> Tok["Tokens with tenant + roles"]
 ```
 
 ### SEC-A2. Zero-trust architecture for microservices
@@ -858,16 +733,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    Never["Never trust, always verify"] --> Id["Strong workload + user identity"]
+    Id --> Seg["Micro-segmentation: network policies"]
+    Seg --> Enc["mTLS everywhere"]
+    Enc --> Pol["Least-privilege policy per call"]
+    Pol --> Tel["Continuous telemetry"]
 ```
 
 ### SEC-A3. Threat modelling: how do you run it?
@@ -877,14 +748,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    DFD["Draw data-flow diagram"] --> Th["STRIDE per element"]
+    Th --> Rk["Rate risk"]
+    Rk --> Mit["Mitigations as backlog + tests"]
+    Mit --> Rev["Revisit on change"]
 ```
 
 ### SEC-A4. Securing a GenAI/LLM integration in an enterprise
@@ -893,22 +760,12 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    User["User prompt"] --> Gw["LLM gateway: authn, PII redaction, rate limit"]
+    Gw --> Pol["Prompt-injection + policy filters"]
+    Pol --> LLM["Model (private endpoint)"]
+    LLM --> Out["Output filter + citations"]
+    Gw --> Aud["Audit log, no training on data"]
 ```
 
 ### SEC-A5. A security decision you'd make differently ✅
@@ -917,22 +774,9 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    Past["Past security shortcut"] --> Risk["Late threat modelling, long-lived keys"]
+    Risk --> Now["Now: shift-left scans, short-lived creds, review gates"]
 ```
 
 ### SEC-A6. Data protection: tokenization vs encryption vs masking?
@@ -942,14 +786,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Data["Sensitive field"] --> T["Tokenization: swap with token, vault holds value"]
+    Data --> E["Encryption: reversible with key"]
+    Data --> M["Masking: irreversible display"]
+    T --> Scope["Shrinks compliance scope"]
 ```
 
 ---

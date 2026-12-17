@@ -20,11 +20,10 @@
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    S["State change"] --> New["New virtual DOM tree"]
+    New --> Diff["Diff vs previous (reconciliation)"]
+    Diff --> Patch["Minimal DOM updates"]
+    Keys["Keys identify items across renders"] -.-> Diff
 ```
 
 ### B2. Props vs state?
@@ -34,11 +33,9 @@ Swap current <-> workInProgress + DOM"]
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Parent["Parent"] -->|"props: read-only inputs"| Child["Child"]
+    Child --> State["state: owned, changes trigger re-render"]
+    State -->|"callback up"| Parent
 ```
 
 ### B3. Rules of hooks?
@@ -48,8 +45,9 @@ Swap current <-> workInProgress + DOM"]
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    R["Rules of Hooks"] --> A["Call only at top level"]
+    R --> B["Only in components / custom hooks"]
+    A --> Why["React tracks hooks by call order"]
 ```
 
 ### B4. `useEffect`: dependencies and cleanup?
@@ -58,10 +56,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Render["Render"] --> Commit["Commit"]
+    Commit --> Eff["Effect runs if deps changed"]
+    Eff --> Clean["Cleanup runs before next effect / unmount"]
+    Dep["Dependency array = what the effect reads"] -.-> Eff
 ```
 
 ### B5. Why are keys important in lists?
@@ -71,11 +70,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    List["List render"] --> K["Stable unique key = id"]
+    K --> Keep["React preserves state + DOM per item"]
+    Bad["Index as key on reorder"] --> Bug["Wrong state, extra re-renders"]
 ```
 
 ### B6. Controlled vs uncontrolled components?
@@ -85,8 +82,8 @@ Swap current <-> workInProgress + DOM"]
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Ctrl["Controlled: React state owns the value"] --> V["Instant validation, derived UI"]
+    Unc["Uncontrolled: DOM + ref owns value"] --> Fast["No re-render per keystroke, read on submit"]
 ```
 
 ### B7. Next.js rendering modes?
@@ -95,15 +92,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart TD
+    Mode{"Next.js rendering"} -->|"Static, rarely changes"| SSG["SSG"]
+    Mode -->|"Static + periodic refresh"| ISR["ISR"]
+    Mode -->|"Per-request personalised"| SSR["SSR"]
+    Mode -->|"Interactive app shell"| CSR["CSR"]
+    Mode -->|"Server components stream"| RSC["RSC + Suspense"]
 ```
 
 ### B8. What is JSX?
@@ -113,14 +107,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    JSX["JSX: <Button />"] --> Bab["Compiler transforms"]
+    Bab --> Call["jsx() calls -> element objects"]
+    Call --> R["React renders"]
 ```
 
 ### B9. Context API: when and when not?
@@ -130,11 +119,9 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Ctx["Context"] --> Good["Low-frequency global values: theme, auth, locale"]
+    Ctx --> Bad["High-frequency state: all consumers re-render"]
+    Bad --> Alt["Use Zustand / selectors / split contexts"]
 ```
 
 ### B10. Why TypeScript in React?
@@ -144,9 +131,9 @@ Swap current <-> workInProgress + DOM"]
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    TS["TypeScript"] --> Safe["Compile-time errors"]
+    TS --> Dx["Autocomplete + refactors"]
+    TS --> Con["Typed API contracts (OpenAPI codegen)"]
 ```
 
 ---
@@ -159,10 +146,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+flowchart TD
+    S{"What state?"} -->|"Server data"| TQ["TanStack Query"]
+    S -->|"Local UI state"| Loc["useState / useReducer"]
+    S -->|"Shared client state, simple"| Zu["Zustand"]
+    S -->|"Large team, strict patterns"| RTK["Redux Toolkit"]
+    S -->|"Rare, low-churn"| C["Context"]
 ```
 
 ### M2. Memoization: `useMemo`, `useCallback`, `React.memo`: when?
@@ -171,10 +160,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Prof["Profile first"] --> Slow{"Expensive render / unstable props?"}
+    Slow -->|"Yes"| Memo["React.memo + useMemo + useCallback"]
+    Slow -->|"No"| Skip["Do not memoize"]
+    Comp["React Compiler automates most of this"] -.-> Memo
 ```
 
 ### M3. Code splitting and lazy loading? ✅
@@ -184,10 +174,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Main["Main bundle"] --> Split["Route-level + component lazy()"]
+    Split --> Susp["Suspense fallback"]
+    Split --> Pre["Prefetch on hover / idle"]
 ```
 
 ### M4. How do you improve Core Web Vitals? ✅
@@ -196,15 +185,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    LCP["LCP: optimize hero image, SSR, CDN"] --> G["Good CWV"]
+    INP["INP: break long tasks, transitions"] --> G
+    CLS["CLS: reserve space, font strategy"] --> G
+    G --> RUM["Measure with RUM + Lighthouse CI"]
 ```
 
 ### M5. Error boundaries?
@@ -214,8 +199,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ctx["Problem Context & NFRs"] --> Pattern["Architecture Pattern (ADR Trade-Offs)"]
-    Pattern --> Impl["Production Guardrails (Resilience, Security, OTel)"]
+    Comp["Component throws"] --> EB["Error boundary"]
+    EB --> FB["Fallback UI"]
+    EB --> Log["Report to Sentry"]
+    Note["Does not catch event handlers / async: handle there"] -.-> EB
 ```
 
 ### M6. Testing React apps? ✅
@@ -224,22 +211,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart TD
+    Unit["Unit: Vitest"] --> Comp["Component: React Testing Library (behavior)"]
+    Comp --> Mock["API mocks: MSW"]
+    Mock --> E2E["E2E: Playwright critical paths"]
+    A11y["axe a11y checks"] -.-> Comp
 ```
 
 ### M7. Forms at scale: validation and UX?
@@ -249,8 +225,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Form["React Hook Form + Zod schema"] --> Val["Shared client/server validation"]
+    Val --> UX["Inline errors, async validation"]
+    UX --> Sub["Optimistic submit + error recovery"]
 ```
 
 ### M8. Data fetching patterns and caching with TanStack Query?
@@ -260,9 +237,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Comp["Component"] --> Q["useQuery(key)"]
+    Q --> Cache["Query cache: stale-while-revalidate"]
+    Cache --> Net["Dedupe + background refetch"]
+    Mut["useMutation + invalidate / optimistic update"] --> Cache
 ```
 
 ### M9. Real-time updates in the UI: WebSocket vs SSE vs polling? ✅
@@ -271,14 +249,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+flowchart TD
+    N{"Update pattern"} -->|"Server -> client only, simple"| SSE["SSE"]
+    N -->|"Bi-directional, low latency"| WS["WebSocket"]
+    N -->|"Infrequent / simple"| Poll["Polling"]
+    WS --> Scale["Scale: sticky or pub/sub backplane"]
 ```
 
 ### M10. Accessibility as an architect's concern?
@@ -288,10 +263,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Tenant["Tenant Theme Manifest (Tokens + Flags)"] --> Root[":root CSS Variables"]
-    Headless["Headless Hook (Keyboard Nav + ARIA)"] --> Table["Reusable DataTable (Virtual Scroll)"]
-    Root --> Table
-    CI["CI Gate: axe-core + Playwright a11y"] --> Table
+    A11y["Accessibility"] --> Sem["Semantic HTML + ARIA"]
+    A11y --> Kb["Keyboard + focus management"]
+    A11y --> Ct["Contrast + motion preferences"]
+    A11y --> Aut["Automated + manual audits in CI"]
 ```
 
 ### M11. Styling approach: Tailwind vs SCSS vs CSS-in-JS? ✅
@@ -300,15 +275,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    TW["Tailwind: utility, fast, consistent tokens"] --> Pick["Default for new apps"]
+    SCSS["SCSS modules: scoped, familiar"] --> Pick2["Legacy / design-led"]
+    CSSinJS["CSS-in-JS runtime: cost with RSC"] --> Pick3["Prefer zero-runtime"]
 ```
 
 ### M12. Securing a React application?
@@ -317,22 +287,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    XSS["XSS: escape by default, CSP, sanitize HTML"] --> Safe["Secure SPA"]
+    Tok["Tokens: BFF + HttpOnly cookies, no localStorage"] --> Safe
+    CSRF["CSRF: SameSite + tokens"] --> Safe
+    Dep["Dependency audit + SRI"] --> Safe
 ```
 
 ---
@@ -346,8 +305,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Shell["Shell app"] --> MF1["Team A remote (Module Federation)"]
+    Shell --> MF2["Team B remote"]
+    DS["Shared design system + versioned contracts"] -.-> MF1
+    When["Use for independent team deploys; avoid for small teams"] -.-> Shell
 ```
 
 ### A2. Frontend architecture for the scheduler admin console ✅
@@ -356,22 +317,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    UI["React admin console"] --> Q["TanStack Query"]
+    Q --> API["Scheduler REST API"]
+    UI --> WS["SSE for run status"]
+    UI --> Guard["Role-based UI + route guards"]
+    Tbl["Virtualized tables for large job lists"] -.-> UI
 ```
 
 ### A3. React 18/19 concurrency features: practical use?
@@ -380,15 +331,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Input["Typing"] --> Urgent["Urgent update"]
+    Input --> Trans["startTransition: heavy filter"]
+    Trans --> Defer["useDeferredValue keeps UI responsive"]
+    Suspense["Suspense + use() for data"] -.-> Trans
 ```
 
 ### A4. Performance with very large interactive canvases (System Design Studio with React Flow) ✅
@@ -398,8 +345,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Nodes["10k nodes in React Flow"] --> Virt["Render only visible nodes"]
+    Nodes --> Memo["Memoized node components + stable callbacks"]
+    Nodes --> State["Zustand selectors, not whole-graph state"]
+    Virt --> Fps["Smooth pan / zoom"]
+    Memo --> Fps
+    State --> Fps
 ```
 
 ### A5. Monorepo and design system strategy?
@@ -408,20 +359,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Mono["Monorepo (Turborepo / Nx)"] --> Apps["apps/web, apps/admin"]
+    Mono --> Pkgs["packages/ui, config, api-client"]
+    Pkgs --> DS["Design system with tokens + Storybook"]
+    Mono --> Cache["Remote build cache"]
 ```
 
 ### A6. SSR/RSC vs SPA for an enterprise app: decision criteria?
@@ -430,15 +372,10 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart TD
+    Q{"Decision"} -->|"SEO, fast first paint, content"| SSR["SSR / RSC"]
+    Q -->|"Authenticated app, heavy interactivity"| SPA["SPA / CSR"]
+    Q -->|"Mixed"| Hybrid["Next.js hybrid per route"]
 ```
 
 ### A7. Frontend decisions that could be better ✅
@@ -448,7 +385,6 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Past["Earlier frontend choices"] --> Gap["Global state sprawl, late perf budgets"]
+    Gap --> Now["Server-state library, perf budgets in CI, design system"]
 ```

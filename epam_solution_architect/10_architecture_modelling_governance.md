@@ -30,10 +30,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+flowchart TD
+    Sc["Scenarios (+1)"] --> L["Logical view"]
+    Sc --> P["Process view"]
+    Sc --> D["Development view"]
+    Sc --> Ph["Physical view"]
 ```
 
 ### B3. HLD vs LLD?
@@ -43,9 +44,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    HLD["HLD: components, flows, NFRs"] --> LLD["LLD: classes, schemas, APIs, sequences"]
+    HLD --> Aud1["Audience: stakeholders + architects"]
+    LLD --> Aud2["Audience: engineers"]
 ```
 
 ### B4. What is an ADR?
@@ -55,10 +56,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Ctx["Context + forces"] --> Opt["Options"]
+    Opt --> Dec["Decision"]
+    Dec --> Cons["Consequences + trade-offs"]
+    Cons --> Status["Status: proposed, accepted, superseded"]
 ```
 
 ### B5. What's a SAD?
@@ -68,9 +69,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    SAD["Software Architecture Document"] --> Goals["Goals + constraints"]
+    SAD --> Views["Views: C4 / 4+1"]
+    SAD --> Dec["Decisions (ADRs)"]
+    SAD --> Qual["Quality attributes + risks"]
 ```
 
 ### B6. What's a SARR?
@@ -80,10 +82,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Rev["Architecture review"] --> Find["Findings + risks + severity"]
+    Find --> Act["Actions + owners + dates"]
+    Act --> SARR["SARR report"]
+    SARR --> Track["Follow-up until closed"]
 ```
 
 ---
@@ -96,11 +98,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+flowchart TD
+    SAD["SAD sections"] --> S1["Introduction + scope"]
+    SAD --> S2["Context + constraints"]
+    SAD --> S3["Logical + deployment views"]
+    SAD --> S4["Data + integration"]
+    SAD --> S5["Security + NFRs"]
+    SAD --> S6["Risks + ADR index"]
 ```
 
 ### M2. How do you conduct an architecture review that produces a SARR? ✅🟡
@@ -110,10 +114,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Prep["Prepare: SAD + ADRs"] --> Work["Workshop: attribute scenarios"]
+    Work --> Find["Findings ranked by risk"]
+    Find --> SARR["SARR + action plan"]
+    SARR --> Re["Re-review on closure"]
 ```
 
 ### M3. What goes in deployment, integration and security architecture documents? ✅
@@ -123,9 +127,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Dep["Deployment architecture: environments, network, scaling"] --> Doc["Docs"]
+    Int["Integration architecture: interfaces, protocols, contracts"] --> Doc
+    Sec["Security architecture: trust zones, identity, data protection"] --> Doc
 ```
 
 ### M4. How do you run technology selection? ✅
@@ -145,9 +149,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Need["Need + criteria"] --> Short["Shortlist 2-3"]
+    Short --> POC["Time-boxed POC against criteria"]
+    POC --> Score["Weighted score + risk"]
+    Score --> ADR["Decision ADR"]
 ```
 
 ### M5. How do you keep architecture documentation alive?
@@ -169,9 +174,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Gov["Governance"] --> Guard["Guardrails + golden paths"]
+    Gov --> Auto["Automated checks in CI (ArchUnit, policy)"]
+    Gov --> Light["Lightweight ADR review, async"]
+    Light --> Fast["Teams stay autonomous"]
 ```
 
 ### M7. How do you present architecture to executives vs engineers? ✅
@@ -181,9 +187,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Core["Same architecture"] --> Exec["Executives: outcomes, risk, cost, timeline"]
+    Core --> Eng["Engineers: C4 L2/L3, trade-offs, ADRs"]
 ```
 
 ### M8. ATAM / quality-attribute scenarios: what and why?
@@ -193,9 +198,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    QA["Quality attribute scenario: stimulus, response, measure"] --> Tree["Utility tree"]
+    Tree --> Appr["Analyze architectural approaches"]
+    Appr --> Risk["Risks, sensitivity + trade-off points"]
 ```
 
 ### M9. How do you handle disagreement with enterprise architects or client stakeholders?
@@ -205,9 +210,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dis["Disagreement"] --> Data["Align on goals + criteria"]
+    Data --> Evid["Bring evidence: POC, numbers"]
+    Evid --> Opt["Offer options + ADR"]
+    Opt --> Commit["Disagree and commit, revisit on triggers"]
 ```
 
 ---
@@ -265,13 +271,10 @@ workspace "Centralized Job Scheduler" {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+flowchart TD
+    L1["L1 Context: users, admin, downstream services"] --> L2["L2 Containers: React console, API, workers, Postgres, Redis, Kafka"]
+    L2 --> L3["L3 Components: scheduler core, trigger store, dispatcher"]
+    L3 --> Dyn["Dynamic view: trigger fire flow"]
 ```
 
 ### A2. Map the same scheduler to 4+1 views ✅
@@ -290,13 +293,11 @@ FOR UPDATE SKIP LOCKED")]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+flowchart TD
+    Sc["Scenarios: schedule, pause, failover"] --> Log["Logical: job, trigger, run domain"]
+    Sc --> Proc["Process: pods, locking, dual channel"]
+    Sc --> Dev["Development: modules + repos"]
+    Sc --> Phy["Physical: OpenShift, DB, Kafka"]
 ```
 
 ### A3. Write an ADR live: "Saga over 2PC for booking" ✅
@@ -330,20 +331,10 @@ Flow exceeds ~6 steps, needs human approval steps, or cross-team visibility comp
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Ctx["Context: booking spans inventory + payment"] --> Opt["Options: 2PC vs Saga"]
+    Opt --> Dec["Decision: Saga with orchestrator"]
+    Dec --> Cons["Consequences: eventual consistency, compensations, idempotency"]
 ```
 
 ### A4. HLD vs LLD: show what the LLD contains for one service ✅
@@ -368,9 +359,11 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    RFP["RFP"] --> Un["Understand outcomes + constraints"]
+    Un --> Sol["Solution + reference architecture"]
+    Sol --> Est["Estimate: effort, risk, team"]
+    Est --> Win["Differentiators + references"]
+    Win --> Sub["Submit + defend in orals"]
 ```
 
 ### A6. Architecture modelling decisions that could be better ✅
@@ -379,13 +372,7 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Past["Modelling gaps"] --> Gap["Diagrams out of date, ADRs late"]
+    Gap --> Now["Diagrams as code, ADRs in repo, reviews at milestones"]
 ```

@@ -20,10 +20,12 @@
 
 ```mermaid
 flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+    Reg["Region: geography + data residency"] --> AZ1["AZ-a"]
+    Reg --> AZ2["AZ-b"]
+    Reg --> AZ3["AZ-c"]
+    AZ1 --> HA["Multi-AZ = high availability"]
+    AZ2 --> HA
+    AZ3 --> HA
 ```
 
 ### B2. EC2 vs ECS vs EKS vs Fargate vs Lambda: when?
@@ -32,11 +34,12 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+flowchart TD
+    Q{"Workload"} -->|"Full control, legacy"| EC2["EC2"]
+    Q -->|"Simple containers on AWS"| ECS["ECS (+ Fargate)"]
+    Q -->|"Kubernetes ecosystem"| EKS["EKS"]
+    Q -->|"No servers to manage"| Far["Fargate"]
+    Q -->|"Event-driven, short"| Lam["Lambda"]
 ```
 
 ### B3. RDS vs Aurora vs DynamoDB?
@@ -46,10 +49,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    RDS["RDS: managed Postgres/MySQL"] --> A["Standard relational"]
+    Aur["Aurora: faster, 6-way storage, replicas"] --> B["High-scale relational"]
+    DDB["DynamoDB: key-value, single-digit ms at any scale"] --> C["Known access patterns"]
 ```
 
 ### B4. S3 storage classes and lifecycle?
@@ -59,9 +61,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Std["S3 Standard"] --> IA["Standard-IA / Intelligent-Tiering"]
+    IA --> Gl["Glacier Instant / Flexible"]
+    Gl --> Deep["Deep Archive"]
+    LC["Lifecycle rules + versioning + Object Lock"] -.-> Std
 ```
 
 ### B5. VPC fundamentals?
@@ -70,11 +73,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+flowchart TD
+    VPC["VPC 10.0.0.0/16"] --> Pub["Public subnets: ALB, NAT"]
+    VPC --> Priv["Private subnets: app"]
+    VPC --> Data["Isolated subnets: DB"]
+    Pub --> IGW["Internet Gateway"]
+    Priv --> NAT["NAT / VPC endpoints"]
+    SG["Security groups (stateful) + NACLs"] -.-> Priv
 ```
 
 ### B6. IAM: users, roles, policies?
@@ -84,11 +89,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
-    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
-    App -->|"SAML AuthnRequest / OIDC"| Okta
-    Okta -->|"Signed Assertion / JWT"| App
-    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+    User["User / federated identity"] --> Role["Assume IAM role (STS, temp creds)"]
+    Role --> Pol["Policies: least privilege"]
+    Pol --> Res["AWS resources"]
+    Svc["Workloads use roles, never access keys"] -.-> Role
 ```
 
 ### B7. Load balancers: ALB vs NLB vs API Gateway?
@@ -97,11 +101,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+flowchart TD
+    Q{"Traffic type"} -->|"HTTP/HTTPS, path routing, WAF"| ALB["ALB (L7)"]
+    Q -->|"TCP/UDP, static IP, extreme throughput"| NLB["NLB (L4)"]
+    Q -->|"Managed API: auth, throttling, usage plans"| AGW["API Gateway"]
 ```
 
 ### B8. Docker best practices?
@@ -127,9 +130,10 @@ ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 
 ```mermaid
 flowchart LR
-    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
-    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
-    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+    Build["Multi-stage build"] --> Slim["Minimal base, non-root"]
+    Slim --> Layer["Layer caching order"]
+    Layer --> Scan["Scan + sign"]
+    Scan --> Pin["Pin digests, no latest"]
 ```
 
 ### B9. Kubernetes core objects?
@@ -139,10 +143,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Dep["Deployment"] --> RS["ReplicaSet"] --> Pod["Pods"]
+    Svc["Service"] --> Pod
+    Ing["Ingress"] --> Svc
+    CM["ConfigMap / Secret"] --> Pod
+    HPA["HPA"] --> Dep
+    PVC["PVC"] --> Pod
 ```
 
 ### B10. What's CI/CD, and what's in your pipeline? ✅
@@ -152,9 +158,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Commit["Commit"] --> Build["Build + unit tests"]
+    Build --> Sec["SAST + SCA + image scan"]
+    Sec --> Img["Push signed image"]
+    Img --> Dev["Deploy dev (GitOps)"]
+    Dev --> Test["Integration + smoke"]
+    Test --> Prod["Promote with approval + canary"]
 ```
 
 ---
@@ -167,11 +176,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+flowchart TD
+    U["Users"] --> CF["CloudFront + WAF"]
+    CF --> ALB["ALB across 3 AZs"]
+    ALB --> App["Java app tier (ASG / EKS, multi-AZ)"]
+    App --> Cache["ElastiCache"]
+    App --> DB[("Aurora Multi-AZ + replicas")]
+    App --> Q["SQS / MSK"]
 ```
 
 ### M2. EKS vs ROSA vs ECS: how would you advise a client? ✅
@@ -180,11 +191,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+flowchart TD
+    Q{"Client context"} -->|"Kubernetes skills, portability, ecosystem"| EKS["EKS"]
+    Q -->|"Already OpenShift, enterprise support"| ROSA["ROSA"]
+    Q -->|"Simplicity, AWS-only, small team"| ECS["ECS / Fargate"]
 ```
 
 ### M3. SQS vs SNS vs EventBridge vs MSK vs Kinesis?
@@ -193,12 +203,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+flowchart TD
+    Need{"Messaging need"} -->|"Queue, one consumer, DLQ"| SQS["SQS"]
+    Need -->|"Fan-out pub/sub"| SNS["SNS"]
+    Need -->|"Event routing + SaaS + schedules"| EB["EventBridge"]
+    Need -->|"Replay, ordering, throughput"| MSK["MSK (Kafka)"]
+    Need -->|"Real-time ingest, shards"| KIN["Kinesis"]
 ```
 
 ### M4. Autoscaling on Kubernetes and AWS?
@@ -208,10 +218,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Load["Load"] --> HPA["HPA / KEDA: pods"]
+    HPA --> Pend["Pods pending"]
+    Pend --> Karp["Karpenter / Cluster Autoscaler: nodes"]
+    ASG["EC2 ASG target tracking"] -.-> Karp
 ```
 
 ### M5. AWS cost optimization levers?
@@ -221,11 +231,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
-    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
-    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
-    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
-    Act2 --> SLO
+    Cost["Cost levers"] --> Right["Right-size + Graviton"]
+    Cost --> Spot["Spot for stateless"]
+    Cost --> SP["Savings Plans for baseline"]
+    Cost --> Tier["Storage tiering + endpoints"]
+    Cost --> Sched["Scale down off-hours"]
 ```
 
 ### M6. Terraform vs CloudFormation vs CDK?
@@ -266,10 +276,15 @@ jobs:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+sequenceDiagram
+    participant GH as GitHub Actions
+    participant OIDC as GitHub OIDC
+    participant STS as AWS STS
+    participant AWS
+    GH->>OIDC: Request token
+    GH->>STS: AssumeRoleWithWebIdentity
+    STS-->>GH: Short-lived creds
+    GH->>AWS: Deploy (least-privilege role)
 ```
 
 ### M8. Deployment strategies: rolling vs blue-green vs canary?
@@ -279,9 +294,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    R["Rolling: replace gradually"] --> Rs["Cheap, slower rollback"]
+    BG["Blue-green: two full envs, switch"] --> Bs["Fast rollback, 2x cost"]
+    Ca["Canary: small % + metrics"] --> Cs["Safest, needs good telemetry"]
 ```
 
 ### M9. Kubernetes probes and graceful shutdown? ✅
@@ -290,11 +305,15 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+sequenceDiagram
+    participant K as kubelet
+    participant LB as Load balancer
+    participant P as Pod
+    K->>LB: Pod terminating (deregister)
+    K->>P: preStop sleep, then SIGTERM
+    P->>P: Readiness false, drain in-flight
+    P-->>K: Exit within grace period
+    Note over P: Liveness never checks dependencies
 ```
 
 ### M10. Observability stack on AWS vs self-managed? ✅
@@ -304,10 +323,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    A["Apps (OTel)"] --> Aws["AWS: CloudWatch, X-Ray, Managed Prometheus/Grafana"]
+    A --> Self["Self-managed: Prometheus, Loki, Tempo, Grafana"]
+    Aws --> Pro["Less ops, per-use cost"]
+    Self --> Con["Control + portability, more ops"]
 ```
 
 ### M11. Handling configuration and secrets on EKS?
@@ -317,10 +336,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Cfg["ConfigMap: non-secret config"] --> Pod["Pod"]
+    SM["Secrets Manager / Vault"] --> ESO["External Secrets Operator (IRSA)"]
+    ESO --> K8s["K8s Secret"] --> Pod
+    Seal["GitOps: SOPS / Sealed Secrets, never plaintext in Git"] -.-> K8s
 ```
 
 ### M12. Multi-account strategy (landing zone)?
@@ -329,20 +348,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart TD
+    Org["AWS Organizations"] --> Sec["Security OU: log archive, audit"]
+    Org --> Inf["Infrastructure OU: network, shared services"]
+    Org --> Wl["Workloads OU: prod, non-prod"]
+    SCP["SCP guardrails + Control Tower"] -.-> Org
 ```
 
 ### M13. Container image supply-chain security? ✅
@@ -352,14 +362,11 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Src["Source"] --> Scan["Scan + SBOM"]
+    Scan --> Sign["Sign (cosign)"]
+    Sign --> Reg["Registry (ECR)"]
+    Reg --> Adm["Admission policy verifies signature"]
+    Adm --> Run["Run"]
 ```
 
 ### M14. OpenShift specifics vs vanilla Kubernetes? ✅
@@ -369,10 +376,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    OS["OpenShift"] --> R["Routes + SCCs + Operators"]
+    OS --> B["Built-in CI/CD, registry, RBAC"]
+    OS --> S["Stricter security defaults (non-root)"]
+    K8s["Vanilla K8s: assemble yourself"] -.-> OS
 ```
 
 ---
@@ -386,10 +393,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    A["Assess: apps, data, dependencies"] --> B["Landing zone + network"]
+    B --> C["Replatform to EKS / ROSA, keep manifests"]
+    C --> D["Data migration with DMS / CDC"]
+    D --> E["Cutover: weighted DNS + rollback"]
+    E --> F["Optimize + decommission"]
 ```
 
 ### A2. Design DR for a critical service on AWS
@@ -398,15 +406,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Tier{"Tier by RTO / RPO"} --> BR["Backup/restore"]
+    Tier --> PL["Pilot light"]
+    Tier --> WS["Warm standby"]
+    Tier --> AA["Active-active"]
+    WS --> Test["Regular game-day failover tests"]
 ```
 
 ### A3. Well-Architected review: how do you run one?
@@ -431,10 +436,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    Q{"New service"} -->|"Spiky, event-driven, short"| L["Lambda / serverless"]
+    Q -->|"Steady, long-running, JVM warm"| C["Containers"]
+    L --> Watch["Watch cold start, limits, lock-in"]
+    C --> Watch2["Watch ops overhead"]
 ```
 
 ### A5. Kubernetes multi-tenancy?
@@ -444,10 +450,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    MT["K8s multi-tenancy"] --> NS["Namespaces + RBAC"]
+    MT --> NP["NetworkPolicies"]
+    MT --> Q["ResourceQuota + LimitRange"]
+    MT --> PSA["Pod Security + policy engine"]
+    Strong["Strong isolation: separate clusters / vCluster"] -.-> MT
 ```
 
 ### A6. Platform engineering: what would you build for 20 product teams?
@@ -457,9 +464,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    IDP["Internal developer platform"] --> GP["Golden paths: templates + modules"]
+    IDP --> Self["Self-service portal (Backstage)"]
+    IDP --> Guard["Guardrails: policy as code"]
+    IDP --> Obs["Built-in observability + cost"]
 ```
 
 ### A7. Cloud decisions that could be better ✅
@@ -469,8 +477,6 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Past["Cloud choices"] --> Gap["Over-built early, weak tagging, manual DR"]
+    Gap --> Now["FinOps tags, IaC, tested DR, simpler defaults"]
 ```
