@@ -25,16 +25,11 @@ Production troubleshooting, CI/CD triage, Kubernetes log commands, enterprise ob
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    Big["Large file (up to 5 TB)"] --> Split["Multipart: parts 5 MB - 5 GB"]
+    Split --> Par["Upload parts in parallel"]
+    Par --> Done["CompleteMultipartUpload"]
+    Single["Single PUT limit 5 GB"] -.-> Split
 ```
 
 ---
@@ -52,10 +47,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+flowchart TD
+    Fail["Pipeline fails midway"] --> Stop["Stop + freeze further stages"]
+    Stop --> Assess["Assess: what was deployed?"]
+    Assess --> RB["Roll back to last good artifact"]
+    RB --> RCA["Fix + rerun + postmortem"]
 ```
 
 ---
@@ -71,9 +67,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Run["Pipeline run"] --> Console["CI console / stage logs"]
+    Run --> Art["Build artifacts + test reports"]
+    Run --> Audit["Audit logs (CodeBuild / CloudWatch)"]
 ```
 
 ---
@@ -91,10 +87,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    kc["kubectl logs pod -c container"] --> Cur["Current"]
+    kc --> Prev["--previous after crash"]
+    kc --> Ev["kubectl describe pod / get events"]
 ```
 
 ---
@@ -112,10 +107,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Pods["Pods stdout"] --> Agent["Fluent Bit / Promtail"]
+    Agent --> Store["Elasticsearch / Loki / CloudWatch"]
+    Store --> UI["Kibana / Grafana"]
 ```
 
 ---
@@ -186,10 +180,6 @@ public class MockVsSpyTest {
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Mock["@Mock: full fake, stubs everything"] --> A["Isolated unit tests"]
+    Spy["@Spy: real object, stub selected methods"] --> B["Partial mocking"]
 ```

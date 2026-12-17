@@ -108,6 +108,6 @@ public class NotificationManager {
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    Parent["Animal getFood()"] --> Child["Dog overrides: returns DogFood (subtype)"]
+    Child --> Cov["Covariant return: narrower type allowed"]
 ```

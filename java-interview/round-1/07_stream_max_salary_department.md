@@ -101,6 +101,6 @@ public class MaxSalaryByDepartment {
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Emp["employees"] --> SQL["GROUP BY dept: MAX(salary)"]
+    Emp2["Stream groupingBy(dept, maxBy)"] --> Same["Same result in Java"]
 ```

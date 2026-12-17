@@ -110,18 +110,8 @@ public class PaymentContextService {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Pay["PaymentContext"] --> P1["Primary strategy: Stripe"]
+    P1 -->|"Circuit open / fails"| P2["Fallback strategy: Adyen"]
+    P2 --> Q["Queue for retry"]
 ```

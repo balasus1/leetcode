@@ -101,7 +101,7 @@ jobs:
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Sec["Secrets in Vault / AWS Secrets Manager"] --> CI["CI job (OIDC role)"]
+    CI --> Inj["Inject at runtime, masked in logs"]
+    Git["Never commit; scan with gitleaks"] -.-> CI
 ```

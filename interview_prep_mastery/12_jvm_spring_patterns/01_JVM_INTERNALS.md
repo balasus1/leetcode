@@ -228,11 +228,8 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    S["Serial: 1 thread"] --> G1["G1: regions, pause goal"] --> Z["ZGC: concurrent, sub-ms"]
 ```
 
 ---
@@ -250,11 +247,10 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Old["Old gen full"] --> F["Full GC"]
+    Meta["Metaspace"] --> F
+    Sys["System.gc()"] --> F
 ```
 
 ---
@@ -286,11 +282,8 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    OOM["OOM / suspected leak"] --> Dump["Heap dump"] --> MAT["MAT: dominator tree"] --> Fix["Fix leaking reference"]
 ```
 
 ---
@@ -335,9 +328,9 @@ public class EscapeAnalysisDemo {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    New["new Object() in method"] --> EA{"Escapes method/thread?"}
+    EA -->|"No"| Stack["Scalar replacement: no heap allocation"]
+    EA -->|"Yes"| Heap["Heap allocated"]
 ```
 
 ---
@@ -359,11 +352,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Perm["PermGen: fixed size heap area (Java 7)"] -.->|"Replaced Java 8"| Meta["Metaspace: native memory, grows"]
+    Meta --> Cap["Cap with MaxMetaspaceSize"]
 ```
 
 ---
@@ -391,10 +382,10 @@ jcmd <PID> GC.heap_dump /tmp/oom_analysis.hprof
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    OOM["OutOfMemoryError"] --> Type{"Area"}
+    Type -->|"Heap"| H["Heap dump + MAT"]
+    Type -->|"Metaspace"| M["Class loader leak"]
+    Type -->|"Native thread"| T["Thread count / ulimit"]
 ```
 
 ---
@@ -427,11 +418,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Tools["jcmd, jstack, jmap"] --> D["Diagnose"]
+    JFR["JFR + async-profiler"] --> P["Profile"]
+    GC["GC logs"] --> L["Pause analysis"]
 ```
 
 ---

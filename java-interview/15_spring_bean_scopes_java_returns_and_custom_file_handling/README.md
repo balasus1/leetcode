@@ -29,9 +29,12 @@ Deep-dive answers, 60-second verbal scripts, memory management, and code example
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Sc["Scopes"] --> S["singleton (default)"]
+    Sc --> P["prototype"]
+    Sc --> R["request"]
+    Sc --> Se["session"]
+    Sc --> A["application"]
+    Sc --> W["websocket"]
 ```
 
 ---
@@ -89,20 +92,9 @@ public abstract class ReportLookupService {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sg["Singleton"] -->|"Prototype injected once"| P["Same instance forever"]
+    Fix["ObjectProvider / @Lookup / scoped proxy"] --> New["Fresh instance per call"]
 ```
 
 ---
@@ -146,9 +138,8 @@ public class ElementFrequencyDemo {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    List["List<T>"] --> G["Collectors.groupingBy(identity, counting)"]
+    G --> Map["Map<T, Long>"]
 ```
 
 ---
@@ -168,9 +159,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Call["method()"] --> Ret["return value"]
+    Ret --> Pop["Pops stack frame, resumes caller"]
+    Fin["finally runs before the return completes"] -.-> Ret
 ```
 
 ---
@@ -228,7 +219,6 @@ public class DynamicReportController {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Static["Static files: resources/static, served by default handler"] --> Fast["Cached, public"]
+    Custom["Custom handler: auth, streaming, checks"] --> Ctl["Controller + ResourceRegion / Resource"]
 ```

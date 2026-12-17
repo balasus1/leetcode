@@ -89,6 +89,6 @@ public class ThreadCreationMastery {
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    VT["Virtual threads: great for blocking I/O"] --> Not["Avoid: CPU-bound work, pinned synchronized + native, ThreadLocal-heavy code"]
+    Not --> Use["Use platform pool / ForkJoin for CPU"]
 ```

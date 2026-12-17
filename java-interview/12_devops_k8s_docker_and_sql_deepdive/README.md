@@ -27,10 +27,8 @@ Deep-dive explanations, 60-second verbal scripts, Kubernetes yaml manifests, sto
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    SS["StatefulSet: stable names, ordered, PVC per pod"] --> DB["Databases, Kafka"]
+    Dep["Deployment: interchangeable pods"] --> Web["Stateless services"]
 ```
 
 ---
@@ -56,10 +54,10 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    New["New pod starts"] --> Ready{"Readiness probe passes?"}
+    Ready -->|"Yes"| Route["Receives traffic"]
+    Old["Old pod: preStop + terminationGracePeriod"] --> Drain["Drains then exits"]
+    Cfg["maxUnavailable=0, maxSurge=1"] -.-> New
 ```
 
 ---
@@ -74,10 +72,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Vol["Volume: Docker-managed, persistent"] --> A["Databases"]
+    Bind["Bind mount: host path"] --> B["Dev source mounts"]
+    Tmpfs["tmpfs: memory only"] --> C["Secrets, scratch data"]
 ```
 
 ---
@@ -108,10 +105,8 @@ WHERE salary_rank = 2;
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Emp["employees"] --> DR["DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC)"]
+    DR --> F["WHERE rank = 2"]
 ```
 
 ---

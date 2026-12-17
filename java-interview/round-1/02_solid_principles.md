@@ -91,8 +91,7 @@ public class VipDiscountStrategy implements DiscountStrategy {
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Sub["Subtype passed where base expected"] --> Chk{"Behaves as contract?"}
+    Chk -->|"Throws / strengthens preconditions"| LSP["LSP violation"]
+    Chk -->|"Substitutable"| OK["Fine"]
 ```

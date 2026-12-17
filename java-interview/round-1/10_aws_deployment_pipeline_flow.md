@@ -91,7 +91,8 @@ ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Jar["Boot layered jar"] --> L1["Layer: dependencies (rarely change)"]
+    Jar --> L2["Layer: application code (changes often)"]
+    L1 --> Cache["Docker layer cache reuse: faster pushes"]
+    L2 --> Cache
 ```

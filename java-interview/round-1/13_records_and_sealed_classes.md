@@ -89,18 +89,8 @@ public class RecordsAndSealedDemo {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Rec["record Point(int x,int y)"] --> Impl["Implicitly extends java.lang.Record"]
+    Impl --> No["Cannot extend another class (single inheritance)"]
+    Rec --> Yes["Can implement interfaces"]
 ```

@@ -108,13 +108,8 @@ public class UserRestController {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Ret["Return object"] --> Neg["Content negotiation: Accept header"]
+    Neg --> Conv["HttpMessageConverter: Jackson JSON / JAXB XML"]
+    Conv --> Body["Response body"]
 ```

@@ -107,8 +107,6 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    JVM["JVM + off-heap exceeds limit"] --> Kill["Kernel OOM kill: exit 137, OOMKilled"]
+    Fix["MaxRAMPercentage ~70, set requests = limits"] --> OK["Headroom for off-heap"]
 ```

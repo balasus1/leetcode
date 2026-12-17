@@ -96,8 +96,7 @@ public class OrderKafkaService {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P["Idempotent producer + transactions"] --> K["Kafka"]
+    K --> C["read_committed consumer"]
+    C --> EOS["Exactly-once within Kafka: read, process, write atomically"]
 ```

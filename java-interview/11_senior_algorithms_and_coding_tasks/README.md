@@ -58,9 +58,8 @@ public class PalindromeNumber {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    N["121"] --> Rev["Reverse half: rev = rev*10 + n%10"]
+    Rev --> Cmp["Compare n == rev or n == rev/10"]
 ```
 
 ---
@@ -120,8 +119,9 @@ public class SortStack {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    In["Input stack"] --> Pop["Pop top t"]
+    Pop --> Move["Move larger from temp back to input"]
+    Move --> Push["Push t to temp (sorted)"]
 ```
 
 ---
@@ -166,9 +166,9 @@ public class KadaneMaxSubarray {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Scan["Scan array"] --> Cur["cur = max(x, cur + x)"]
+    Cur --> Best["best = max(best, cur)"]
+    Best --> Res["O(n) time, O(1) space"]
 ```
 
 ---
@@ -217,8 +217,9 @@ public class RemoveDuplicatesTwoPointers {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Sorted["Sorted list"] --> Slow["slow: last unique"]
+    Sorted --> Fast["fast: scanner"]
+    Fast -->|"differs"| Copy["write at slow+1"]
 ```
 
 ---
@@ -269,9 +270,9 @@ public class CountPalindromicSubstrings {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Center["Pick center (i,i) and (i,i+1)"] --> Expand["Expand while chars match"]
+    Expand --> Count["Count each hit"]
+    Count --> Res["O(n^2)"]
 ```
 
 ---
@@ -373,18 +374,8 @@ public class ProductController {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Ctl["Controller: HTTP + validation"] --> Svc["Service: logic + tx"]
+    Svc --> Repo["Repository (JPA)"]
+    Repo --> DB[("DB")]
 ```

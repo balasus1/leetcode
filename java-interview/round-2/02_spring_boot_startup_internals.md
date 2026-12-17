@@ -99,7 +99,7 @@ public class LifecycleDemoBean implements BeanNameAware, BeanFactoryAware, Initi
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Run["SpringApplication.run"] --> Fac["ServletWebServerFactory bean"]
+    Fac --> Tom["Programmatic embedded Tomcat"]
+    Tom --> Disp["DispatcherServlet registered in code: no web.xml"]
 ```

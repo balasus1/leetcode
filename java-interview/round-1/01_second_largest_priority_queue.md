@@ -82,6 +82,7 @@ public class SecondLargestPriorityQueue {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Arr["Stream of numbers"] --> Heap["Min-heap size K=2"]
+    Heap --> Top["peek() = 2nd largest"]
+    Gen["Generalizes to any K, O(n log K)"] -.-> Heap
 ```

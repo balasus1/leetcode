@@ -110,9 +110,7 @@ public class OrderService {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    Save["save(): flush at commit"] --> Late["DB write deferred"]
+    SF["saveAndFlush(): flush now"] --> Now["Immediate SQL, ids / constraints visible"]
 ```

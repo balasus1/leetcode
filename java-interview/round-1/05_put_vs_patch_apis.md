@@ -104,6 +104,6 @@ public class UserService {
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Patch["JSON Merge Patch: field absent = untouched"] --> A["null = clear field"]
+    Dto["Use JsonNullable / map of present fields"] --> B["Distinguish null vs missing"]
 ```

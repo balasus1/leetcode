@@ -66,9 +66,7 @@
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    RC["Reference counting: A <-> B cycle never freed"] --> Bad["Leak"]
+    Tr["Tracing from GC roots"] --> Good["Unreachable cycles collected"]
 ```

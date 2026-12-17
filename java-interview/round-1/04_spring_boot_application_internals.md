@@ -88,8 +88,5 @@ public class CustomDataSourceAutoConfiguration {
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Old["Boot 2.x: META-INF/spring.factories"] --> New["Boot 3: META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"]
 ```

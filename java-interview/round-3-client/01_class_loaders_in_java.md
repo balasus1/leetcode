@@ -87,9 +87,6 @@ public class ClassLoaderInspectionDemo {
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    CNF["ClassNotFoundException: loading by name fails (checked)"] --> A["Class.forName at runtime"]
+    NCDF["NoClassDefFoundError: present at compile, missing at runtime"] --> B["Packaging / static init failure"]
 ```

@@ -27,9 +27,10 @@
 
 ```mermaid
 flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+    Need{"Need"} -->|"Simple mutual exclusion"| Sy["synchronized"]
+    Need -->|"tryLock, fairness, conditions"| RL["ReentrantLock"]
+    Need -->|"Concurrent map"| CHM["ConcurrentHashMap"]
+    Need -->|"Single counter / flag"| At["Atomics (CAS)"]
 ```
 
 ---
@@ -49,11 +50,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Inc["High CPU + long pauses"] --> GC["GC logs: allocation rate, old gen fill"]
+    Inc --> TD["Thread dump: hot threads"]
+    GC --> RCA["Root cause: leak / oversized cache"]
+    TD --> RCA
 ```
 
 ---
@@ -99,20 +100,14 @@ public CompletableFuture<AggregatedDashboardResponse> getAggregatedDashboard(Str
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Req["Request"] --> CF["CompletableFuture.allOf"]
+    CF --> S1["Service 1 (timeout)"]
+    CF --> S2["Service 2 (timeout)"]
+    CF --> S5["Service 5 (timeout)"]
+    S1 --> Agg["Aggregate in 2 s, partial results on timeout"]
+    S2 --> Agg
+    S5 --> Agg
 ```
 
 ---
@@ -159,10 +154,8 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Fail["Downstream slow"] --> Retry["Naive retries multiply load"]
+    Retry --> Storm["Retry storm"]
+    Fix["Exponential backoff + jitter + retry budget + circuit breaker"] --> OK["Load sheds"]
 ```

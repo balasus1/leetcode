@@ -26,10 +26,10 @@ A senior architectural guide covering rate limiting algorithms, Resilience4j cir
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> RL["Rate limiter (key: user / IP / API key)"]
+    RL -->|"Allowed"| Svc["Service"]
+    RL -->|"Over limit"| R429["429 + Retry-After"]
+    Store[("Redis counters")] -.-> RL
 ```
 
 ---
@@ -59,10 +59,9 @@ public class RateLimiterConfig {
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Fixed["Fixed window: simple, burst at edge"] --> Sl["Sliding window: smoother"]
+    Sl --> Tok["Token bucket: allows bursts"]
+    Tok --> Leak["Leaky bucket: constant outflow"]
 ```
 
 ---
@@ -104,10 +103,10 @@ public class OrderService {
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: failure rate over threshold
+    OPEN --> HALF_OPEN: waitDuration elapsed
+    HALF_OPEN --> CLOSED: trial calls succeed
+    HALF_OPEN --> OPEN: trial calls fail
 ```
 
 ---
@@ -147,20 +146,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    W["Write accepted"] --> Ev["Event published"]
+    Ev --> R1["Replica A updated"]
+    Ev --> R2["Replica B updated (later)"]
+    UX["Show pending state, read-your-writes, idempotent handlers"] -.-> R2
 ```
 
 ---

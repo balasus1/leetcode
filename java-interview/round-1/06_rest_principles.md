@@ -84,8 +84,6 @@ public class AccountController {
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Safe["Safe: GET, HEAD (no state change)"] --> Idem["Idempotent: GET, PUT, DELETE"]
+    Idem --> NotIdem["POST: not idempotent, use Idempotency-Key"]
 ```

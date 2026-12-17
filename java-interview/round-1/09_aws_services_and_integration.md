@@ -87,8 +87,7 @@ public class OrderEventProcessingService {
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Q["SQS queue"] --> C["Consumer"]
+    C -->|"Fails N times"| DLQ["Dead letter queue"]
+    DLQ --> Alert["Alarm + redrive after fix"]
 ```

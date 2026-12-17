@@ -103,6 +103,6 @@ Child instance method
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    Inst["obj.staticMethod()"] --> Static["Resolved by reference type at compile time"]
+    Static --> Bad["Misleading: looks polymorphic, is not"]
 ```

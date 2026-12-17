@@ -99,11 +99,10 @@ resource "aws_dynamodb_table" "terraform_locks" {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    TF["terraform apply"] --> S3[("S3 bucket: encrypted + versioned")]
+    TF --> Lock[("DynamoDB lock table")]
+    IAM["Least-privilege IAM per env"] -.-> S3
 ```
 
 ---
@@ -151,9 +150,9 @@ fi
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Cron["Scheduled pipeline"] --> Plan["terraform plan -detailed-exitcode"]
+    Plan -->|"exit 2: drift"| Alert["Alert + ticket"]
+    Plan -->|"exit 0"| OK["No drift"]
 ```
 
 ---
@@ -345,9 +344,10 @@ resource "aws_s3_bucket" "dr_backup_bucket" {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Root["Root module"] --> P1["provider aws alias=prod us-east-1"]
+    Root --> P2["provider aws alias=dr eu-west-1"]
+    P1 --> A1["Account A resources"]
+    P2 --> A2["Account B resources"]
 ```
 
 ---
@@ -385,14 +385,12 @@ allow {
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    PR["PR with plan JSON"] --> Chk["Checkov / tfsec: static rules"]
+    PR --> OPA["OPA / Conftest: org policy"]
+    Chk --> Gate{"Pass?"}
+    OPA --> Gate
+    Gate -->|"Yes"| Merge["Apply allowed"]
+    Gate -->|"No"| Block["Block merge"]
 ```
 
 ---
@@ -407,7 +405,7 @@ WHERE tenant_id = ctx"]
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Atl["Atlantis: PR comments, self-hosted"] --> One["Simple PR workflow"]
+    GHA["GitHub Actions: flexible, OIDC to cloud"] --> Two["Custom pipelines"]
+    TFC["Terraform Cloud: managed state, policy, runs"] --> Three["Governance + SSO"]
 ```

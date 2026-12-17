@@ -110,11 +110,10 @@ public class LRUCache<K, V> {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Map["HashMap: key -> node (O(1) lookup)"] --> DLL["Doubly linked list: MRU head ... LRU tail"]
+    Get["get: move node to head"] --> DLL
+    Put["put over capacity: evict tail"] --> DLL
 ```
 
 ---
@@ -172,8 +171,9 @@ public class LongestSubstringWithoutRepeating {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    R["Right pointer expands"] --> Dup{"Duplicate in window?"}
+    Dup -->|"Yes"| L["Left jumps past previous index"]
+    Dup -->|"No"| Best["Update best length"]
 ```
 
 ---
@@ -237,12 +237,10 @@ public class MergeIntervals {
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Sort["Sort by start"] --> Cur["Current interval"]
+    Cur --> Ov{"Next.start <= cur.end?"}
+    Ov -->|"Yes"| Merge["Extend end = max"]
+    Ov -->|"No"| Emit["Emit, start new"]
 ```
 
 ---
@@ -321,9 +319,9 @@ public class QuickSelectKthLargest {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Pivot["Pick pivot, partition"] --> Idx{"Pivot index vs n-k"}
+    Idx -->|"Equal"| Ans["Found"]
+    Idx -->|"Less / more"| Side["Recurse one side only: O(n) average"]
 ```
 
 ---
@@ -403,8 +401,10 @@ public class MicroserviceCycleDetector {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    G["Service dependency graph"] --> DFS["DFS with visiting / visited sets"]
+    DFS --> Back{"Reach node in 'visiting'?"}
+    Back -->|"Yes"| Cyc["Cycle detected"]
+    Back -->|"No"| Topo["Topological order OK"]
 ```
 
 ---
@@ -459,7 +459,7 @@ public class CoinChangeMin {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Amt["dp[0]=0"] --> Loop["dp[a] = min(dp[a - c] + 1)"]
+    Loop --> Ans["dp[amount] or -1"]
+    Cx["O(amount x coins)"] -.-> Loop
 ```

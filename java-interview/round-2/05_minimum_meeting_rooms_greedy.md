@@ -142,6 +142,8 @@ public class MeetingRoomsGreedy {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Sorted["Sort meetings by start"] --> Heap["Min-heap of (end, roomId)"]
+    Heap --> Reuse{"Earliest end <= start?"}
+    Reuse -->|"Yes"| Same["Reuse that room"]
+    Reuse -->|"No"| New["Allocate new room"]
 ```

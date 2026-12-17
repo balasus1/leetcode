@@ -103,7 +103,7 @@ public class GlobalRestExceptionHandler {
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Ex["Exception"] --> PD["ProblemDetail (RFC 7807)"]
+    PD --> F["type, title, status, detail, instance"]
+    F --> Resp["application/problem+json"]
 ```
