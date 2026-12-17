@@ -20,10 +20,8 @@ console.log(buf.buffer); // Underlying raw ArrayBuffer
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Buf["Buffer"] --> U8["Subclass of Uint8Array"]
+    Buf --> Mem["Allocated outside V8 heap"]
 ```
 
 ---
@@ -50,10 +48,9 @@ const safe = Buffer.alloc(1024);
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    alloc["Buffer.alloc: zero-filled, safe"] --> A["Default choice"]
+    unsafe["allocUnsafe: uninitialized, fast (pool)"] --> B["Overwrite fully before use"]
+    from["Buffer.from: copy from data"] --> C["Strings / arrays"]
 ```
 
 ---
@@ -81,10 +78,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    R["Readable"] --> T["Transform"] --> W["Writable"]
+    D["Duplex: independent read + write"] -.-> T
 ```
 
 
@@ -126,10 +121,9 @@ function writeMillionRows(writer, data, encoding, callback) {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Fast["Fast producer"] --> Buf["Slow consumer buffer grows"]
+    Buf --> Mem["Memory blowup"]
+    BP["write() false -> pause until drain"] --> OK["Bounded memory"]
 ```
 
 ---
@@ -165,9 +159,8 @@ async function compressFile(sourcePath, destPath) {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Pipe[".pipe(): errors not propagated, leaks fds"] --> Bad["Dangling streams"]
+    PL["pipeline(): destroys all on error, awaits completion"] --> Good["Safe"]
 ```
 
 ---
@@ -197,10 +190,8 @@ const objectTransformer = new Transform({
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Bin["Binary stream: highWaterMark 16 KB bytes"] --> A["Byte count"]
+    Obj["objectMode: 16 objects"] --> B["Object count"]
 ```
 
 
@@ -251,9 +242,9 @@ class CsvToJsonTransform extends Transform {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    In["chunk"] --> Tr["transform(chunk, enc, cb)"]
+    Tr -->|"cb(err)"| Err["Stream destroyed with error"]
+    Tr -->|"cb(null, out)"| Out["Pushed downstream"]
 ```
 
 
@@ -285,10 +276,8 @@ readable.on('readable', () => {
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Paused["Paused: read() on demand"] --> |"on data / resume / pipe"| Flow["Flowing: data events"]
+    Flow --> |"pause()"| Paused
 ```
 
 ---
@@ -319,8 +308,8 @@ const backToNode = Readable.fromWeb(webStream);
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    RS["ReadableStream"] --> TS["TransformStream"] --> WS["WritableStream"]
+    Std["WHATWG standard: same API in browser, Deno, Node"] -.-> RS
 ```
 
 
@@ -345,9 +334,8 @@ console.log('Stream completely and safely closed.');
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Fin["stream.finished(stream, cb)"] --> Cases["end, finish, error, premature close"]
+    Cases --> One["Single reliable completion signal"]
 ```
 
 ---
@@ -382,9 +370,9 @@ stream.on('end', () => {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Chunks["Many small chunks"] --> Cat["Buffer.concat: allocate + copy all"]
+    Cat --> Cost["O(total) copy, GC churn"]
+    Fix["Stream instead / pre-size / collect once"] -.-> Cat
 ```
 
 
@@ -413,10 +401,9 @@ console.log(decoder.write(part2));   // '🚀' (Decoded perfectly!)
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    C1["Chunk ends mid UTF-8 char"] --> SD["StringDecoder buffers partial bytes"]
+    C2["Next chunk"] --> SD
+    SD --> Ok["Correct string"]
 ```
 
 ---
@@ -452,8 +439,9 @@ async function safeReadFile(path) {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Open["Many open files / sockets"] --> FD["FD limit (ulimit -n)"]
+    FD --> E["EMFILE / ENFILE"]
+    Fix["graceful-fs queue, close handles, raise limit, stream"] --> OK["Stable"]
 ```
 
 ---
@@ -485,9 +473,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    watch["fs.watch: OS events (inotify), fast, platform quirks"] --> A["Preferred"]
+    watchFile["fs.watchFile: polling stat, portable, slow"] --> B["Network drives"]
 ```
 
 ### Q65: What is Zero-Copy I/O in Node.js and how can `fs.copyFile` leverage OS copy-on-write?
@@ -510,10 +497,8 @@ await fs.copyFile('source.db', 'backup.db', constants.COPYFILE_FICLONE);
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Copy["fs.copyFile COPYFILE_FICLONE"] --> Kernel["Kernel copy / reflink: no userland buffers"]
+    Kernel --> Fast["Instant copy-on-write on supporting FS"]
 ```
 
 ---
@@ -556,16 +541,10 @@ http.createServer(async (req, res) => {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    Client["10 GB upload"] --> Parse["busboy streaming parser"]
+    Parse --> Up["S3 multipart upload (lib-storage)"]
+    Up --> Done["Constant memory, backpressure aware"]
 ```
 
 ---
@@ -634,9 +613,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Std["Buffered I/O: page cache"] --> A["Fast, default"]
+    Sync["O_SYNC: wait for stable storage"] --> B["Durable, slow"]
+    Direct["O_DIRECT: bypass cache, aligned buffers"] --> C["DB-like workloads"]
 ```
 
 ### Q69: How do you handle NDJSON (Newline Delimited JSON) streams efficiently in Node.js?
@@ -668,10 +647,9 @@ for await (const transaction of parseNdjson(fileStream)) {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Stream["Byte stream"] --> Split["Split on newline"]
+    Split --> Parse["JSON.parse per line"]
+    Parse --> Proc["Process with backpressure"]
 ```
 
 ---
@@ -698,10 +676,9 @@ console.log(nodeBuf.readInt32BE(0)); // 42000
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    AB["ArrayBuffer"] --> TA["TypedArray views (Uint8Array, Float32Array)"]
+    AB --> DV["DataView: endianness-controlled access"]
+    TA --> Buf["Buffer extends Uint8Array"]
 ```
 
 ---
@@ -735,9 +712,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    D["stream.destroy(err)"] --> Close["Release resources"]
+    Close --> E["emit error (if err) then close"]
+    E --> Cleanup["Pipeline cleans peers"]
 ```
 
 ### Q72: What is the difference between `fs.stat()`, `fs.lstat()`, and `fs.fstat()`?
@@ -768,9 +745,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    stat["stat: follows symlinks"] --> A["Target info"]
+    lstat["lstat: symlink itself"] --> B["Link info"]
+    fstat["fstat: by open fd"] --> C["No path race"]
 ```
 
 ### Q73: How do you create an infinite readable stream that safely pauses and resumes?
@@ -802,10 +779,9 @@ class InfiniteCounterStream extends Readable {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Gen["Readable.from(async generator)"] --> Pull["Consumer pulls"]
+    Pull --> BP["Pause when buffer full"]
+    BP --> Res["Resume on read"]
 ```
 
 ---
@@ -825,10 +801,8 @@ Introduced in Node.js v18 (standard Web API):
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Blob["Blob: immutable, may be file-backed"] --> Lazy["Read lazily via stream / arrayBuffer"]
+    Buf["Buffer: mutable bytes in memory"] --> Mem["Always in memory"]
 ```
 
 ---
@@ -864,8 +838,7 @@ fs.createReadStream('large_file.iso')
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Chunk["Incoming chunk"] --> TB{"Tokens available?"}
+    TB -->|"Yes"| Pass["Forward"]
+    TB -->|"No"| Wait["Delay until refill"]
 ```

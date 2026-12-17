@@ -36,10 +36,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    WT["Worker threads: same process, shared memory"] --> A["CPU-bound JS"]
+    CP["Child processes: separate process, IPC"] --> B["Isolation, other binaries"]
+    CL["Cluster: forked workers share a port"] --> C["Scale HTTP across cores"]
 ```
 
 ### Q77: How do Worker Threads communicate using `MessagePort`, `MessageChannel`, and Structured Clone Algorithm?
@@ -79,10 +78,9 @@ parentPort.postMessage({ sum });
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Main["Main thread"] -->|"postMessage (structured clone)"| W["Worker"]
+    W -->|"MessagePort reply"| Main
+    MC["MessageChannel: direct worker-to-worker"] -.-> W
 ```
 
 ---
@@ -122,10 +120,9 @@ console.log('Worker updated shared value to:', Atomics.load(sharedArray, 0));
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    W1["Worker 1"] --> SAB["SharedArrayBuffer"]
+    W2["Worker 2"] --> SAB
+    SAB --> At["Atomics.add / wait / notify: lock-free sync"]
 ```
 
 ---
@@ -185,9 +182,10 @@ class StaticThreadPool extends EventEmitter {
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Task["Task queue"] --> Pool["Fixed pool of workers (piscina)"]
+    Pool --> W1["Worker 1"]
+    Pool --> W2["Worker N"]
+    W1 --> Res["Result promise"]
 ```
 
 ---
@@ -212,10 +210,8 @@ console.log('After transfer (detached):', buffer.byteLength); // 0!
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Big["ArrayBuffer 100 MB"] -->|"transferList: ownership moves"| W["Worker"]
+    Big --> Gone["Detached in sender: zero copy"]
 ```
 
 ---
@@ -304,9 +300,10 @@ async function zeroDowntimeReload() {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Pri["Primary"] --> N["Fork new worker"]
+    N --> Rdy["Wait for listening"]
+    Rdy --> Old["Disconnect old worker gracefully"]
+    Old --> Rep["Repeat per worker"]
 ```
 
 ---
@@ -343,14 +340,10 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    spawn["spawn: streaming stdio, no shell"] --> A["Large output"]
+    exec["exec: shell, buffered output"] --> B["Small output"]
+    execFile["execFile: no shell, safer"] --> C["Fixed binary + args"]
+    fork["fork: new Node process + IPC"] --> D["Node scripts"]
 ```
 
 ### Q84: How do you prevent Command Injection vulnerabilities with `child_process`?
@@ -375,14 +368,8 @@ execFile('cat', [userInput], (err, stdout) => {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Bad["exec(`ls ${userInput}`) via shell"] --> Inj["; rm -rf injection"]
+    Good["execFile(cmd, [args]) / spawn no shell"] --> Safe["Args are not parsed by shell"]
 ```
 
 ---
@@ -412,10 +399,12 @@ process.on('message', (msg) => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+sequenceDiagram
+    participant P as Parent
+    participant C as Child (fork)
+    P->>C: child.send(msg)
+    C-->>P: process.send(result)
+    Note over P,C: JSON-serialized over IPC channel
 ```
 
 
@@ -455,9 +444,8 @@ process.on('message', (msg, handle) => {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Srv["Parent net.Server"] -->|"child.send(msg, server)"| Ch["Child receives handle"]
+    Ch --> Acc["Child accepts connections"]
 ```
 
 ---
@@ -485,9 +473,8 @@ process.on('SIGTERM', () => {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Zombie["Zombie: exited, parent never reaped"] --> Fix["Handle exit event, wait"]
+    Orphan["Orphan: parent died, child still runs"] --> Fix2["Signal forwarding + detached handling + process manager"]
 ```
 
 ---
@@ -520,10 +507,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Sync["spawnSync blocks the event loop"] --> Ok["OK only in startup scripts / CLIs"]
+    Server["Never in request path"] -.-> Sync
 ```
 
 ### Q89: How does the `cluster` module handle Session Affinity (Sticky Sessions) with WebSockets?
@@ -556,13 +541,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    Cl["Client WebSocket upgrade"] --> LB["LB sticky by IP / cookie"]
+    LB --> W["Same worker for the whole session"]
+    Adapter["Redis adapter for cross-worker broadcast"] -.-> W
 ```
 
 ### Q90: How do you handle CPU-Bound tasks (e.g. Scrypt password hashing, PDF generation) without blocking the Event Loop?
@@ -585,10 +566,9 @@ crypto.scrypt('password123', 'saltKey', 64, (err, derivedKey) => {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Req["Request: hash password"] --> Pool["Worker pool / libuv scrypt threadpool"]
+    Pool --> Res["Result back"]
+    Loop["Event loop stays free"] -.-> Req
 ```
 
 ---
@@ -616,9 +596,9 @@ channel.postMessage({ key: 'user:1001' });
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    W1["Worker 1"] --> BC["BroadcastChannel name"]
+    W2["Worker 2"] --> BC
+    BC --> All["Message delivered to all subscribers"]
 ```
 
 ---
@@ -652,10 +632,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    W["Worker thread"] --> Iso["Own V8 isolate + event loop + ~MBs memory"]
+    Iso --> Cost["Startup in ms, not free: pool them"]
 ```
 
 ### Q93: What is `os.availableParallelism()` and why does it supersede `os.cpus().length` in containerized environments (Docker/K8s)?
@@ -676,10 +654,8 @@ const concurrency = os.availableParallelism();
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Old["os.cpus().length: host cores"] --> Wrong["Over-provision in container with CPU quota"]
+    New["os.availableParallelism(): respects limits"] --> Right["Right worker count"]
 ```
 
 ---
@@ -703,10 +679,9 @@ worker.on('error', (err) => {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    W["Worker throws"] --> Ev["worker.on(error)"]
+    Ev --> Log["Log + respawn"]
+    Host["Host process keeps serving"] -.-> Ev
 ```
 
 ---
@@ -733,10 +708,9 @@ console.log('Result:', fastFibonacci(40));
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Wasm["Compiled .wasm module"] --> Inst["WebAssembly.instantiate"]
+    Inst --> Call["Call exports with numeric args / memory"]
+    Call --> Fast["Near-native compute"]
 ```
 
 
@@ -770,10 +744,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    exec["exec: runs via /bin/sh"] --> Risk["Shell metacharacters interpreted"]
+    execFile["execFile: runs binary directly"] --> Safe["No shell expansion"]
 ```
 
 ### Q97: How do you run external Python or Go scripts reliably from Node.js in production?
@@ -805,8 +777,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Node["Node service"] --> Spawn["spawn python/go with timeout"]
+    Spawn --> Pipe["stdin / stdout JSON"]
+    Pipe --> Ret["Handle exit code, kill on timeout, cap output"]
 ```
 
 ### Q98: How do you share environment variables safely between parent and child processes?
@@ -832,9 +805,9 @@ const child = spawn('node', ['worker.js'], {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Parent["Parent env"] --> Opt["spawn(..., { env: { ...allowlist } })"]
+    Opt --> Child["Child gets only needed vars"]
+    Secret["Do not leak secrets to untrusted children"] -.-> Opt
 ```
 
 ---
@@ -865,9 +838,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Fork["fork() child"] --> Ch["process.channel defined"]
+    Direct["Started directly"] --> None["process.channel undefined"]
 ```
 
 ### Q100: How do you build a Mutex / Spinlock using `Atomics.wait` and `Atomics.notify` in Node.js Worker Threads?

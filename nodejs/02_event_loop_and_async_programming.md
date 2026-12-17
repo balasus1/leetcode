@@ -41,10 +41,7 @@ The Libuv Event Loop executes in 6 main sequential phases. Between each phase, N
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    T["timers"] --> P["pending callbacks"] --> I["idle/prepare"] --> Po["poll"] --> Ch["check"] --> Cl["close callbacks"] --> T
 ```
 
 ---
@@ -82,10 +79,9 @@ setTimeout(() => {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Op["Phase callback finishes"] --> NT["process.nextTick queue"]
+    NT --> MQ["Promise / queueMicrotask queue"]
+    MQ --> Next["Next callback / phase"]
 ```
 
 ---
@@ -120,10 +116,9 @@ function safeChunkProcessing() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Rec["Recursive process.nextTick"] --> Drain["nextTick queue never empties"]
+    Drain --> Starve["I/O + timers starve"]
+    Fix["setImmediate to yield"] -.-> Rec
 ```
 
 ---
@@ -164,10 +159,8 @@ fs.readFile('package.json', () => {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Main["From main module"] --> Race["Order depends on process performance: nondeterministic"]
+    IO["Inside an I/O callback"] --> Det["setImmediate always first"]
 ```
 
 ---
@@ -192,10 +185,9 @@ pingTimer.unref();
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Timer["setInterval keeps loop alive"] --> Hang["Process never exits"]
+    Unref["timer.unref()"] --> Exit["Does not block exit"]
+    Ref["ref() restores default"] -.-> Timer
 ```
 
 ---
@@ -220,9 +212,9 @@ Promise.reject(new Error('Fatal DB Connection Drop'));
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Rej["Promise rejected, no handler"] --> Ev["unhandledRejection event"]
+    Ev --> Def["Node 15+: default throws, process exits"]
+    Fix["Attach catch / global handler logs + shuts down"] -.-> Ev
 ```
 
 ---
@@ -245,9 +237,9 @@ process.on('uncaughtExceptionMonitor', (err, origin) => {
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Err["Uncaught exception"] --> Mon["uncaughtExceptionMonitor: observe only"]
+    Err --> UE["uncaughtException: can prevent exit (risky)"]
+    Mon --> Log["Report to APM then crash"]
 ```
 
 ---
@@ -283,10 +275,10 @@ ac.abort();
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    On["emitter.on(event, fn)"] --> Map["Listener array per event"]
+    Emit["emit: call listeners synchronously"] --> Map
+    Leak["MaxListeners warning: unremoved listeners"] -.-> On
 ```
 
 ---
@@ -346,14 +338,10 @@ const data = await Promise.any(replicas.map(url => fetch(url).then(r => r.json()
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    all["Promise.all: fail fast on first rejection"] --> A["All or nothing"]
+    allSettled["allSettled: wait for all, report each"] --> B["Partial results"]
+    race["race: first settled"] --> C["Timeouts"]
+    any["any: first fulfilled"] --> D["Fallback sources"]
 ```
 
 ---
@@ -396,10 +384,9 @@ const results = await asyncPool(5, tasks, async (id) => {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Tasks["1000 tasks"] --> Sem["Semaphore: N slots"]
+    Sem --> Run["Run up to N concurrently"]
+    Run --> Rel["Release slot, start next"]
 ```
 
 ---
@@ -433,10 +420,9 @@ async function fetchWithTimeout(url, timeoutMs = 3000) {
 
 ```mermaid
 flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+    AC["AbortController"] --> Sig["signal"]
+    Sig --> Fetch["fetch / fs / timers listen"]
+    Timeout["AbortSignal.timeout(ms)"] --> Sig
 ```
 
 ---
@@ -507,9 +493,9 @@ const result = await promisified(2, 4); // { r1: 4, r2: 8 }
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    cb["fn(args, cb)"] --> Prom["util.promisify(fn)"]
+    Prom --> Await["await fn(args)"]
+    Custom["util.promisify.custom: override behaviour"] -.-> Prom
 ```
 
 ---
@@ -586,10 +572,8 @@ async function processLargeLog(filePath) {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Src["Readable / async generator"] --> For["for await (const chunk of src)"]
+    For --> BP["Natural backpressure: awaits each iteration"]
 ```
 
 ---
@@ -622,8 +606,8 @@ function computeRaw() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Raw["Promise chain"] --> A["Slightly lower overhead"]
+    AA["async / await"] --> B["Cleaner async stack traces, small extra allocations"]
 ```
 
 ### Q43: What happens when an error is thrown inside a `setTimeout` callback?
@@ -655,9 +639,9 @@ try {
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Timer["setTimeout callback throws"] --> No["try/catch around setTimeout does not catch it"]
+    No --> UE["uncaughtException"]
+    Fix["try/catch inside callback"] -.-> Timer
 ```
 
 ---
@@ -687,10 +671,8 @@ console.log('Sync End');
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    QM["queueMicrotask: V8 microtask queue"] --> A["After current op, after nextTick"]
+    NT["nextTick: Node queue"] --> B["Runs first"]
 ```
 
 ### Q45: What is the "Zalgo" problem and why must asynchronous APIs always be consistently asynchronous?
@@ -728,10 +710,8 @@ function getSafeUserData(userId, callback) {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Zalgo["Sometimes sync, sometimes async callback"] --> Bug["Unpredictable ordering"]
+    Fix["Always async: process.nextTick for cached path"] --> OK["Consistent"]
 ```
 
 ---
@@ -856,9 +836,8 @@ console.log('3. End');
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    PR["Promise.resolve().then(fn)"] --> Micro["fn queued as microtask"]
+    NP["new Promise(executor)"] --> Sync["executor runs synchronously, immediately"]
 ```
 
 ---
@@ -889,10 +868,9 @@ If `p99 > 50ms`, the application is executing blocking synchronous CPU tasks or 
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Mon["monitorEventLoopDelay histogram"] --> P99["p99 loop lag"]
+    P99 --> Prof["CPU profile / clinic doctor"]
+    Prof --> Blk["Find blocking sync code"]
 ```
 
 ---
@@ -915,6 +893,7 @@ import { connection } from './db.mjs'; // Will not execute until createDbPool() 
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    TLA["Top-level await in module"] --> Block["Importers wait for it"]
+    Block --> Graph["Dependency graph execution serialized"]
+    Risk["Cycles can deadlock, slows startup"] -.-> TLA
 ```

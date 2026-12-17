@@ -34,10 +34,10 @@ Node.js is an open-source, cross-platform JavaScript runtime built on Google Chr
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    App["Your JS"] --> V8["V8"]
+    App --> Core["Node core (JS + C++ bindings)"]
+    Core --> Uv["Libuv"]
+    Uv --> OS["OS: sockets, files, threads"]
 ```
 
 ---
@@ -69,10 +69,9 @@ calculateTotal("100", "0.08"); // Forces deoptimization back to Ignition bytecod
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Src["Source"] --> Ign["Ignition interpreter (bytecode)"]
+    Ign --> TF["TurboFan optimizing JIT (hot code)"]
+    TF -->|"assumption fails"| Ign
 ```
 
 ---
@@ -111,10 +110,9 @@ crypto.pbkdf2('pass', 'salt', 100000, 64, 'sha512', () => console.log('Libuv cry
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Uv["Libuv"] --> EL["Event loop"]
+    Uv --> TP["Thread pool (4 default)"]
+    Uv --> Abs["Cross-platform async I/O abstraction"]
 ```
 
 ### Q4: Which operations run on the Libuv Thread Pool vs. the OS Kernel (epoll/kqueue)?
@@ -152,8 +150,8 @@ dns.lookup('example.com', (err, address) => {}); // Threadpool (getaddrinfo(3))
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Kernel["Kernel async (epoll/kqueue): TCP, UDP, pipes"] --> A["No thread needed"]
+    Pool["Thread pool: fs, dns.lookup, crypto, zlib"] --> B["Blocking calls offloaded"]
 ```
 
 ### Q5: How do you configure and tune the Libuv Thread Pool (`UV_THREADPOOL_SIZE`), and what are the gotchas?
@@ -182,10 +180,9 @@ process.env.UV_THREADPOOL_SIZE = 64; // Libuv has already initialized its pool o
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Env["UV_THREADPOOL_SIZE up to 1024"] --> Pool["Thread pool"]
+    Pool --> Use["fs + crypto + zlib parallelism"]
+    Limit["Set before first use, more threads = contention"] -.-> Env
 ```
 
 ---
@@ -220,10 +217,9 @@ NODE_API_MODULE(addon, Init)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    JS["JS"] --> NAPI["Node-API: stable ABI"]
+    NAPI --> Add["C++ addon"]
+    NAPI --> Keep["Works across Node versions without rebuild"]
 ```
 
 
@@ -261,10 +257,9 @@ server.listen(3000, () => console.log('Server accepting 10k+ concurrent sockets'
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    One["Single JS thread"] --> Ev["Event loop dispatches callbacks"]
+    Ev --> IO["I/O delegated to kernel / pool"]
+    IO --> Cb["Callback queued when ready"]
 ```
 
 ### Q8: What are Hidden Classes (Shapes) and Inline Caching in V8?
@@ -300,10 +295,9 @@ const u2 = {}; u2.b = 2; u2.a = 1; // Shape A -> Shape C (Different Shape!)
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Obj1["{x, y} same property order"] --> Shape["Shared hidden class"]
+    Shape --> IC["Inline cache: fast property offset lookup"]
+    Diff["Different order / delete"] --> Slow["Megamorphic: slower"]
 ```
 
 ---
@@ -333,9 +327,8 @@ const __dirname = dirname(__filename);
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    CJS["CommonJS: require, sync, dynamic"] --> A["Exports object copy"]
+    ESM["ESM: import, async, static analysis"] --> B["Live bindings, top-level await"]
 ```
 
 ---
@@ -367,9 +360,10 @@ const freshConfig = require('./config.js');
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Req["require(x)"] --> Res["Resolve path"]
+    Res --> Cache{"In require.cache?"}
+    Cache -->|"Yes"| Hit["Return cached exports"]
+    Cache -->|"No"| Load["Load + wrap + cache"]
 ```
 
 ---
@@ -403,10 +397,9 @@ timer.unref();
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Boot["Start: init V8 + libuv"] --> Main["Run main script"]
+    Main --> Loop["Event loop until no work"]
+    Loop --> Exit["beforeExit, exit"]
 ```
 
 ---
@@ -437,9 +430,8 @@ try {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Internal["process.binding / internalBinding"] --> Priv["Private C++ APIs"]
+    Priv --> Warn["Deprecated / unstable: avoid in user code"]
 ```
 
 ### Q13: How does V8 handle Numbers (SMI vs. HeapNumber) and why does it matter for performance?
@@ -467,11 +459,9 @@ for (let i = 0; i < 1_000_000; i++) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    SMI["SMI: small integers tagged in pointer"] --> Fast["No allocation"]
+    HN["HeapNumber: boxed double on heap"] --> Slow["Allocation + GC cost"]
 ```
 
 ---
@@ -503,10 +493,9 @@ readStream.on('data', (chunk) => {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    RF["readFile: whole file in memory"] --> A["Small files"]
+    RS["createReadStream: chunks"] --> B["Large files, bounded memory"]
+    Sync["readFileSync: blocks loop"] --> C["Startup only"]
 ```
 
 ---
@@ -536,9 +525,8 @@ server.listen(8080);
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Bytes["TCP bytes"] --> ll["llhttp: C parser (state machine)"]
+    ll --> Req["Request object: method, headers, body events"]
 ```
 
 ### Q16: How does Node.js implement the global scope (`globalThis`, `global`) vs. the Browser `window`?
@@ -569,8 +557,9 @@ console.log(globalThis.sharedConfig.region); // 'us-east-1' (Pollutes global sco
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Node["globalThis / global"] --> N["No window, document"]
+    Browser["window"] --> B["DOM, location"]
+    Std["globalThis: standard in both"] -.-> Node
 ```
 
 ### Q17: What are Node.js conditional exports in `package.json`?
@@ -601,9 +590,8 @@ Prevents consumers from accessing private internal files (`import 'my-package/di
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Pkg["package.json exports"] --> Cond["Conditions: import, require, node, default"]
+    Cond --> File["Pick ESM or CJS file per consumer"]
 ```
 
 ---
@@ -632,9 +620,8 @@ npx postject my-standalone-app NODE_SEA_BLOB sea-prep.blob     --sentinel-fuse N
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Bundle["Bundled script + blob"] --> Inject["Inject into node binary (SEA)"]
+    Inject --> Exe["Single executable, no node install"]
 ```
 
 ---
@@ -755,10 +742,8 @@ console.log('4. Synchronous');
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    nt["process.nextTick: before loop continues, drains first"] --> A["Higher priority"]
+    si["setImmediate: check phase, after poll"] --> B["Yields to I/O"]
 ```
 
 ---
@@ -805,9 +790,8 @@ server.listen(3000);
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    ALS["AsyncLocalStorage: request context"] --> Store["Propagates through async hops"]
+    AR["AsyncResource: tie custom queues / pools to context"] --> Ctx["Preserve context in callbacks"]
 ```
 
 ---
@@ -836,10 +820,9 @@ cachedScript.runInThisContext();
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Compile["Compile JS"] --> Cache["V8 code cache"]
+    Cache --> Next["Next start skips parse + compile"]
+    Next --> Fast["Faster startup"]
 ```
 
 ---
@@ -864,14 +847,8 @@ if (process.permission.has('fs.write', '/tmp/output.log')) {
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Flag["--experimental-permission"] --> Deny["Deny fs, child, worker by default"]
+    Deny --> Allow["--allow-fs-read=..., --allow-fs-write=..."]
 ```
 
 ---
@@ -895,8 +872,8 @@ WHERE tenant_id = ctx"]
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Node["Node crypto / tls"] --> SSL["OpenSSL"]
+    SSL --> FIPS["FIPS provider: validated algorithms only"]
+    FIPS --> Comp["Compliance workloads"]
 ```
 
