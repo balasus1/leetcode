@@ -52,10 +52,10 @@ if __name__ == "__main__":
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Co["await: coroutine suspends"] --> Loop["Event loop"]
+    Loop --> Sel["selectors: epoll / kqueue"]
+    Sel --> Ready["Ready callbacks resume coroutines"]
+    Ready --> Loop
 ```
 
 ---
@@ -103,9 +103,9 @@ asyncio.run(structured_concurrency_demo())
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    gather["gather: results in order, error propagates"] --> A["Simple fan-out"]
+    wait["wait: first completed / all, control"] --> B["Flexible"]
+    TG["TaskGroup (3.11): structured concurrency, cancels siblings"] --> C["Preferred"]
 ```
 
 ---
@@ -158,10 +158,10 @@ if __name__ == "__main__":
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+flowchart TD
+    Work{"Work type"} -->|"Network I/O, many connections"| AIO["asyncio"]
+    Work -->|"Blocking I/O libs"| TPE["ThreadPoolExecutor"]
+    Work -->|"CPU-bound"| PPE["ProcessPoolExecutor"]
 ```
 
 ---
@@ -209,9 +209,8 @@ class AsyncSafeCache:
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    AL["asyncio.Lock: coroutines on one loop, await"] --> A["Not thread-safe"]
+    TL["threading.Lock: blocks OS thread"] --> B["Blocks the whole loop if used in async"]
 ```
 
 ---
@@ -258,10 +257,9 @@ def enable_high_perf_event_loop():
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Def["Default loop (pure Python)"] --> Slow["Slower"]
+    UV["uvloop: libuv in Cython"] --> Fast["2-4x faster networking"]
+    Note["Not Windows, same API"] -.-> UV
 ```
 
 ---
@@ -317,9 +315,9 @@ if __name__ == "__main__":
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    P1["Process 1"] <--> Q["multiprocessing.Queue / Pipe"]
+    P1 <--> Redis["Redis / broker for multi-host"]
+    P1 <--> SHM["shared_memory for large arrays"]
 ```
 
 ---
@@ -384,10 +382,14 @@ if __name__ == "__main__":
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+sequenceDiagram
+    participant K as Orchestrator
+    participant App as Asyncio service
+    K->>App: SIGTERM
+    App->>App: stop accepting, readiness false
+    App->>App: await in-flight tasks (timeout)
+    App->>App: close pools, cancel leftovers
+    App-->>K: exit 0
 ```
 
 ---
@@ -447,10 +449,8 @@ def transfer(source: BankAccount, target: BankAccount, amount: float):
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Race["Unlocked shared state"] --> Lock["Use locks / queues / immutable data"]
+    Dead["Deadlock: A waits B, B waits A"] --> Fix["Consistent lock order, timeouts, with statement"]
 ```
 
 ---
@@ -512,8 +512,9 @@ asyncio.run(run_pipeline())
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Prod["Producer"] --> Q["asyncio.Queue (maxsize)"]
+    Q --> Cons["Consumers (await get)"]
+    TQ["queue.Queue: thread-safe, blocking"] -.-> Q
 ```
 
 ---
@@ -573,8 +574,10 @@ def process_payment(self, idempotency_key: str, amount: float):
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    API["Producer: task.delay()"] --> Broker[("Redis / RabbitMQ")]
+    Broker --> W["Celery workers"]
+    W --> Idem["Idempotent task: dedupe key + acks_late"]
+    W --> Res["Result backend"]
 ```
 
 ---
@@ -628,11 +631,8 @@ print("Main thread exiting cleanly.")
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Daemon["Daemon thread"] --> Kill["Killed abruptly at exit"]
+    Non["Non-daemon thread"] --> Wait["Interpreter waits for it"]
 ```
 
 ---
@@ -692,10 +692,8 @@ asyncio.run(consume_stream())
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    AEnter["async with: __aenter__ / __aexit__ awaitable"] --> A["Async resources (connections)"]
+    AIter["async for: __aiter__ / __anext__"] --> B["Streams of awaitable items"]
 ```
 
 ---
@@ -741,10 +739,8 @@ async def monitor_event_loop_lag(interval: float = 0.5, threshold_ms: float = 50
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Lag["Loop lag: blocking call in coroutine"] --> Detect["asyncio debug mode, slow_callback_duration"]
+    Detect --> Fix["run_in_executor, async libs, chunk CPU work"]
 ```
 
 ---
@@ -806,10 +802,9 @@ if __name__ == "__main__":
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Parent["Parent creates SharedMemory block"] --> Child["Child attaches by name"]
+    Child --> View["numpy array on same buffer: zero copy"]
+    Cleanup["close() + unlink() once"] -.-> Parent
 ```
 
 ---
@@ -860,9 +855,9 @@ async def process_order(tx_id: str):
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Cancel["task.cancel()"] --> CE["CancelledError raised at await"]
+    CE --> Clean["try/finally cleanup"]
+    CE --> Re["Re-raise: do not swallow"]
 ```
 
 ---
@@ -966,10 +961,9 @@ async def handle_termination(sig: signal.Signals):
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Sig["SIGINT / SIGTERM"] --> Main["Delivered to main thread only"]
+    Main --> Loop["loop.add_signal_handler(...)"]
+    Loop --> Shut["Trigger graceful shutdown event"]
 ```
 
 ---
@@ -1010,9 +1004,8 @@ async def explicit_data_fetch(url: str) -> dict:
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Gevent["gevent: monkey-patch, implicit yielding"] --> A["Blocking code looks sync"]
+    Aio["asyncio: explicit await"] --> B["Standard, typed, explicit"]
 ```
 
 ---
@@ -1076,10 +1069,13 @@ class RedisDistributedLock:
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Cl["Client"] --> N1["Redis 1 SET NX PX"]
+    Cl --> N2["Redis 2"]
+    Cl --> N3["Redis 3"]
+    N1 --> Q{"Majority + time left?"}
+    N2 --> Q
+    N3 --> Q
+    Q --> Lock["Locked + fencing token"]
 ```
 
 ---
@@ -1137,7 +1133,7 @@ async def run_safe_cli_tool(command: list[str], timeout_seconds: float = 10.0) -
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Task["await asyncio.create_subprocess_exec"] --> Proc["Process"]
+    Proc --> IO["communicate() / stream stdout"]
+    IO --> To["wait_for timeout + kill on cancel"]
 ```

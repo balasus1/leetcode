@@ -50,10 +50,8 @@ print("Lookup:", coordinates[(37.7749, -122.4194)])
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    L["list: mutable, dynamic array"] --> A["Not hashable"]
+    T["tuple: immutable, fixed"] --> B["Hashable if elements are: dict keys, safer, smaller"]
 ```
 
 ---
@@ -101,10 +99,8 @@ print(f"Set Deduplication Count: {len(entity_set)}")  # Exactly 1!
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    D["dict: key -> value"] --> H["Hash table, insertion ordered"]
+    S["set: unique keys only"] --> H2["Hash table, O(1) membership"]
 ```
 
 ---
@@ -151,10 +147,10 @@ print("a after append:", a)  # [1, 2, 3, 4, [9, 9]]
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    ap["append(x): add one item, O(1)"] --> L["list"]
+    ex["extend(iter): add many in place"] --> L
+    ins["insert(i, x): shifts items, O(n)"] --> L
+    plus["a + b: new list copy"] --> New["New list"]
 ```
 
 ---
@@ -200,10 +196,8 @@ print("Computed sum:", total)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    LC["[x for x in data]: builds full list in memory"] --> A["Reuse, indexing"]
+    GE["(x for x in data): lazy, one at a time"] --> B["Large or streaming data"]
 ```
 
 ---
@@ -256,10 +250,8 @@ print(list(fib))  # [0, 1, 1, 2, 3]
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Iterable["Iterable: __iter__"] --> It["Iterator: __next__, one pass"]
+    Gen["Generator: function with yield"] --> It
 ```
 
 ---
@@ -312,9 +304,9 @@ print("Is valid year:", DateFormat.is_valid_year(2026))
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Inst["instance method: self"] --> A["Uses instance state"]
+    Cls["@classmethod: cls"] --> B["Alternative constructors"]
+    Sta["@staticmethod: no self/cls"] --> C["Namespaced helper"]
 ```
 
 ---
@@ -363,9 +355,10 @@ for i in range(5):
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    brk["break: exit loop"] --> L["Loop"]
+    cont["continue: next iteration"] --> L
+    pass["pass: no-op placeholder"] --> L
+    ell["...: Ellipsis placeholder / stub"] --> L
 ```
 
 ---
@@ -422,11 +415,12 @@ print("Puzzle Result:", puzzle())  # "FROM_FINALLY"
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+flowchart TD
+    Try["try"] --> Err{"Exception?"}
+    Err -->|"Yes"| Exc["except"]
+    Err -->|"No"| Els["else"]
+    Exc --> Fin["finally: always"]
+    Els --> Fin
 ```
 
 ---
@@ -469,11 +463,8 @@ def add(a: int, b: int) -> int:
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Lam["lambda: single expression, anonymous"] --> A["Short keys / callbacks"]
+    Def["def: statements, name, docstring, debuggable"] --> B["Anything non-trivial"]
 ```
 
 ---
@@ -519,10 +510,10 @@ print("my_list outside:", my_list)  # [1, 2, 999] (Mutated in place!)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Name["name"] --> Obj["object"]
+    Name2["alias"] --> Obj
+    Mut["Mutating changes both"] -.-> Obj
+    Rebind["Rebinding name does not affect caller"] -.-> Name
 ```
 
 ---
@@ -572,15 +563,9 @@ except ValueError as err:
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    zip["zip: stops at shortest"] --> A["Truncates"]
+    zl["zip_longest: pads with fillvalue"] --> B["Keeps all"]
 ```
 
 ---
@@ -624,10 +609,8 @@ for line_no, log_line in enumerate(log_stream(), start=1):
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Bad["for i in range(len(lst)): lst[i]"] --> Idx["Manual indexing"]
+    Good["for i, x in enumerate(lst)"] --> Lazy["Lazy tuples, clearer, no lookups"]
 ```
 
 ---
@@ -676,9 +659,8 @@ def read_chunks(file_obj):
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Walrus["if (n := len(a)) > 10"] --> Bind["Assign + use in one expression"]
+    Use["Good: while chunk := f.read(), comprehension filters"] -.-> Walrus
 ```
 
 ---
@@ -724,10 +706,8 @@ def eafp_read_config(config: dict, key: str):
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Duck["Duck typing: if it quacks, use it"] --> EAFP["EAFP: try, except AttributeError"]
+    LBYL["LBYL: check hasattr / isinstance first"] --> Race["Race conditions, more code"]
 ```
 
 ---
@@ -772,10 +752,9 @@ print("Top vote winner:", vote_counts.most_common(1))  # [('A', 3)]
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    dd["defaultdict(list): auto-create"] --> A["Grouping"]
+    sd["setdefault: one-off default per call"] --> B["Single key init"]
+    cnt["Counter: counts + most_common"] --> C["Frequencies"]
 ```
 
 ---
@@ -827,8 +806,8 @@ print("Rolling buffer (maxlen=3):", list(rolling_buffer))  # [2, 3, 4]
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    List["list.pop(0): O(n) shift"] --> Slow["Slow queue"]
+    Deque["deque.popleft(): O(1)"] --> Fast["Fast stack + queue ends"]
 ```
 
 ---
@@ -880,8 +859,9 @@ for emp in employees:
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Runs["Detect natural runs"] --> Merge["Merge runs (galloping)"]
+    Merge --> Perf["O(n) on sorted data, O(n log n) worst, stable"]
+    Sorted["sorted: new list. list.sort: in place"] -.-> Merge
 ```
 
 ---
@@ -926,11 +906,9 @@ print(f"Binary and Hex: {user_id:#b} | {user_id:#x}") # 0b10011010101101 | 0x26a
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    FS["f-string: compiled to bytecode inline"] --> Fast["Fastest + readable"]
+    Fmt["str.format: method call + parsing"] --> Mid["Slower"]
+    Pct["% formatting: legacy"] --> Old["Least flexible"]
 ```
 
 
@@ -1034,10 +1012,9 @@ print(merged)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    A["a | b: new dict, right wins"] --> N["New dict"]
+    B["a |= b: update in place"] --> M["Mutates a"]
+    C["{**a, **b}: older style"] -.-> N
 ```
 
 ### Q21: What is the difference between `any()` and `all()`, and how do they leverage short-circuit evaluation?
@@ -1070,10 +1047,8 @@ print("Contains admin:", has_admin)  # Halts on user 2!
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    any["any(): stop at first True"] --> S["Short-circuit"]
+    all["all(): stop at first False"] --> S
 ```
 
 ---
@@ -1113,10 +1088,9 @@ print("After del slice:", nums)  # [40]
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    del["del x[i]: by index / slice, no return"] --> A["Remove"]
+    pop["pop(i): by index, returns item"] --> B["Remove + use"]
+    rem["remove(v): by value, first match, ValueError"] --> C["Remove by value"]
 ```
 
 
@@ -1164,10 +1138,9 @@ def deduplicate_dicts(items, key_fn):
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Seq["List with duplicates"] --> DF["list(dict.fromkeys(seq))"]
+    DF --> Out["Unique, order preserved"]
+    Set["set(seq): loses order"] -.-> Out
 ```
 
 ---
@@ -1210,20 +1183,10 @@ update_profile(1, bio=None)    # Explicit None wipe
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    eq["==: equal values (__eq__)"] --> A["Value"]
+    is["is: same object id"] --> B["Identity"]
+    Single["Use is only for None, True, False"] -.-> is
 ```
 
 ---
@@ -1316,10 +1279,8 @@ for name, score, age in students:
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Rec["records"] --> Key["key=lambda r: (-r.score, r.name)"]
+    Key --> Sorted["Multi-criteria order, stable"]
 ```
 
 ---
@@ -1367,15 +1328,10 @@ for level, group in itertools.groupby(logs, key=lambda x: x["level"]):
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    chain["chain: concatenate iterables lazily"] --> L["Lazy"]
+    islice["islice: slice any iterator"] --> L
+    groupby["groupby: consecutive groups (sort first)"] --> L
 ```
 
 ---
@@ -1473,10 +1429,11 @@ print("Cache Metrics:", compute_expensive_hash.cache_info())
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Call["f(x)"] --> Hit{"x in cache?"}
+    Hit -->|"Yes"| Ret["Return cached"]
+    Hit -->|"No"| Run["Compute + store (LRU evict)"]
+    Leak["On methods: self kept alive, use per-instance cache"] -.-> Hit
 ```
 
 ---
@@ -1524,9 +1481,8 @@ def charge_customer(tx_id: str, amount: float):
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Low["Low-level error"] --> Wrap["raise AppError(...) from e"]
+    Wrap --> Chain["__cause__ preserved in traceback"]
 ```
 
 ---
@@ -1619,10 +1575,8 @@ print("After slice mutation:", data)  # [10, 999, 999, 40, 50, 60]
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Slice["a[start:stop:step]"] --> Obj["slice(start, stop, step) object"]
+    Obj --> Copy["Lists: new copy. memoryview/numpy: view, no copy"]
 ```
 
 
@@ -1668,11 +1622,9 @@ def secure_transfer(user, amount: float):
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Assert["assert cond"] --> Strip["Removed with python -O"]
+    Strip --> Risk["Validation vanishes in production"]
+    Fix["Raise explicit exceptions for input validation"] -.-> Assert
 ```
 
 ---
@@ -1713,9 +1665,8 @@ print("Read Config:", config_file.read_text())
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Path["pathlib.Path: objects, / operator, methods"] --> A["Cross-platform, readable"]
+    OS["os.path: string functions"] --> B["Legacy, verbose"]
 ```
 
 
@@ -1769,8 +1720,7 @@ def stream_large_binary(file_path: str, chunk_size: int = 65536):
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Big["10 GB file"] --> Open["with open(...) as f"]
+    Open --> Iter["for line in f / f.read(chunk)"]
+    Iter --> Proc["Process incrementally, constant memory"]
 ```

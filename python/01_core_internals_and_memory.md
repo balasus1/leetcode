@@ -55,11 +55,9 @@ demonstrate_cycle_reclamation()
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Ref["Reference counting: free at zero"] --> Fast["Immediate release"]
+    Cyc["Cycles"] --> GC["Generational cyclic GC (gen 0,1,2)"]
 ```
 
 ---
@@ -117,9 +115,9 @@ if __name__ == "__main__":
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    GIL["GIL: one thread runs bytecode"] --> CPU["CPU-bound threads do not scale"]
+    IO["I/O releases GIL: threads fine"] --> OK["I/O-bound OK"]
+    Free["PEP 703 free-threaded build, subinterpreters PEP 684"] -.-> GIL
 ```
 
 ---
@@ -170,9 +168,9 @@ print(f"Slotted instance size: {sys.getsizeof(u2)} bytes")
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dict["Per-instance __dict__"] --> Mem["Extra memory per object"]
+    Slots["__slots__: fixed attributes"] --> Small["Smaller, faster attribute access"]
+    Trade["No dynamic attrs, careful with inheritance"] -.-> Slots
 ```
 
 ---
@@ -229,10 +227,8 @@ print("Deterministic MRO:", [cls.__name__ for cls in Leaf.__mro__])
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    D["class D(B, C)"] --> C3["C3 linearization: D, B, C, A, object"]
+    C3 --> Super["super() follows MRO, diamond resolved once"]
 ```
 
 ---
@@ -296,9 +292,10 @@ print(tx.amount, tx.currency)
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Attr["obj.x"] --> DD{"Data descriptor on type?"}
+    DD -->|"Yes"| Desc["__get__"]
+    DD -->|"No"| Inst["instance dict then non-data descriptor"]
+    Prop["@property, classmethod, staticmethod are descriptors"] -.-> Desc
 ```
 
 ---
@@ -346,10 +343,8 @@ print("Interned string pointer identity:", s1 is s2)  # True, O(1) comparison
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Small["Small ints (-5..256) + interned strings"] --> Same["Same object: is True"]
+    Big["Large ints, dynamic strings"] --> Diff["Different objects: is False, == True"]
 ```
 
 ---
@@ -404,10 +399,9 @@ except StopIteration:
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Gen["yield: pause, keep frame"] --> Next["next() resumes"]
+    YF["yield from sub: delegate"] --> Sub["Subgenerator"]
+    Await["async/await built on these ideas"] -.-> YF
 ```
 
 
@@ -461,10 +455,9 @@ print("Good call 2:", production_accumulator("B"))  # ['B'] - Isolated!
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Def["def f(x, items=[])"] --> Once["Default evaluated once at definition"]
+    Once --> Shared["Same list shared across calls"]
+    Fix["items=None then create inside"] -.-> Def
 ```
 
 ---
@@ -517,9 +510,8 @@ print("Registered Plugins:", list(PluginBase.registry.keys()))
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    cls["class creation"] --> Meta["Metaclass.__new__ / __init__"]
+    Modern["__init_subclass__: simple hook on subclassing"] --> Prefer["Prefer for registries, validation"]
 ```
 
 ---
@@ -572,9 +564,10 @@ with execution_timer("Database Query"):
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    With["with X as y"] --> Enter["__enter__"]
+    Enter --> Body["Body"]
+    Body --> Exit["__exit__ (always, even on error)"]
+    Gen["@contextmanager: yield-based shortcut"] -.-> With
 ```
 
 ---
@@ -626,10 +619,9 @@ print(limiter())  # False (Limit reached)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    L["Local"] --> E["Enclosing"] --> G["Global"] --> B["Built-in"]
+    nl["nonlocal rebinds enclosing"] -.-> E
+    gl["global rebinds module name"] -.-> G
 ```
 
 ---
@@ -682,10 +674,8 @@ print("Docstring:", compute_hash.__doc__)        # 'Computes a SHA-256...'
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Dec["Decorator wrapper"] --> Lost["Loses __name__, __doc__"]
+    Wraps["@functools.wraps(fn)"] --> Keep["Preserves metadata + __wrapped__"]
 ```
 
 ---
@@ -730,10 +720,8 @@ print("Deep:", deep)          # [[1, 2, 3], [4, 5, 6]]    -> Isolated!
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Shallow["copy.copy: new container, same elements"] --> A["Nested objects shared"]
+    Deep["copy.deepcopy: recursive, memo dict handles cycles"] --> B["Fully independent"]
 ```
 
 ---
@@ -785,10 +773,9 @@ print(p_model)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    DC["dataclass: mutable, generated methods"] --> A["Internal models"]
+    NT["NamedTuple: immutable, tuple-like"] --> B["Lightweight records"]
+    Pyd["Pydantic: validation + parsing"] --> C["External input"]
 ```
 
 ---
@@ -832,11 +819,9 @@ dis.dis(calculate_square_sum)
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Src["Source"] --> BC["Bytecode (.pyc)"]
+    BC --> VM["PVM: stack machine"]
+    BC --> Dis["dis.dis() to inspect"]
 ```
 
 ---
@@ -886,9 +871,9 @@ print([acc])         # [Account(account_id='ACC-4491', balance=12500.5)] -> Uses
 
 ```mermaid
 flowchart LR
-    Req["API / ML Request"] --> FastAPI["FastAPI + Pydantic Validation"]
-    FastAPI -->|"I/O Bound"| Async["asyncio Event Loop"]
-    FastAPI -->|"CPU Bound"| Pool["Multiprocessing / Vectorized C-Ext"]
+    repr["__repr__: unambiguous, for developers"] --> A["Debug, logs"]
+    str["__str__: readable, for users"] --> B["print()"]
+    Fb["str falls back to repr when missing"] -.-> str
 ```
 
 ---
@@ -935,10 +920,9 @@ print(robust_api_endpoint("res-101", "purge", dry_run=True))
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Args["*args: tuple of extras"] --> Fn["Function"]
+    Kw["**kwargs: dict of extras"] --> Fn
+    Mark["/ positional-only, * keyword-only"] -.-> Fn
 ```
 
 ---
@@ -1037,9 +1021,9 @@ def send_zero_copy_payload(sock: socket.socket, data: bytearray):
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Data["bytes buffer"] --> MV["memoryview: window, no copy"]
+    MV --> Slice["Slicing shares memory"]
+    Slice --> Zero["Zero-copy parsing in hot paths"]
 ```
 
 ---
@@ -1098,8 +1082,7 @@ print("Are pools identical?", pool1 is pool2)  # True
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Call["Cls()"] --> New["__new__: create instance"]
+    New --> Init["__init__: initialize"]
+    Single["Singleton: lock + check inside __new__"] -.-> New
 ```
