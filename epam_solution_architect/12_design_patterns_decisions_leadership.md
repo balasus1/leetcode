@@ -38,20 +38,12 @@ class ChannelSelector {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Ctx["PaymentRouter (context)"] --> I["PaymentStrategy interface"]
+    I --> A["CardStrategy"]
+    I --> B["UpiStrategy"]
+    I --> C["WalletStrategy"]
+    Note["Swap algorithm at runtime, add new without editing router"] -.-> Ctx
 ```
 
 ### P2. State ✅
@@ -76,10 +68,14 @@ public enum JobState {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+stateDiagram-v2
+    [*] --> SCHEDULED
+    SCHEDULED --> RUNNING: fire
+    RUNNING --> PAUSED: pause
+    PAUSED --> RUNNING: resume
+    RUNNING --> COMPLETED: done
+    RUNNING --> FAILED: error
+    FAILED --> SCHEDULED: retry
 ```
 
 ### P3. Template Method ✅
@@ -88,9 +84,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+flowchart TD
+    T["AbstractJob.execute() (final skeleton)"] --> S1["validate()"]
+    S1 --> S2["doWork() - subclass hook"]
+    S2 --> S3["audit()"]
+    S3 --> S4["cleanup()"]
 ```
 
 ### P4. Factory / Abstract Factory ✅
@@ -99,20 +97,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Cl["Client"] --> F["Factory.create(type)"]
+    F --> P1["EmailNotifier"]
+    F --> P2["SmsNotifier"]
+    AF["Abstract Factory: family of related products"] -.-> F
 ```
 
 ### P5. Adapter ✅
@@ -121,20 +110,10 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    App["Our code expects PaymentPort"] --> Ad["Adapter"]
+    Ad --> Leg["Legacy / vendor SDK API"]
+    Note["Translate interface, isolate vendor changes"] -.-> Ad
 ```
 
 ### P6. Decorator ✅
@@ -144,10 +123,10 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Req["Call"] --> D1["Logging decorator"]
+    D1 --> D2["Caching decorator"]
+    D2 --> D3["Metrics decorator"]
+    D3 --> Core["Core service"]
 ```
 
 ### P7. Proxy ✅
@@ -157,10 +136,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Cl["Client"] --> Px["Proxy: lazy load, auth, cache, remote"]
+    Px --> Real["Real subject"]
+    Spring["Spring AOP uses proxies for @Transactional"] -.-> Px
 ```
 
 ### P8. Chain of Responsibility ✅
@@ -169,20 +147,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Req["Request"] --> H1["Auth handler"]
+    H1 --> H2["Validation handler"]
+    H2 --> H3["Rate limit handler"]
+    H3 --> H4["Business handler"]
+    H1 -.->|"reject"| Stop["Stop chain"]
 ```
 
 ### P9. Observer / Publish-Subscribe ✅
@@ -191,20 +161,11 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sub["Subject: order placed"] --> O1["Observer: email"]
+    Sub --> O2["Observer: analytics"]
+    Sub --> O3["Observer: inventory"]
+    Dist["Distributed form: Kafka topic pub/sub"] -.-> Sub
 ```
 
 ### P10. Builder
@@ -225,8 +186,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Inv["Invoker (scheduler / queue)"] --> Cmd["Command: execute(), undo()"]
+    Cmd --> Recv["Receiver"]
+    Use["Queue, retry, audit, undo"] -.-> Cmd
 ```
 
 ### P12. Singleton (and why to be careful)
@@ -235,20 +197,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    S["Singleton"] --> Pro["One instance"]
+    S --> Con["Hidden global state, hard to test, per-JVM only"]
+    Alt["Prefer: Spring singleton-scoped bean via DI"] --> Ok["Testable"]
 ```
 
 ### P13. Facade ✅
@@ -257,20 +209,11 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Cl["Client"] --> Fa["Facade: simple API"]
+    Fa --> A["Subsystem A"]
+    Fa --> B["Subsystem B"]
+    Fa --> C["Subsystem C"]
 ```
 
 ### P14. Specification / Repository
@@ -280,9 +223,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Svc["Service"] --> Spec["Specification: composable rules"]
+    Spec --> Repo["Repository interface"]
+    Repo --> Impl["JPA / JDBC implementation"]
+    Note["Domain stays persistence-ignorant"] -.-> Repo
 ```
 
 ---
@@ -371,8 +315,9 @@ I also built **getConsenso** (API governance SaaS, 850 users), a production RAG 
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Open["Who I am"] --> Path["Path: 15+ years Java, scale, architecture"]
+    Path --> Proof["Proof: scheduler, Saga, Kafka, RAG"]
+    Proof --> Fit["Fit: why this role"]
 ```
 
 
@@ -387,9 +332,10 @@ Within two quarters, the chained-jobs design shipped and they were leading desig
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Sen["Senior developer"] --> Gap["Identify gaps: trade-offs, communication"]
+    Gap --> Sh["Shadow + co-author ADRs"]
+    Sh --> Own["Own a design with safety net"]
+    Own --> Fb["Feedback loop, then independence"]
 ```
 
 ### L3. Disagreement with a stakeholder or client ✅
@@ -403,9 +349,10 @@ We agreed on the **Saga**, recorded in an ADR with their exact concerns turned i
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dis["Disagreement"] --> Li["Listen: their constraint"]
+    Li --> Ev["Shared criteria + evidence"]
+    Ev --> Op["Options + ADR"]
+    Op --> Com["Commit + revisit trigger"]
 ```
 
 ### L4. A production crisis you led ✅
@@ -419,9 +366,10 @@ After those fixes, later downstream outages stayed isolated and never cascaded. 
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    Inc["Incident"] --> Triage["Stabilize: rollback / failover"]
+    Triage --> Comm["Clear comms + roles"]
+    Comm --> Root["Root cause: blameless"]
+    Root --> Fix["Preventive actions + runbook"]
 ```
 
 ### L5. Delivering with a remote, cross-geography team ✅
@@ -433,8 +381,10 @@ Every decision lives in ADRs, design docs, and decision logs—never trapped onl
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Team["Remote cross-geo team"] --> Doc["Written decisions: ADRs, RFCs"]
+    Team --> Overlap["Overlap hours + async updates"]
+    Team --> Own["Clear ownership + interfaces"]
+    Doc --> Out["Predictable delivery"]
 ```
 
 ### L6. Introducing a new technology to a skeptical team ✅
@@ -446,9 +396,10 @@ Instead of pushing autonomous actions on day one, I proposed a **read-only, eval
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    New["New technology"] --> Why["Problem first, not tool first"]
+    Why --> Poc["Small POC with metrics"]
+    Poc --> Pilot["Pilot team + champions"]
+    Pilot --> Scale["Docs, training, guardrails"]
 ```
 
 ### L7. A time you were wrong ✅
@@ -460,9 +411,9 @@ That boundary spawned chatty synchronous calls across services, driving up laten
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    Wrong["I was wrong"] --> Own["Own it early"]
+    Own --> Fix["Fix + communicate impact"]
+    Fix --> Learn["Process change: earlier validation"]
 ```
 
 ### L8. Balancing tech debt and delivery ✅
@@ -474,9 +425,9 @@ I reserve a steady **15–20% capacity share** for paydown, attach refactoring t
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Debt["Tech debt"] --> Reg["Debt register with business impact"]
+    Reg --> Bud["Fixed capacity (e.g. 15-20%) per sprint"]
+    Bud --> Pri["Fix debt that blocks delivery or risk"]
 ```
 
 ### L9. Raising engineering standards across teams ✅
@@ -488,9 +439,9 @@ We built a shared **Spring Boot starter** bundling logging, error handling, secu
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Std["Standards"] --> Auto["Automate: linters, templates, CI gates"]
+    Auto --> Guild["Guild / reviews"]
+    Guild --> Met["Metrics: DORA, defects"]
 ```
 
 ### L10. Pre-sales / RFP success ✅
@@ -502,9 +453,10 @@ Then I propose a phased plan—discovery, MVP, and increments—backed by a cred
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    RFP["RFP"] --> Insight["Client outcomes + risks"]
+    Insight --> Arch["Credible reference architecture"]
+    Arch --> Est["Honest estimates"]
+    Est --> Win["Win + smooth handover"]
 ```
 
 ### L11. Handling an underperforming team member
@@ -516,9 +468,10 @@ Once we know why, I set clear, specific expectations, pair directly on the work,
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Perf["Underperformance"] --> Talk["Private, specific, empathetic talk"]
+    Talk --> Plan["Clear expectations + support plan"]
+    Plan --> Check["Regular check-ins"]
+    Check --> Out["Improve or role change"]
 ```
 
 
@@ -531,10 +484,10 @@ I also keep shipping my own products: **getConsenso**, the RAG agent, System Des
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Arch["Architect"] --> Poc["Build risky POCs"]
+    Arch --> Rev["Review critical PRs"]
+    Arch --> Star["Author reference starters"]
+    Poc --> Real["Estimates stay grounded"]
 ```
 
 ### L13. Why EPAM? ✅
@@ -546,10 +499,8 @@ Second, the **breadth of clients and industries**—financial services, travel, 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Me["My experience"] --> Epam["EPAM: scale, diverse clients, engineering culture"]
+    Epam --> Gr["Growth + impact"]
 ```
 
 ### L14. Where do you see yourself in 3–5 years?
@@ -559,9 +510,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Now["Today: hands-on architect"] --> Y3["3 years: lead architecture for programs"]
+    Y3 --> Y5["5 years: principal / head of architecture, mentoring"]
 ```
 
 ---

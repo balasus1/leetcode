@@ -168,19 +168,17 @@ CREATE TABLE processed_events (
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant O as Order svc
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payment
+    O->>K: OrderCreated
+    K->>I: consume
+    I->>K: SeatsReserved
+    K->>P: consume
+    P->>K: PaymentFailed
+    K->>I: consume: release seats (compensate)
+    K->>O: consume: cancel order
 ```
 
 ---
@@ -370,20 +368,12 @@ class BookingController {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Wf["BookingWorkflow (deterministic code)"] --> A1["reserveSeats activity"]
+    Wf --> A2["chargePayment activity"]
+    Wf --> A3["issueTickets activity"]
+    A2 -->|"fails"| C["Saga.compensate(): release seats"]
+    Tem["Temporal server persists history + timers"] -.-> Wf
 ```
 
 ---
@@ -470,19 +460,16 @@ class XaBookingService {
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant TM as Transaction manager
+    participant DB as Database (XA)
+    participant MQ as Broker (XA)
+    TM->>DB: prepare
+    TM->>MQ: prepare
+    DB-->>TM: ok
+    MQ-->>TM: ok
+    TM->>DB: commit
+    TM->>MQ: commit
+    Note over TM: Blocking + recovery log, prefer outbox / Saga
 ```
 
 ---
@@ -524,11 +511,11 @@ public void confirm(Booking b) {
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Tx["One local DB transaction"] --> Biz[("Business row")]
+    Tx --> Out[("Outbox row")]
+    Out --> Pub["Publisher (poller / CDC)"]
+    Pub --> K["Kafka"]
+    Note["Atomic locally, at-least-once to Kafka"] -.-> Pub
 ```
 
 ---
@@ -624,11 +611,10 @@ class OutboxPoller {
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Tx["Business tx + insert outbox"] --> Out[("outbox: id, payload, published=false")]
+    Poll["Scheduled poller: SELECT ... FOR UPDATE SKIP LOCKED"] --> Out
+    Poll --> K["Kafka send"]
+    K --> Mark["Mark published / delete"]
 ```
 
 ---
@@ -735,11 +721,10 @@ FROM pg_replication_slots;
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Tx["Business tx + outbox row"] --> WAL["DB WAL"]
+    WAL --> Deb["Debezium (Outbox Event Router SMT)"]
+    Deb --> K["Kafka topic per aggregate"]
+    Note["No polling load, ordered by commit log"] -.-> Deb
 ```
 
 ---
@@ -768,12 +753,11 @@ On our ticketing platform at 3,500 bookings per second, CDC wins. On our schedul
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+flowchart TD
+    Q{"Need?"} -->|"Simple, low volume, no infra"| Poll["Polling publisher"]
+    Q -->|"Low latency, scale, many services"| CDC["CDC / Debezium"]
+    Poll --> Risk["DB polling load"]
+    CDC --> Ops["Connector operations"]
 ```
 
 ---
@@ -804,18 +788,17 @@ public interface PaymentTcc {
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
+    participant C as Coordinator
+    participant S as Seat service
+    participant P as Payment
+    C->>S: Try: hold seat
+    C->>P: Try: authorize
+    alt both ok
+        C->>S: Confirm
+        C->>P: Capture
+    else any fails
+        C->>S: Cancel
+        C->>P: Void
     end
 ```
 
@@ -964,12 +947,9 @@ public class ChainedJobWorkflowImpl implements ChainedJobWorkflow {
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Q["Quartz: cron triggers + DB locks"] --> Lim["Limits: poll contention, weak workflows"]
+    T["Temporal: durable timers + retries + visibility"] --> Adv["Advantages: no DB lock polling, long workflows, history"]
+    Cost["Cost: new infra + learning curve"] -.-> T
 ```
 
 ---
@@ -1030,10 +1010,10 @@ class RoutingSchedulerPort implements SchedulerPort {
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    S1["1. Run Temporal in shadow, read-only"] --> S2["2. New jobs on Temporal, Quartz for old"]
+    S2 --> S3["3. Migrate job by job with idempotency"]
+    S3 --> S4["4. Flip schedules, keep rollback flag"]
+    S4 --> S5["5. Decommission Quartz tables"]
 ```
 
 ---
@@ -1061,20 +1041,12 @@ Four questions decide it: business-visible human workflows mean Camunda; code-fi
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart TD
+    Q{"Choose"} -->|"Durable code workflows"| T["Temporal / Cadence"]
+    Q -->|"BPMN + business visibility"| Z["Camunda / Zeebe"]
+    Q -->|"Kubernetes native pipelines"| A["Argo Workflows"]
+    Q -->|"Python data DAGs"| Af["Airflow"]
+    Q -->|"AWS native"| SF["Step Functions"]
 ```
 
 ---
@@ -1147,20 +1119,12 @@ Third, **actionable metrics and alerts**: we watch Saga completion and compensat
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Saga["Saga / workflow"] --> Id["Correlation id on every event"]
+    Id --> Tr["Traces across services"]
+    Saga --> Met["Metrics: saga duration, compensation rate, stuck count"]
+    Saga --> UI["Workflow UI + state table"]
+    Met --> Al["Alerts on stuck sagas"]
 ```
 
 ---
@@ -1193,8 +1157,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    F["Failure"] --> D1["Duplicate event -> idempotent consumer"]
+    F --> D2["Compensation fails -> retry + manual queue"]
+    F --> D3["Broker down -> outbox buffers"]
+    F --> D4["Timeout -> saga timer + cancel"]
 ```
 
 ---
@@ -1227,18 +1193,9 @@ And for each decision I write an ADR with a 'revisit when' trigger, so the archi
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    R["Recommendation"] --> What["What: Saga + outbox + CDC; Temporal for complex flows"]
+    What --> Why["Why: no distributed locks, scalable, auditable"]
+    Why --> How["How: idempotency, compensations, observability"]
+    How --> When["When: cross-service business transactions"]
 ```
