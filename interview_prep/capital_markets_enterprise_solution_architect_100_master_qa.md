@@ -6322,7 +6322,7 @@ sequenceDiagram
     Trader->>GUI: Define Swap Hedge Parameters (SOFR 10Y Curve)
     GUI->>HedgeEngine: POST /api/v1/hedging/orders (OpenAPI Contract)
     HedgeEngine->>Risk: Validate Portfolio DV01 & Margin Limits
-    Risk-->>HedgeEngine: Limit Approved (Correlation ID: #8921)
+    Risk-->>HedgeEngine: Limit Approved (Correlation ID: No. 8921)
     HedgeEngine->>Kafka: Publish "HedgeOrderInitiatedEvent"
     HedgeEngine->>MarketGW: Transmit NewOrderSingle (FIX 4.4 Tag 35=D)
     MarketGW-->>HedgeEngine: ExecutionReport (FIX Tag 35=8 - FILLED)

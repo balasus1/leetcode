@@ -142,8 +142,8 @@ sequenceDiagram
     participant App as Spring Boot Service
     participant DB as PostgreSQL Database
     
-    UserA->>App: Read Order #100 (version=1, status=DRAFT)
-    UserB->>App: Read Order #100 (version=1, status=DRAFT)
+    UserA->>App: Read Order No. 100 (version=1, status=DRAFT)
+    UserB->>App: Read Order No. 100 (version=1, status=DRAFT)
     
     UserA->>App: Submit Update (status=CONFIRMED, version=1)
     App->>DB: UPDATE orders SET status='CONFIRMED', version=2 WHERE id=100 AND version=1

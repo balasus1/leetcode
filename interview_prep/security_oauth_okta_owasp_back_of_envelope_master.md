@@ -50,9 +50,9 @@ sequenceDiagram
     User->>BFF: 5. Browser follows callback to BFF (sends auth code + state)
     BFF->>Okta: 6. Server-to-Server POST /oauth2/v1/token (code + code_verifier + client_secret)
     Okta-->>BFF: 7. Returns id_token (identity) + access_token (JWT) + refresh_token
-    BFF->>BFF: Verify id_token nonce & JWKS signature; extract sub, tenant_id, roles
+    BFF->>BFF: Verify id_token nonce & JWKS signature, extract sub, tenant_id, roles
     BFF->>Redis: 8. Store encrypted tokens under random sessionId (TTL)
-    BFF-->>User: 9. Set-Cookie: SID=randomOpaqueId; HttpOnly; Secure; SameSite=Lax -> Redirect /dashboard
+    BFF-->>User: 9. Set-Cookie: SID=randomOpaqueId, HttpOnly, Secure, SameSite=Lax -> Redirect /dashboard
     Note over User,BFF: Browser JavaScript NEVER touches JWTs or Refresh Tokens!
     User->>BFF: 10. GET /api/v1/orders (Browser auto-sends HttpOnly Cookie + CSRF header)
     BFF->>Redis: Lookup access_token by SID
@@ -96,8 +96,8 @@ sequenceDiagram
     participant Okta as Okta /oauth/token
 
     UI->>BFF: 4 Simultaneous API Calls (Access JWT Expired!)
-    BFF->>Redis: Request #1 acquires distributed refresh lock
-    Note over BFF: Requests #2, #3, #4 wait briefly on shared lock/promise!
+    BFF->>Redis: Request No. 1 acquires distributed refresh lock
+    Note over BFF: Requests No. 2, No. 3, No. 4 wait briefly on shared lock/promise!
     BFF->>Okta: 1 Single Call: grant_type=refresh_token (Rotated RT_v1)
     Okta-->>BFF: Returns New Access JWT + New Refresh Token RT_v2 (RT_v1 invalidated!)
     BFF->>Redis: Update Session with New Tokens -> Release Lock

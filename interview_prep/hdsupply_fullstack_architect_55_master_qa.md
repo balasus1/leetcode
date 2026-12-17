@@ -1603,7 +1603,7 @@ sequenceDiagram
     React->>BFF: GET /auth/login
     BFF->>IdP: Redirect Auth Code + PKCE Challenge
     IdP-->>BFF: Auth Code -> Exchange for Access + Refresh JWT (Server-Side)
-    BFF-->>React: Set-Cookie: SESSION=...; HttpOnly; Secure; SameSite=Lax
+    BFF-->>React: Set-Cookie: SESSION=..., HttpOnly, Secure, SameSite=Lax
     React->>BFF: POST /api/orders (Cookie auto-sent + CSRF header)
     BFF->>API: Attach Bearer Access JWT -> Forward Request
 ```
@@ -4782,10 +4782,10 @@ sequenceDiagram
     participant U as Fast Typing User
     participant Hook as useSearch (Debounce + AbortController)
     participant API as Backend Search API
-    U->>Hook: Types "va" -> Fires Req #1 (signal1)
+    U->>Hook: Types "va" -> Fires Req No. 1 (signal1)
     U->>Hook: Types "valve" 250ms later -> signal1.abort()!
-    Hook-->>Hook: Req #1 Cancelled Cleanly (No Stale Overwrite!)
-    Hook->>API: Fires Req #2 "valve" (signal2) -> Returns Accurate Results
+    Hook-->>Hook: Req No. 1 Cancelled Cleanly (No Stale Overwrite!)
+    Hook->>API: Fires Req No. 2 "valve" (signal2) -> Returns Accurate Results
 ```
 
 ### Architecture Blueprint / Pattern Artifact
