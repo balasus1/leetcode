@@ -25,10 +25,11 @@ const handleClickSafe = () => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Call["setCount(c => c + 1)"] --> Q["Update queued on hook"]
+    Q --> Latest["Updater receives latest state"]
+    Latest --> Re["Re-render"]
+    Bad["setCount(count + 1) x2 reads stale count"] -.-> Q
 ```
 
 ---
@@ -61,10 +62,9 @@ useEffect(() => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Effect["useEffect closes over props at render time"] --> Stale["Old values after later renders"]
+    Fix["Correct deps, functional updates, useEffectEvent"] --> OK["Fresh values"]
 ```
 
 ---
@@ -91,15 +91,9 @@ export function AccessibleInputField({ label }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    SSR["Server HTML ids"] --> Hyd["Client hydration"]
+    useId["useId(): stable, unique id on both"] --> Match["label htmlFor + aria-describedby match"]
 ```
 
 ---
@@ -127,8 +121,8 @@ export function CustomVideoPlayer({ ref }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Parent["Parent ref"] --> UIH["useImperativeHandle(ref, () => ({ focus, reset }))"]
+    UIH --> API["Parent calls only exposed methods"]
 ```
 
 ---
@@ -156,9 +150,10 @@ export function useDynamicCSS(className, cssRules) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Render["Render"] --> IE["useInsertionEffect: inject style rules"]
+    IE --> LE["useLayoutEffect"]
+    LE --> Paint["Paint without style flash"]
+    Who["For CSS-in-JS libraries (Emotion)"] -.-> IE
 ```
 
 ---
@@ -234,10 +229,9 @@ export function useFetchData(url) {
 
 ```mermaid
 flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+    Mount["Effect starts fetch"] --> Abort["AbortController per run"]
+    Dep["Deps change / unmount"] --> Abort2["Abort previous request"]
+    Abort2 --> Ignore["Ignore stale response"]
 ```
 
 ---
@@ -271,20 +265,10 @@ export function useIntersectionObserver(options = {}) {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sentinel["Sentinel element"] --> IO["IntersectionObserver"]
+    IO -->|"isIntersecting"| Load["Fetch next page / load image"]
+    Cleanup["disconnect in cleanup"] -.-> IO
 ```
 
 ---
@@ -317,10 +301,10 @@ export function useMediaQuery(query) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    MQ["matchMedia(query)"] --> Sub["change listener"]
+    Sub --> State["useSyncExternalStore snapshot"]
+    State --> Render["Responsive render, SSR-safe default"]
 ```
 
 ---
@@ -354,8 +338,9 @@ export function useEventListener(eventName, handler, element = window) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Handler["Latest handler stored in ref"] --> Add["addEventListener once per target"]
+    Target["Target changes"] --> Rebind["Remove old, add new"]
+    Add --> Call["Always calls latest handler"]
 ```
 
 ---
@@ -377,10 +362,9 @@ export function useEventCallback(fn) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    UCB["useCallback(fn, deps): new identity when deps change"] --> A["Stable-ish prop"]
+    UR["useRef(fn) + update: identity never changes"] --> B["Always latest handler, no deps"]
 ```
 
 ---
@@ -449,8 +433,8 @@ export function usePrevious(value) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Render["Render N"] --> Eff["useEffect: ref.current = value (after)"]
+    Eff --> Next["Render N+1 reads ref: previous value"]
 ```
 
 ---
@@ -478,10 +462,10 @@ function formReducer(state, action) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Action["dispatch(action)"] --> Red["reducer(state, action)"]
+    Red --> New["New state"]
+    Use["Prefer for related fields, complex transitions, testable logic"] -.-> Red
 ```
 
 ---
@@ -518,8 +502,9 @@ export function useClickOutside(callback) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Doc["document mousedown / touchstart"] --> Chk{"Target inside ref?"}
+    Chk -->|"No"| Close["Call handler: close modal"]
+    Chk -->|"Yes"| Ignore["Ignore"]
 ```
 
 ---
@@ -544,10 +529,10 @@ function ChatConnection({ roomId }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    SM["StrictMode (dev)"] --> Run["Mount, unmount, mount again"]
+    Run --> Expose["Reveals missing cleanup"]
+    Fix["Write idempotent effects with cleanup"] -.-> Expose
 ```
 
 ---
@@ -574,9 +559,9 @@ export function useVirtualList({ itemCount, itemHeight, containerHeight, scrollT
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Scroll["scrollTop"] --> Range["Compute start/end index + overscan"]
+    Range --> Rows["Render visible rows only"]
+    Rows --> Pad["Offset padding preserves scroll height"]
 ```
 
 ---
@@ -610,10 +595,10 @@ export function useCopyToClipboard(resetDelayMs = 2000) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Click["copy(text)"] --> API["navigator.clipboard.writeText"]
+    API --> Copied["copied = true"]
+    Copied --> T["setTimeout reset after 2 s (cleanup on unmount)"]
 ```
 
 ---
@@ -636,10 +621,9 @@ const filteredList = useMemo(() => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Memo["useMemo(() => compute(), deps)"] --> Cache["Cache between renders, recompute on deps"]
+    Lazy["useState(() => compute())"] --> Once["Initializer runs only on mount"]
 ```
 
 ---
@@ -667,9 +651,8 @@ export function useLockBodyScroll(isLocked = true) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Open["Modal opens"] --> Lock["document.body.style.overflow = hidden (store previous)"]
+    Close["Modal closes / unmount"] --> Restore["Restore overflow"]
 ```
 
 ---
@@ -698,9 +681,9 @@ export function useOnlineStatus() {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Events["window online / offline"] --> Sub["subscribe"]
+    Sub --> USES["useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)"]
+    USES --> UI["Online status without tearing"]
 ```
 
 ---
@@ -727,8 +710,9 @@ export function useInterval(callback, delayMs) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Cb["Latest callback in ref"] --> Int["setInterval(tick, delay)"]
+    Delay["delay = null pauses"] --> Clear["clearInterval"]
+    Int --> Tick["tick calls latest callback"]
 ```
 
 ---
@@ -752,10 +736,10 @@ useEffect(() => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Obj["Inline {a:1} dep"] --> New["New identity each render"]
+    New --> Fire["Effect fires every render"]
+    Fix["useMemo, primitive deps, JSON key, move outside"] -.-> Obj
 ```
 
 ---
@@ -789,11 +773,9 @@ export function useWhyDidYouUpdate(name, props) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Prev["usePrevious(props)"] --> Diff["Compare each key"]
+    Diff --> Log["console.log changed props"]
+    Log --> Why["See which prop caused re-render"]
 ```
 
 ---

@@ -20,9 +20,8 @@ const { data: userProfile } = useQuery({
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Client["Client state: UI only (modal open, tab)"] --> A["Owned by browser, synchronous"]
+    Server["Server state: remote, shared, async, can go stale"] --> B["Needs caching, refetch, invalidation"]
 ```
 
 ---
@@ -53,9 +52,8 @@ export function useUserOrders(userId) {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Redux["Redux stores API data manually"] --> Boiler["Loading flags, caching, dedupe by hand"]
+    TQ["TanStack Query / SWR"] --> Auto["Cache, dedupe, retry, background refetch"]
 ```
 
 ---
@@ -84,8 +82,9 @@ export function CartBadge() {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Store["Zustand store"] --> Sel["useStore(selector)"]
+    Sel --> Sub["Component subscribes to slice"]
+    Sub --> Re["Re-render only if selected value changes"]
 ```
 
 ---
@@ -124,11 +123,14 @@ export function useUpdateTodo() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+sequenceDiagram
+    participant UI
+    participant Q as Query cache
+    participant S as Server
+    UI->>Q: onMutate: cancel queries, snapshot, set optimistic
+    UI->>S: mutation
+    S-->>UI: error -> onError restores snapshot
+    UI->>Q: onSettled: invalidateQueries
 ```
 
 ---
@@ -188,9 +190,7 @@ export const store = configureStore({
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Legacy["Legacy Redux: boilerplate, switch, manual immutability"] --> RTK["RTK: configureStore, createSlice (Immer), RTK Query"]
 ```
 
 ---
@@ -216,9 +216,9 @@ function Counter() {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Atoms["Atoms: small units of state"] --> Derived["Derived atoms compose"]
+    Derived --> Comp["Components subscribe to specific atoms"]
+    Slice["Slice-based: one store, selectors"] -.-> Atoms
 ```
 
 ---
@@ -249,11 +249,8 @@ export function UserProvider({ children }) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Big["One big context value"] --> All["Every consumer re-renders"]
+    Fix["Split contexts, separate state/dispatch, memoize, selector store"] --> Few["Only needed consumers update"]
 ```
 
 ---
@@ -283,9 +280,8 @@ function CacheManager() {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Inv["invalidateQueries: mark stale + refetch active"] --> A["Server data changed"]
+    Set["setQueryData: write cache directly"] --> B["You know the new value"]
 ```
 
 ---
@@ -310,8 +306,9 @@ export function useInfiniteFeed() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Inf["useInfiniteQuery pages"] --> Flat["Flatten pages"]
+    Flat --> Virt["Virtualizer renders visible rows"]
+    Virt --> Next["Near end: fetchNextPage"]
 ```
 
 ---
@@ -374,10 +371,13 @@ const authFlowMachine = createMachine({
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+stateDiagram-v2
+    [*] --> idle
+    idle --> loading: SUBMIT
+    loading --> success: RESOLVE
+    loading --> error: REJECT
+    error --> loading: RETRY
+    success --> [*]
 ```
 
 ---
@@ -408,8 +408,9 @@ window.addEventListener('online', async () => {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Act["User action offline"] --> Q["Persist mutation queue (IndexedDB)"]
+    Q --> On["Online event"]
+    On --> Sync["Replay in order, retries, conflict handling"]
 ```
 
 ---
@@ -438,9 +439,9 @@ export function TabbedFilter() {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    URL["?page=2&q=foo"] --> Parse["Nuqs / router hooks"]
+    Parse --> State["Typed React state"]
+    State --> Back["Update URL: shareable + back button works"]
 ```
 
 ---
@@ -463,10 +464,10 @@ function UserCardClean({ user }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    SoT["Single source of truth"] --> Derive["Derive values during render"]
+    Dup["Copy props into state"] --> Drift["Out of sync bugs"]
+    Fix["Compute derived data, lift state"] -.-> Dup
 ```
 
 ---
@@ -496,9 +497,8 @@ export function* rootSaga() {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Thunk["Thunk: functions that dispatch, simple async"] --> A["Most apps"]
+    Saga["Saga: generators, cancel / debounce / complex flows"] --> B["Orchestration heavy"]
 ```
 
 ---
@@ -519,10 +519,8 @@ const { data } = useQuery({
 
 ```mermaid
 flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+    Fresh["staleTime: how long data is fresh (no refetch)"] --> SWR["After stale: show cached + refetch background"]
+    GC["gcTime: how long unused cache is kept"] --> Evict["Then garbage collected"]
 ```
 
 ---
@@ -554,9 +552,9 @@ channel.onmessage = (event) => {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Tab1["Tab 1 store change"] --> BC["BroadcastChannel"]
+    BC --> Tab2["Tab 2 store.setState"]
+    Guard["Ignore own messages to avoid loops"] -.-> BC
 ```
 
 ---
@@ -583,15 +581,10 @@ export default async function Page() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Server["Server: prefetchQuery + dehydrate"] --> HB["HydrationBoundary state"]
+    HB --> Client["Client cache pre-filled"]
+    Client --> NoFlash["No loading spinner, no duplicate fetch"]
 ```
 
 ---
@@ -620,8 +613,9 @@ export function HighPerformanceForm() {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    RHF["React Hook Form: uncontrolled, minimal re-renders"] --> A["Large forms"]
+    Formik["Formik: controlled, more re-renders"] --> B["Legacy"]
+    R19["React 19 Actions: native forms"] --> C["Simple server-driven forms"]
 ```
 
 ---
@@ -646,9 +640,10 @@ export const selectCartTotal = createSelector(
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    State["State"] --> Sel["createSelector(inputs, compute)"]
+    Sel --> Same{"Inputs unchanged?"}
+    Same -->|"Yes"| Cache["Return cached result"]
+    Same -->|"No"| Calc["Recompute"]
 ```
 
 ---
@@ -686,10 +681,10 @@ export function useTimeTravel(initialPresent) {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Past["past[]"] --> Present["present"]
+    Present --> Future["future[]"]
+    Act["New action: push present to past, clear future"] -.-> Present
+    Undo["Undo: move present to future"] -.-> Present
 ```
 
 ---
@@ -714,11 +709,9 @@ export const useToast = create((set) => ({
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Call["toast() / openModal() anywhere"] --> Store["External store (Zustand / event emitter)"]
+    Store --> Host["Single <ModalHost/> subscribes"]
+    Host --> Render["Only host re-renders"]
 ```
 
 ---
@@ -739,11 +732,9 @@ setUser({ ...user, name: 'Bob' });
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Mutate["state.items.push(x)"] --> Same["Same reference"]
+    Same --> Skip["React bails out: no re-render"]
+    Fix["New object / array or Immer"] --> Re["Re-render"]
 ```
 
 ---
@@ -773,7 +764,7 @@ export const useSettings = create(
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Save["persist middleware: version N"] --> Store["localStorage"]
+    Load["Load: stored version < N"] --> Mig["migrate(state, version)"]
+    Mig --> OK["Safe hydrated state"]
 ```

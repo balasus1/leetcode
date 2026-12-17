@@ -16,8 +16,9 @@ function onProfileRender(id, phase, actualDuration, baseDuration) {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Prof["React DevTools Profiler record"] --> Flame["Flamegraph: width = render time"]
+    Prof --> Rank["Ranked chart: slowest components first"]
+    Rank --> Why["Why did this render?"]
 ```
 
 ---
@@ -39,10 +40,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Self["Self duration: component own work"] --> A["Optimize its logic"]
+    Sub["Subtree duration: component + descendants"] --> B["Find expensive subtree to split / defer"]
 ```
 
 ---
@@ -62,12 +62,11 @@ const STATIC_CONFIG = { theme: 'dark', role: 'admin' };
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+flowchart TD
+    Re["Unnecessary re-render"] --> A["Parent state change"]
+    Re --> B["New object / function props each render"]
+    Re --> C["Context value changes"]
+    Re --> D["State too high in tree"]
 ```
 
 ---
@@ -107,8 +106,9 @@ export function VirtualizedList({ items }) {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Scroll["scroll"] --> Virt["useVirtualizer: visible range + overscan"]
+    Virt --> DOM["Mount ~30 rows"]
+    DOM --> Spacer["Total height spacer"]
 ```
 
 ---
@@ -127,9 +127,9 @@ worker.onmessage = (e) => setFilteredResults(e.data);
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    UI["Main thread: UI"] -->|"postMessage"| W["Web Worker: parse / image processing"]
+    W -->|"result (transferable)"| UI
+    Free["Main thread stays responsive"] -.-> UI
 ```
 
 ---
@@ -148,10 +148,11 @@ useEffect(() => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Leak["Common leaks"] --> L1["Unremoved listeners / intervals"]
+    Leak --> L2["Subscriptions without cleanup"]
+    Leak --> L3["Stale closures holding big data"]
+    Dx["Heap snapshots in Chrome: detached nodes"] -.-> Leak
 ```
 
 ---
@@ -176,11 +177,9 @@ function CounterWrapper({ children }) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Parent["Parent with changing state"] --> Kids["children prop element created above"]
+    Kids --> Same["Same element reference"]
+    Same --> Skip["React skips re-render of heavy child"]
 ```
 
 ---
@@ -202,11 +201,9 @@ setTimeout(() => {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    S1["setA()"] --> Batch["Batch in same tick (React 18+)"]
+    S2["setB() (even in promises, timeouts)"] --> Batch
+    Batch --> One["One render + commit"]
 ```
 
 ---
@@ -226,9 +223,9 @@ Swap current <-> workInProgress + DOM"]
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Off["Offscreen sections"] --> CV["content-visibility: auto"]
+    CV --> Skip["Browser skips layout + paint until near viewport"]
+    Hint["contain-intrinsic-size avoids scroll jumps"] -.-> CV
 ```
 
 ---
@@ -250,9 +247,9 @@ function onSearchTyping(text) {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    LCP["LCP: preload, SSR, image priority"] --> A["Load"]
+    INP["INP: short handlers, transitions"] --> B["Interactivity"]
+    CLS["CLS: reserve space for media"] --> C["Stability"]
 ```
 
 ---
@@ -272,8 +269,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Wrap["<Profiler id onRender>"] --> Cb["onRender: phase, actualDuration"]
+    Cb --> Send["Send to telemetry"]
+    Send --> Dash["Regressions on dashboard"]
 ```
 
 ---
@@ -294,9 +292,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Inline["onClick={() => ...} new function each render"] --> Cost["Tiny cost"]
+    Matters["Matters only with memoized children or huge lists"] --> Fix["useCallback or lifted handler"]
 ```
 
 ---
@@ -313,10 +310,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Inline["Inline SVG: stylable, bigger HTML"] --> A["Few icons"]
+    Sprite["Sprite sheet <use>: cached once"] --> B["Many repeated icons"]
+    Font["Icon font: legacy, a11y + FOIT issues"] --> C["Avoid"]
 ```
 
 ---
@@ -336,8 +332,9 @@ import { StarIcon } from '@/icons/StarIcon';
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Barrel["index.ts re-exports everything"] --> Pull["Bundler may pull all modules"]
+    Pull --> Big["Bigger bundle"]
+    Fix["Direct imports + sideEffects: false + ESM"] --> Shake["Tree-shaking works"]
 ```
 
 ---
@@ -357,10 +354,10 @@ useEffect(() => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Rem["Component removed from DOM"] --> Ref["JS still holds reference"]
+    Ref --> Det["Detached DOM node kept alive"]
+    Fix["Clear refs / listeners in cleanup"] -.-> Ref
 ```
 
 ---
@@ -384,9 +381,10 @@ export function AppProviders({ children }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+flowchart TD
+    Nest["Theme > Auth > Locale > Cart > ..."] --> Change["One provider value changes"]
+    Change --> All["All consumers below re-render"]
+    Fix["Split contexts, memoize value, use selectors / external store"] -.-> Change
 ```
 
 ---
@@ -405,8 +403,9 @@ function onDrag(e) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Ev["pointermove / scroll"] --> Ref["Keep position in ref / CSS variable"]
+    Ref --> RAF["requestAnimationFrame update"]
+    RAF --> Cheap["Avoid setState per event"]
 ```
 
 ---
@@ -443,8 +442,9 @@ const handleClick = useCallback(() => console.log('clicked'), []);
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    UC["useCallback(fn, deps)"] --> Cost["Allocates closure + compares deps every render"]
+    Cost --> Worse["No gain if child not memoized"]
+    Rule["Use only for memoized children or effect deps"] -.-> UC
 ```
 
 ---
@@ -477,10 +477,10 @@ export function useFPSMonitor() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    RAF["requestAnimationFrame loop"] --> Count["Count frames per second"]
+    Count --> State["Update display ~1/s"]
+    State --> UI["FPS badge in dev"]
 ```
 
 ---
@@ -499,11 +499,9 @@ useEffect(() => {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Dep["Missing / unstable deps"] --> Loop["Effect runs every render"]
+    Loop --> CPU["CPU churn + duplicate subscriptions"]
+    Fix["Stable deps, useEffectEvent, lint rule"] -.-> Dep
 ```
 
 ---
@@ -548,9 +546,8 @@ el2.style.width = w2 + 'px';
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Bad["Write style, read offsetHeight, repeat"] --> Thrash["Forced synchronous layout each loop"]
+    Good["Batch all reads, then all writes"] --> One["One layout pass"]
 ```
 
 ---
@@ -567,8 +564,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    FM["Animate transform / opacity (compositor)"] --> GPU["GPU layers, no layout"]
+    WAAPI["Web Animations API: browser-driven"] --> Off["Off main thread"]
+    Avoid["Avoid animating width / top"] -.-> FM
 ```
 
 ---
@@ -595,8 +593,8 @@ function CompiledComponent(props) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Compiler["React Compiler memoizes automatically"] --> Fewer["Fewer re-renders"]
+    Fewer --> Prof["Profiler: shorter commits, Memo ✨ badge"]
+    Remove["Manual memo mostly unnecessary"] -.-> Compiler
 ```

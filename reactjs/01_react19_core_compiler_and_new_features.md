@@ -34,9 +34,11 @@ React 19 represents a major paradigm shift from manual memoization and client-ce
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    R19["React 19"] --> A["Actions + form hooks"]
+    R19 --> B["use() + Suspense improvements"]
+    R19 --> C["ref as prop, Context as provider"]
+    R19 --> D["Document metadata + preloading"]
+    R19 --> E["Compiler (separate)"]
 ```
 
 ---
@@ -68,10 +70,11 @@ function Card({ user, onItemClick }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Src["Component source"] --> Babel["Compiler (Babel plugin)"]
+    Babel --> HIR["Analyze data flow + purity"]
+    HIR --> Out["Auto memoization of values + JSX"]
+    Out --> Less["No manual useMemo / useCallback"]
 ```
 
 ---
@@ -113,10 +116,10 @@ function UserProfile({ userPromise, shouldLoadDetails }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    use["use(promise | context)"] --> Cond["Can be called conditionally, in loops"]
+    Hook["Normal hooks: top level only"] --> Rule["Rules of Hooks"]
+    use --> Susp["Suspends until promise resolves"]
 ```
 
 ---
@@ -162,8 +165,10 @@ export function ProfileForm({ currentUser }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Form["form action={formAction}"] --> UAS["useActionState(fn, initial)"]
+    UAS --> State["state: last result"]
+    UAS --> Pending["isPending"]
+    UAS --> Err["Return errors from server"]
 ```
 
 ---
@@ -213,9 +218,14 @@ export function CommentThread({ comments, sendCommentAction }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+sequenceDiagram
+    participant U as User
+    participant UI
+    participant S as Server
+    U->>UI: Like
+    UI->>UI: useOptimistic adds temp state
+    UI->>S: Action
+    S-->>UI: confirmed -> real state / failed -> rollback
 ```
 
 ---
@@ -253,8 +263,10 @@ export function CheckoutForm({ checkoutAction }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Form["<form>"] --> Child["<SubmitButton>"]
+    Child --> UFS["useFormStatus: pending, data, method"]
+    UFS --> Dis["Disable button, show spinner"]
+    Note["Must be rendered inside the form"] -.-> Child
 ```
 
 ---
@@ -285,9 +297,8 @@ function ModernInput({ ref, label, ...props }) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Old["forwardRef((props, ref) => ...)"] -.-> Dep["Deprecated"]
+    New["function Input({ ref, ...props })"] --> Plain["ref is a normal prop"]
 ```
 
 ---
@@ -316,10 +327,9 @@ export function AppThemeProvider({ children }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Old["<ThemeContext.Provider value>"] --> New["<ThemeContext value>"]
+    New --> Simpler["Context itself is the provider"]
 ```
 
 ---
@@ -352,12 +362,8 @@ export function ProductPage({ product }) {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Comp["Any component renders <title>, <meta>, <link>"] --> Hoist["React hoists into <head>"]
+    Hoist --> Dedupe["Deduped, works in SSR + streaming"]
 ```
 
 ---
@@ -389,9 +395,10 @@ export function VideoPlayerPage({ videoSource }) {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    preconnect["preconnect(origin)"] --> Net["Early connection"]
+    preload["preload(url)"] --> Res["Fetch resource early"]
+    preinit["preinit(script/style)"] --> Run["Fetch + execute / apply"]
+    prefetchDNS["prefetchDNS(host)"] --> DNS["Resolve early"]
 ```
 
 ---
@@ -421,15 +428,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    SSR["SSR: render to HTML, then hydrate all JS"] --> A["Full component JS shipped"]
+    RSC["RSC: render on server, send payload"] --> B["Server components ship zero JS"]
 ```
 
 ---
@@ -475,10 +476,9 @@ export function DeleteButton({ userId }) {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Server["Server Component (default)"] --> Boundary["'use client' boundary"]
+    Boundary --> Client["Client components: state, effects"]
+    Action["'use server' function"] --> Call["Client calls it like a function (RPC)"]
 ```
 
 ---
@@ -518,9 +518,8 @@ export function TabNavigator() {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Start["startTransition(async () => { await save(); })"] --> Pend["isPending true through the await"]
+    Pend --> Done["UI stays responsive, updates after"]
 ```
 
 ---
@@ -554,20 +553,9 @@ function AutoResizeTextarea() {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Ref["ref callback returns cleanup function"] --> Detach["Called on unmount / ref change"]
+    Detach --> Old["Replaces calling ref(null)"]
 ```
 
 ---
@@ -591,15 +579,9 @@ React 19 prints a **side-by-side colorized visual diff** directly in the browser
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Old["Many cryptic hydration warnings"] --> New["One consolidated error with diff"]
+    New --> Fix["Locate mismatching element faster"]
 ```
 
 ---
@@ -630,8 +612,8 @@ export function EmailForm({ userId }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    SA["Server Action: direct function call"] --> A["Type-safe, progressive enhancement, no route boilerplate"]
+    REST["REST / tRPC route: fetch + endpoint"] --> B["Public API, other clients"]
 ```
 
 ---
@@ -657,9 +639,8 @@ export function WebComponentWrapper() {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Wc["<my-element prop={...} onevent={...}>"] --> Prop["React 19 sets properties and custom events"]
+    Prop --> Ok["Full custom element support"]
 ```
 
 ---
@@ -688,15 +669,11 @@ export default function Page() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Req["Request"] --> Shell["Static shell instantly"]
+    Req --> Holes["Dynamic Suspense holes streamed"]
+    Shell --> Page["Complete page"]
+    Holes --> Page
 ```
 
 ---
@@ -728,9 +705,8 @@ function ChartContainer({ chartPromise }) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Lazy["React.lazy(() => import(...))"] --> Old["Suspense boundary needed"]
+    Use["use(importPromise)"] --> New["Same Suspense, conditional, simpler"]
 ```
 
 ---
@@ -754,8 +730,8 @@ export async function ServerMarkdownViewer({ markdownText }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    RSC["Server Components: no client bundle, server compute"] --> A["Smaller client memory, more server load"]
+    CC["Client Components: interactivity, hydration cost"] --> B["Bigger bundle + hydration"]
 ```
 
 ---
@@ -815,15 +791,9 @@ Server errors are sanitized in production to avoid leaking database passwords:
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    SErr["Error in Server Component"] --> Sanitize["Message hidden in production (digest only)"]
+    CErr["Error in Client Component"] --> Boundary["Error Boundary shows fallback"]
 ```
 
 ---
@@ -851,12 +821,9 @@ function SiblingB() {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Parent["Parent creates promise"] --> Pass["Pass to child, use(promise)"]
+    Pass --> Same["Same promise identity: one fetch"]
+    NewEach["Creating new promise each render: refetch loop"] -.-> Pass
 ```
 
 ---
@@ -877,10 +844,9 @@ return <form action={formAction}><button disabled={isPending}>Save</button></for
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Effect["useEffect mutation: manual loading, errors, races"] --> Bad["Boilerplate"]
+    Action["Action: transitions, pending, errors, optimistic built in"] --> Good["Less code, safer"]
 ```
 
 ---
@@ -912,8 +878,7 @@ export default defineConfig({
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Install["babel-plugin-react-compiler"] --> Cfg["Vite / Next.js / Webpack config"]
+    Cfg --> Lint["eslint-plugin-react-compiler"]
+    Lint --> Roll["Incremental rollout with directives"]
 ```
