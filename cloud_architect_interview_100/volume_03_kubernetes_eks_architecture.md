@@ -45,10 +45,15 @@ resource "aws_eks_cluster" "banking_eks" {
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    subgraph AWSV["AWS-managed VPC (3 AZ, 99.95% SLA)"]
+      API["API servers (auto-scaling)"]
+      ETCD[("etcd")]
+      API --- ETCD
+    end
+    X["Cross-account ENIs in your subnets"] --> API
+    Node["Worker nodes: kubelet, kube-proxy"] --> X
+    Admin["Engineers via VPN / Direct Connect"] -->|"Private endpoint only"| API
+    Pub["Public endpoint: disabled or CIDR-restricted"] -.-> API
 ```
 
 ---
@@ -63,9 +68,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    AL["Amazon Linux 2023 / Ubuntu: shell, package manager, Python"] --> Risk["Bigger attack surface, config drift via SSH"]
+    BR["Bottlerocket: containerd + kubelet + CNI only"] --> RO["Read-only root FS, dm-verity"]
+    RO --> Imm["Atomic image updates + rollback, no SSH"]
+    Imm --> Win["80% fewer OS CVEs, patch by replacing nodes"]
 ```
 
 ---
@@ -88,9 +94,10 @@ Client -> ALB ---------------------- Direct Pod IP --------------------> Pod
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    ALB1["ALB, Instance mode"] --> NP["NodePort 30000-32767 on any node"]
+    NP -->|"kube-proxy second hop"| Pod1["Pod on another node"]
+    ALB2["ALB, IP mode"] -->|"Direct to Pod IP (VPC CNI)"| Pod2["Target pod"]
+    Pod2 --> Win["One less hop, true pod health checks, pod readiness gates"]
 ```
 
 ---
@@ -133,10 +140,12 @@ spec:
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Src["Kafka lag / SQS depth / Prometheus query"] --> KEDA["KEDA ScaledObject"]
+    KEDA -->|"Feeds external metric"| HPA["HPA (managed by KEDA)"]
+    HPA --> Pods["Consumer pods: 5 -> 60"]
+    Pods --> Cap["Cap at partitions count, cooldown 300s"]
+    Idle["Queue empty"] -->|"Scale to zero"| KEDA
+    CPU["CPU 25% while blocked on DB I/O (HPA on CPU never fires)"] -.-> HPA
 ```
 
 ---
@@ -151,10 +160,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Pend["Pod Pending (unschedulable)"] --> CA["Cluster Autoscaler: edits ASG DesiredCapacity (3-6 min)"]
+    Pend --> K["Karpenter: reads pod requests directly"]
+    K --> Pick["Picks best-fit instance across types/AZs, Spot + On-Demand"]
+    Pick --> EC2["EC2 Fleet API: node in about 60s"]
+    K --> Cons["Consolidation: bin-pack and remove idle nodes"]
+    NP["NodePool + EC2NodeClass (v1)"] --> K
 ```
 
 ---
@@ -169,9 +180,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    EBS["EBS CSI: gp3 / io2, ReadWriteOnce"] --> AZ["Locked to one AZ"]
+    AZ --> Fix["Use WaitForFirstConsumer + topology spread, or StatefulSet per AZ"]
+    EFS["EFS CSI: ReadWriteMany, multi-AZ NFS"] --> Shared["Shared by many pods and nodes"]
+    EBS --> Use1["Databases, Kafka brokers: low latency"]
+    EFS --> Use2["Shared content, ML artifacts: higher latency"]
 ```
 
 ---
@@ -219,11 +232,14 @@ spec:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+flowchart TD
+    Cons["topologySpreadConstraints: maxSkew 1, topologyKey zone, DoNotSchedule"] --> Z1["AZ-a: 2 pods"]
+    Cons --> Z2["AZ-b: 2 pods"]
+    Cons --> Z3["AZ-c: 2 pods"]
+    AA["podAntiAffinity (preferred): binary"] -.-> Skew["4 pods in one AZ, 1 in another"]
+    Z1 --> HA["AZ outage costs at most 1/3 capacity"]
+    Z2 --> HA
+    Z3 --> HA
 ```
 
 ---
@@ -248,10 +264,11 @@ kubectl describe daemonset aws-node -n kube-system | grep ENABLE_PREFIX_DELEGATI
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    Prob["/32 per pod: ENI and IP limits drain the subnet"] --> Fix1["Prefix Delegation: /28 per ENI slot (16 IPs)"]
+    Prob --> Fix2["Custom networking: pods use secondary CIDR 100.64.0.0/16"]
+    Fix1 --> Win["10x pod density per node"]
+    Fix2 --> Win2["Node subnets stay small, pods get big range"]
+    Long["Long term: IPv6 EKS clusters"] -.-> Win2
 ```
 
 ---
@@ -280,10 +297,11 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    S1["1. Pluto / kubent: find deprecated APIs"] --> S2["2. Upgrade add-ons: VPC CNI, CoreDNS, kube-proxy"]
+    S2 --> S3["3. Control plane 1.28 -> 1.29 -> 1.30 (one minor at a time)"]
+    S3 --> S4["4. New managed node group / Karpenter drift replaces nodes"]
+    S4 --> S5["5. PDBs + surge drain, then verify SLOs"]
+    S5 --> Done["Zero dropped transactions"]
 ```
 
 ---
@@ -297,13 +315,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Git["Git (Helm / Kustomize)"] --> A1["Argo CD: Mumbai cluster"]
+    Git --> A2["Argo CD: Singapore warm standby"]
+    Vel["Velero: PV snapshots + object backups"] --> S3["S3 cross-region replication"]
+    S3 --> Rest["Restore PVs in Singapore"]
+    DB[("Aurora Global Database")] -->|"Under 1s replication"| DB2[("Secondary region")]
+    R53["Route 53 health-check failover"] --> A2
+    A2 --> RTO["RTO under 15 minutes"]
 ```

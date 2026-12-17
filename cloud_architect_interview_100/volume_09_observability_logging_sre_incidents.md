@@ -26,10 +26,13 @@
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Apps["Microservices emit OTLP: traces, metrics, logs"] --> Col["OpenTelemetry Collector (batch, tail sampling, PII scrub)"]
+    Col --> T["Traces: X-Ray / Tempo"]
+    Col --> M["Metrics: Prometheus / CloudWatch"]
+    Col --> L["Logs: OpenSearch / S3"]
+    T --> G["Grafana: single pane, linked by trace id"]
+    M --> G
+    L --> G
 ```
 
 ---
@@ -44,10 +47,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Cont["Container stdout"] --> FB["Fluent Bit DaemonSet"]
+    FB --> ML["multiline.parser java: one event per stack trace"]
+    ML --> Buf["Filesystem buffer + Mem_Buf_Limit (backpressure safe)"]
+    Buf --> Out["Kinesis / OpenSearch with retry"]
+    Slow["Slow backend"] -.->|"Without limits: agent OOM"| FB
 ```
 
 ---
@@ -111,10 +115,11 @@ public class CloudWatchEmfMetricsService {
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Direct["PutMetricData per call: $0.01 / 1k requests, throttling"] -.->|"Avoid"| X["Replace"]
+    Svc["Service writes one JSON line with _aws EMF block"] --> Std["stdout / CloudWatch agent"]
+    Std --> CWL["CloudWatch Logs"]
+    CWL -->|"Async extraction"| Met["High-resolution metrics (1s)"]
+    Met --> Dash["Alarms + dashboards, near-zero API cost"]
 ```
 
 
@@ -130,11 +135,12 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Sym["Latency up, CPU low"] --> Prof["Continuous profiler: CodeGuru / Pyroscope agent"]
+    Prof --> Flame["Flame graph: wall-clock + lock / thread-state view"]
+    Flame --> F1["Threads BLOCKED on synchronized"]
+    Flame --> F2["Waiting on Hikari connection"]
+    F1 --> Fix["Reduce lock scope, use ConcurrentHashMap / striping"]
+    F2 --> Fix2["Right-size pool, fix slow queries"]
 ```
 
 ---
@@ -175,11 +181,13 @@ groups:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+flowchart TD
+    SLO["SLO 99.9% => budget 0.1% per 30 days"] --> W1["Page: 5m and 1h windows, burn 14.4x (2% budget in 1h)"]
+    SLO --> W2["Page: 30m and 6h windows, burn 6x"]
+    SLO --> W3["Ticket: 6h and 3d windows, burn 1x"]
+    W1 --> Pol["Error budget policy: freeze releases when exhausted"]
+    W2 --> Pol
+    W3 --> Pol
 ```
 
 ---
@@ -193,11 +201,16 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+sequenceDiagram
+    participant IC as Incident Commander
+    participant Mon as CloudWatch
+    participant R53 as Route 53 / ALB
+    participant K as EKS
+    IC->>Mon: Confirm 5xx isolated to ap-south-1a (min 0-2)
+    IC->>R53: Shift weight away from AZ-a / disable cross-zone target (min 2-4)
+    IC->>K: Cordon AZ-a nodes, scale AZ-b and AZ-c via Karpenter
+    K-->>IC: Capacity healthy, SLO recovering
+    IC->>IC: Status page update, then RCA after stabilization
 ```
 
 ---
@@ -212,9 +225,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+    H["Steady-state hypothesis: errors < 0.1%, p99 < 300 ms"] --> Exp["Experiment: AWS FIS (stop AZ instances) / Chaos Mesh (pod kill, latency)"]
+    Exp --> Guard["Stop conditions: CloudWatch alarm aborts the run"]
+    Guard --> Obs["Observe SLOs + traces"]
+    Obs --> Learn["Findings -> fix -> rerun in CI game day"]
+    Learn --> H
 ```
 
 ---
@@ -251,10 +266,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Req["Request"] --> Agent["OTel Java agent: span (trace_id, span_id)"]
+    Agent --> MDC["SLF4J MDC: trace_id + span_id"]
+    MDC --> Log["JSON log line includes both ids"]
+    Agent --> Tr["Trace backend"]
+    Log --> LS["Log backend"]
+    Tr <-->|"Click trace -> logs, click log -> trace"| LS
 ```
 
 ---
@@ -269,9 +286,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Can["CloudWatch Synthetics canary (Puppeteer, every 60 s)"] --> In["Inside VPC: private endpoints"]
+    Can --> Out["Public internet, multi-region"]
+    In --> Flow["Scripted journey: login -> add to cart -> checkout"]
+    Out --> Flow
+    Flow --> Al["Alarm on failure + screenshot / HAR evidence"]
+    Al --> Page["Page before the morning rush"]
 ```
 
 ---
@@ -286,8 +306,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    API["Kubernetes API server"] --> KSM["kube-state-metrics: object state"]
+    KSM --> A1["Alert: pods stuck Waiting / Pending, deployment replicas mismatch"]
+    Node["Node kernel / runtime"] --> NPD["Node Problem Detector"]
+    NPD --> A2["Node conditions: KernelDeadlock, ReadonlyFilesystem, OOM"]
+    A2 --> Act["Auto-cordon + drain + replace node"]
+    A1 --> Pg["Page on-call"]
 ```

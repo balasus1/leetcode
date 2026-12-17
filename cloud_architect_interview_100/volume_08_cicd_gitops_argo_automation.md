@@ -26,9 +26,14 @@ PULL / GITOPS MODEL (Secure):
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    subgraph Push["Push-based (Jenkins / GitLab runner)"]
+      CI1["CI holds cluster-admin or IAM keys"] -->|"Inbound firewall open"| K1["Private K8s API"]
+    end
+    subgraph Pull["Pull-based GitOps (Argo CD)"]
+      Git["Git (desired state)"] --> Arg["Argo CD inside the cluster"]
+      Arg -->|"Outbound only, read-only to Git"| K2["Cluster"]
+    end
+    Pull --> Win["No prod creds in CI, drift auto-corrected, audit = git log"]
 ```
 
 ---
@@ -83,11 +88,14 @@ spec:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+flowchart TD
+    Gen["Matrix generator: clusters list x git directories"] --> AS["ApplicationSet template"]
+    AS --> A1["App: payments-dev-mumbai"]
+    AS --> A2["App: payments-prod-mumbai"]
+    AS --> A3["App: payments-prod-singapore"]
+    Proj["AppProject RBAC + sync windows"] --> A2
+    Proj --> A3
+    Win["1 template, 50 clusters, no copy-paste drift"] -.-> AS
 ```
 
 ---
@@ -131,10 +139,11 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Rel["New version"] --> S1["Canary 5%: ALB weighted target group"]
+    S1 --> An["AnalysisTemplate: Prometheus 5xx + latency"]
+    An -->|"Healthy"| S2["25%, then 50%, then 100%"]
+    An -->|"Breach"| RB["Auto-abort + rollback to stable"]
+    S2 --> Done["Promote, scale down old ReplicaSet"]
 ```
 
 ---
@@ -172,10 +181,16 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+sequenceDiagram
+    participant GH as GitHub Actions job
+    participant IdP as OIDC token.actions.githubusercontent.com
+    participant STS as AWS STS
+    participant AWS as AWS resources
+    GH->>IdP: Request JWT (repo, branch, environment claims)
+    IdP-->>GH: Signed token
+    GH->>STS: AssumeRoleWithWebIdentity (trust policy checks sub + aud)
+    STS-->>GH: Temporary creds (15 min)
+    GH->>AWS: Deploy with least-privilege role
 ```
 
 ---
@@ -190,9 +205,18 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    PR["Pull request"] --> P1["SonarQube / Semgrep: SAST"]
+    PR --> P2["Trivy: image + dependency CVEs"]
+    PR --> P3["Syft: SBOM (CycloneDX)"]
+    PR --> P4["Checkov: Terraform / K8s misconfig"]
+    PR --> P5["Gitleaks: secrets"]
+    P1 --> Gate{"All gates green?"}
+    P2 --> Gate
+    P3 --> Gate
+    P4 --> Gate
+    P5 --> Gate
+    Gate -->|"Yes"| Merge["Merge allowed"]
+    Gate -->|"No"| Block["Block + comment on PR"]
 ```
 
 
@@ -234,14 +258,16 @@ spec:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    P1["1. EXPAND
-Add nullable new_col"] --> P2["2. DUAL-WRITE
-Write old + new, Backfill"]
-    P2 --> P3["3. SWITCH READS
-Verify parity"]
-    P3 --> P4["4. CONTRACT
-Drop old_col, Add NOT NULL"]
+sequenceDiagram
+    participant Argo as Argo CD
+    participant Job as PreSync Job (Liquibase)
+    participant DB as Database
+    participant Pods as App Deployment
+    Argo->>Job: Run hook (argocd.argoproj.io/hook: PreSync)
+    Job->>DB: Acquire single lock, apply expand-only migration
+    Job-->>Argo: Succeeded
+    Argo->>Pods: Sync rolling update (liquibase.enabled=false in pods)
+    Note over DB,Pods: Expand then migrate then contract keeps old + new versions compatible
 ```
 
 ---
@@ -256,10 +282,12 @@ Drop old_col, Add NOT NULL"]
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    PR["Open PR-412"] --> GHA["GitHub Actions: build image :pr-412"]
+    GHA --> Ns["Namespace preview-pr-412"]
+    GHA --> App["Argo CD ApplicationSet (PR generator)"]
+    App --> Env["Ephemeral deploy + seeded DB + ingress pr-412.dev.example.com"]
+    Env --> Test["Smoke + e2e tests, reviewer link in PR comment"]
+    Close["PR merged / closed"] --> Del["Namespace auto-deleted (TTL controller)"]
 ```
 
 ---
@@ -298,9 +326,12 @@ spec:
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    CI["CI after scans pass"] --> Sign["cosign sign (keyless: Fulcio cert + Rekor log)"]
+    Sign --> Att["Attach SBOM + SLSA provenance attestations"]
+    Att --> ECR["ECR image digest"]
+    ECR --> Adm["Kyverno admission controller verifyImages"]
+    Adm -->|"Valid signature + trusted identity"| Run["Pod admitted"]
+    Adm -->|"Unsigned or tampered"| Rej["Rejected at admission"]
 ```
 
 ---
@@ -315,10 +346,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    SLO["SLO 99.9% / 30d = 0.1% error budget"] --> Burn["Burn rate = observed error rate / 0.1%"]
+    Burn --> Fast{"Fast window 5m burn > 14.4?"}
+    Fast -->|"Yes"| RB["Argo Rollouts abort + rollback"]
+    Fast -->|"No"| Slow{"Slow window 1h burn > 6?"}
+    Slow -->|"Yes"| RB
+    Slow -->|"No"| Prom["Continue canary promotion"]
 ```
 
 ---
@@ -333,7 +366,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Commit["git diff --name-only HEAD~1"] --> Filter["Path filters: Nx / Turborepo / paths:"]
+    Filter -->|"Only payments/ changed"| Build["Build + test 1 of 30 services"]
+    Build --> Cache["Docker layer cache: ECR remote cache (BuildKit)"]
+    Cache --> Img["Push image (minutes, not 45)"]
+    Filter -->|"Shared lib changed"| Dep["Build dependents only"]
 ```

@@ -25,11 +25,13 @@ Propagated: Prod + Shared   Propagated: Non-Prod+Shared Centralized NAT Gateway)
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+flowchart TD
+    Hub["Network Hub account: Transit Gateway"] --> S1["Spoke VPC 1"]
+    Hub --> S2["Spoke VPC 2"]
+    Hub --> S3["... Spoke VPC 45"]
+    Hub --> RT["Separate route tables: prod, non-prod, shared"]
+    RT --> Seg["Segmentation by association + propagation"]
+    Peer["Peering mesh: 45 VPCs = 990 links, no transitive routing"] -.->|"Replaced by"| Hub
 ```
 
 ---
@@ -43,11 +45,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+flowchart TD
+    CIDR["Primary 10.100.0.0/20 (4,096 IPs)"] --> Pub["3 x /24 public: ALB, NAT (768 IPs)"]
+    CIDR --> Nod["3 x /23 worker nodes (1,536 IPs)"]
+    CIDR --> Data["3 x /24 data tier, reserved room"]
+    Sec["Secondary CIDR 100.64.0.0/16"] --> Pods["Pod subnets via CNI custom networking"]
+    Pods --> Win["Pods never exhaust node range"]
 ```
 
 ---
@@ -91,10 +94,12 @@ resource "aws_vpc_endpoint" "secretsmanager_interface" {
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    Pod["Private pod"] -->|"S3 / DynamoDB: pl-xxxx route"| GW["Gateway endpoint: $0"]
+    Pod -->|"ECR, STS, KMS, Secrets Manager"| IF["Interface endpoint (PrivateLink ENI)"]
+    Pod -.->|"0.0.0.0/0 default"| NAT["NAT Gateway: $0.045/GB + hourly"]
+    GW --> Win["Traffic stays on AWS backbone"]
+    IF --> Win
+    Win --> Save["Large NAT data-processing savings, tighter endpoint policies"]
 ```
 
 ---
@@ -109,10 +114,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    NG["Managed NAT Gateway: 45 Gbps, multi-AZ with one per AZ, no patching"] --> Pro["Right for banking and high throughput"]
+    NI["Self-managed NAT instance: network credits, single point of failure, patching, source/dest check"] --> Con["Cheap but operational risk"]
+    Pro --> Rule["Use NAT Gateway per AZ; NAT instances only for dev / tiny workloads"]
+    Con --> Rule
 ```
 
 ---
@@ -127,10 +132,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    Pick{"What does traffic need?"} -->|"HTTP/gRPC/WebSocket, path + header routing, WAF, OIDC, mTLS"| ALB["ALB (Layer 7, 1-3 ms)"]
+    Pick -->|"TCP/UDP/TLS, millions of rps, static IPs, PrivateLink"| NLB["NLB (Layer 4, microseconds)"]
+    ALB --> Pat["Pattern: NLB in front of ALB when you need static IPs + L7"]
+    NLB --> Pat
 ```
 
 ---
@@ -144,15 +149,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    DC["Data center"] -->|"Primary: 2 x 10G Direct Connect, LOCAL_PREF high"| DXGW["DX Gateway -> Transit Gateway"]
+    DC -.->|"Backup: IPsec VPN, AS-path prepend"| TGW["Transit Gateway"]
+    DXGW --> TGW
+    BFD["BFD: sub-second link failure detection"] -.-> DXGW
+    TGW --> Sym["Same path in and out: no asymmetric routing, firewalls stay happy"]
 ```
 
 ---
@@ -215,10 +217,11 @@ resource "aws_route53_resolver_rule" "forward_to_onprem" {
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    OnPrem["On-prem servers + AD DNS"] -->|"Query *.aws.corp"| IN["Route 53 Inbound Endpoint (ENIs)"]
+    IN --> PHZ["Private hosted zones"]
+    VPC["VPC workloads"] -->|"Query *.corp.example.com"| OUT["Resolver Outbound Endpoint + forwarding rule"]
+    OUT -->|"Over Direct Connect / VPN"| AD["On-prem DNS / BIND"]
+    RAM["AWS RAM shares rules to all accounts"] -.-> OUT
 ```
 
 ---
@@ -232,15 +235,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    U["Users"] --> R53["Route 53"]
+    R53 -->|"Latency: nearest region"| A["Region A active"]
+    R53 -->|"Geolocation: EU stays in Frankfurt (GDPR)"| EU["Frankfurt"]
+    R53 -->|"Failover: health check fails"| B["Warm standby region"]
+    HC["Health checks + weighted ramp (10% -> 100%)"] --> B
+    B --> Safe["No 100% cold-start stampede"]
 ```
 
 ---
@@ -259,10 +260,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    V1["Spoke VPC A (no IGW/NAT)"] --> TGW["Transit Gateway"]
+    V2["Spoke VPC B"] --> TGW
+    TGW --> Insp["Inspection VPC: AWS Network Firewall (domain allow-list, IPS)"]
+    Insp --> NAT["NAT Gateway per AZ"]
+    NAT --> IGW["Internet Gateway"]
+    Insp --> Log["Flow logs + firewall logs -> S3 / CloudWatch (PCI-DSS evidence)"]
 ```
 
 ---
@@ -281,7 +284,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Req["Viewer request"] --> CFF["CloudFront Functions: < 1 ms, V8, 450+ PoPs"]
+    CFF -->|"Header rewrite, redirects, URL normalize, JWT-lite checks"| Cache["CloudFront cache"]
+    Cache -->|"Miss"| L["Lambda@Edge: up to 30 s, network + SDK access"]
+    L -->|"Auth against IdP, dynamic origin, image resize"| Origin["Origin (ALB / S3)"]
+    CFF -.-> Cost["About 1/6 the cost of Lambda@Edge"]
 ```

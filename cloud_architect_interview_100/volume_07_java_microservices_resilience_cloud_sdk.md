@@ -63,9 +63,11 @@ public class ReactiveS3StorageService {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    V1["SDK v1 / sync client: 1 thread per call (blocked on I/O)"] --> Cost["Thread pool exhaustion, context switches, stack memory"]
+    V2["SDK v2 S3AsyncClient / DynamoDbAsyncClient"] --> Netty["Netty event loops (few threads)"]
+    Netty --> CF["CompletableFuture / Reactor"]
+    CF --> Win["5,000 rps on a handful of threads"]
+    Tune["Tune: maxConcurrency, connection acquisition timeout"] -.-> Netty
 ```
 
 ---
@@ -84,10 +86,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Pods["20 pods x pool 50 = 1,000 connections"] --> RDS["Aurora PostgreSQL (process per connection, 5-10 MB each)"]
+    RDS --> Bad["Context switching, cache thrash"]
+    Pods2["Same pods, pool 10"] --> Proxy["RDS Proxy (multiplexing + IAM auth)"]
+    Proxy --> Few["~50 DB connections"]
+    Formula["Pool = (cores x 2) + effective spindles"] -.-> Pods2
 ```
 
 ---
@@ -165,13 +168,12 @@ public class ResilientCacheService {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Req["Request"] --> L1["L1 Caffeine in JVM (15 s TTL)"]
+    L1 -->|"Miss"| L2["L2 Redis Cluster (5 min TTL + jitter)"]
+    L2 -->|"Miss"| Lock["Single-flight lock per key (Redisson)"]
+    Lock --> DB[("Aurora")]
+    DB --> Fill["Populate L2, then L1"]
+    Stale["Serve stale-while-revalidate during refresh"] -.-> L2
 ```
 
 ---
@@ -220,10 +222,14 @@ resilience4j:
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: Failures > 50% or slow calls > 60% (window 100)
+    OPEN --> HALF_OPEN: Wait 30s
+    HALF_OPEN --> CLOSED: Probe calls succeed
+    HALF_OPEN --> OPEN: Probe fails
+    note right of OPEN
+      Retries use exponential backoff + jitter
+      so clients never retry in lockstep
+    end note
 ```
 
 ---
@@ -242,10 +248,13 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Svc1["Service A (OTel Java agent, traceparent)"] --> Svc2["Service B"]
+    Svc2 --> Kafka["Kafka headers carry trace context"]
+    Kafka --> Lam["Lambda consumer"]
+    Svc1 --> Col["OTel Collector"]
+    Svc2 --> Col
+    Lam --> Col
+    Col --> X["X-Ray / Tempo / Datadog (swap backend, no code change)"]
 ```
 
 ---
@@ -264,12 +273,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    P["Producer: acks=all, idempotence, enable.idempotence"] --> MSK["MSK topic, min.insync.replicas=2"]
+    MSK --> C["Consumer group (cooperative-sticky assignor)"]
+    C --> Dep["Pod deploy: static membership + session timeout"]
+    Dep --> NoFreeze["No 30 s rebalance stop-the-world"]
+    C --> DLQ["Failed messages -> retry topic -> DLQ"]
 ```
 
 ---
@@ -287,11 +295,20 @@ ON CONFLICT DO NOTHING"}
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+sequenceDiagram
+    participant C as Client (Idempotency-Key UUID)
+    participant API as Spring Boot API
+    participant D as DynamoDB
+    C->>API: POST /pay (key K)
+    API->>D: PutItem K IN_PROGRESS, condition attribute_not_exists
+    alt first time
+        D-->>API: OK
+        API->>API: Execute payment
+        API->>D: Update K COMPLETED + response (TTL 24h)
+    else duplicate
+        D-->>API: ConditionalCheckFailed
+        API-->>C: Return stored response, no second debit
+    end
 ```
 
 ---
@@ -324,11 +341,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    API["Service: one local DB transaction"] --> Biz[("loan table")]
+    API --> Out[("outbox table")]
+    Out -->|"WAL / binlog"| Deb["Debezium (Kafka Connect)"]
+    Deb --> MSK["Amazon MSK topic"]
+    MSK --> Cons["Idempotent consumers (dedupe by event id)"]
+    Fail["No dual write: no lost or phantom events"] -.-> API
 ```
 
 ---
@@ -347,12 +365,11 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Q["Quartz cluster: 40 pods poll QRTZ_LOCKS with SELECT FOR UPDATE"] -.->|"Contention, pool exhaustion"| X["Replace"]
+    EBS["EventBridge Scheduler (cron / rate / one-time)"] --> Tgt["Targets: SQS, Lambda, Step Functions"]
+    Tgt --> Work["Stateless workers scale with queue depth"]
+    EBS --> DLQ["DLQ + retries + flexible time windows"]
+    Work --> Win["No DB lock polling, at-least-once with idempotent jobs"]
 ```
 
 ---
@@ -368,9 +385,15 @@ FOR UPDATE SKIP LOCKED")]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+sequenceDiagram
+    participant K as kubelet
+    participant App as Spring Boot
+    participant LC as SmartLifecycle beans
+    participant DB as DB pool
+    K->>App: preStop wait, then SIGTERM
+    App->>App: Readiness DOWN, stop accepting
+    App->>LC: stop() in phase order: consumers, schedulers
+    LC->>App: In-flight requests drained (timeout-per-shutdown-phase)
+    App->>DB: Close pool last
+    App-->>K: Exit 0 within terminationGracePeriod
 ```

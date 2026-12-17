@@ -57,9 +57,10 @@ ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    S1["Stage 1: Temurin JDK 17 + Maven (cache deps layer)"] --> Jar["Build + extract Spring Boot layers"]
+    Jar --> S2["Stage 2: distroless / JRE-only runtime"]
+    S2 --> Hard["Non-root UID, no shell, no package manager"]
+    Hard --> Img["Small, cache-friendly, PCI-clean image"]
 ```
 
 ---
@@ -73,11 +74,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Old["Old JVM reads /proc/meminfo (64 GB host)"] --> Bad["Xmx = 16 GB inside a 2 GB container -> OOM Killer"]
+    Fix["UseContainerSupport (default 8u191+, 11, 17, 21)"] --> V1["cgroups v1: /sys/fs/cgroup/memory/..."]
+    Fix --> V2["cgroups v2: /sys/fs/cgroup/memory.max"]
+    V1 --> Size["MaxRAMPercentage = 75% of the container limit"]
+    V2 --> Size
 ```
 
 ---
@@ -102,10 +104,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    Limit["Container limit 2 GiB (cgroup counts total RSS)"] --> Heap["Heap: Xmx"]
+    Limit --> Meta["Metaspace"]
+    Limit --> Stk["Thread stacks: 200 x 1 MB"]
+    Limit --> Dir["Direct / off-heap buffers"]
+    Limit --> Nat["Native JVM, code cache, GC"]
+    Heap --> Rule["Rule: Xmx <= 50-70% of limit, leave headroom -> no Exit 137"]
 ```
 
 ---
@@ -162,11 +166,13 @@ jobs:
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Src["Source + Dockerfile"] --> BX["docker buildx (docker-container driver)"]
+    BX --> A["linux/amd64 image"]
+    BX --> B["linux/arm64 image (Graviton3)"]
+    A --> Idx["OCI image index (one tag)"]
+    B --> Idx
+    Idx --> Node["Node pulls the right arch automatically"]
+    Node --> Cost["Up to about 20% better price/perf on Graviton"]
 ```
 
 ---
@@ -210,9 +216,12 @@ livenessProbe:
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Kub["kubelet"] --> L["Liveness: /health/liveness (process alive only)"]
+    Kub --> R["Readiness: /health/readiness (DB, Redis OK?)"]
+    Kub --> S["Startup probe: protects slow boot"]
+    DBf["Aurora failover 15s"] --> R
+    R -->|"Fail"| Pause["Remove from Service, no restart"]
+    L -->|"Never checks dependencies"| Stay["No cascading restart spiral"]
 ```
 
 ---
@@ -250,11 +259,18 @@ spec:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+sequenceDiagram
+    participant K as Kubernetes
+    participant LBC as LB Controller
+    participant ALB as ALB
+    participant P as Pod (Tomcat)
+    K->>P: preStop: sleep 15s
+    K->>LBC: Pod terminating
+    LBC->>ALB: Deregister target (5-15s)
+    Note over P: Still serving in-flight traffic
+    K->>P: SIGTERM
+    P->>P: server.shutdown=graceful, drain requests
+    P-->>K: Exit 0 before terminationGracePeriodSeconds
 ```
 
 ---
@@ -269,11 +285,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    JIT["Standard JVM + AppCDS"] --> J1["Startup about 2-4 s, peak throughput via C2 JIT"]
+    NI["GraalVM Native Image"] --> N1["Startup < 50 ms, ~30 MB RSS, lower peak throughput"]
+    J1 --> Use1["Long-running EKS services"]
+    N1 --> Use2["Lambda, CLIs, scale-to-zero"]
+    CDS["AppCDS / AOT cache"] -.->|"Cuts JVM startup 30-40%"| J1
 ```
 
 ---
@@ -325,9 +341,16 @@ spec:
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Pod["Pod securityContext"] --> A["runAsNonRoot, UID 10001"]
+    Pod --> B["capabilities: drop ALL"]
+    Pod --> C["readOnlyRootFilesystem + emptyDir /tmp"]
+    Pod --> D["allowPrivilegeEscalation: false"]
+    Pod --> E["seccomp RuntimeDefault"]
+    A --> Out["RCE (e.g. Log4Shell) cannot write or escalate -> PCI-DSS 4.0 / CIS pass"]
+    B --> Out
+    C --> Out
+    D --> Out
+    E --> Out
 ```
 
 ---
@@ -353,12 +376,19 @@ java.security.Security.setProperty("networkaddress.cache.negative.ttl", "10");
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+sequenceDiagram
+    participant App as Hikari pool (JVM)
+    participant DNS as DNS (CNAME TTL 5s)
+    participant A as Aurora writer AZ-a
+    participant B as Aurora new writer AZ-b
+    App->>DNS: Resolve cluster endpoint
+    DNS-->>App: IP of AZ-a (JVM caches forever)
+    A--xApp: Failover, AZ-a is now reader
+    Note over App: networkaddress.cache.ttl=-1 keeps dead IP
+    App->>App: Fix: cache.ttl=5, maxLifetime < DNS TTL
+    App->>DNS: Re-resolve
+    DNS-->>App: IP of AZ-b
+    App->>B: Writes succeed
 ```
 
 ---
@@ -373,7 +403,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Alp["Alpine (musl libc)"] --> M1["Memory: serialized allocator, CPU stalls > 5k rps"]
+    Alp --> M2["DNS: search-list and ndots quirks in K8s"]
+    Alp --> M3["Native libs (Netty, RocksDB, Snappy) need glibc builds"]
+    M1 --> Fix["Use Debian slim / distroless (glibc)"]
+    M2 --> Fix
+    M3 --> Fix
+    Fix --> Win["Few MB larger, far fewer production surprises"]
 ```

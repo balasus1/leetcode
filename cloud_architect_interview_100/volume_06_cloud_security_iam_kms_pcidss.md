@@ -52,15 +52,14 @@
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+flowchart TD
+    SCP["Org SCP: deny iam:* outside approved paths, deny leaving org, region lock"] --> Acct["Account ceiling"]
+    PB["Permission boundary on every developer-created role"] --> Role["Role effective permissions"]
+    IdP["Identity policy (least privilege)"] --> Role
+    Acct --> Role
+    Role --> Eff["Effective = Identity AND Boundary AND SCP"]
+    Dev["Dev: iam:CreateRole"] -->|"Condition: boundary must be attached"| PB
+    Dev -.->|"Cannot mint AdministratorAccess"| Eff
 ```
 
 ---
@@ -109,12 +108,17 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+sequenceDiagram
+    participant App
+    participant KMS
+    participant S3
+    App->>KMS: GenerateDataKey (CMK id)
+    KMS-->>App: Plaintext data key + encrypted data key
+    App->>App: AES-256-GCM encrypt payload locally
+    App->>S3: Store ciphertext + encrypted data key
+    Note over App: Wipe plaintext key from memory
+    App->>KMS: Decrypt(encrypted data key) later
+    KMS-->>App: Plaintext key (key policy + grants checked)
 ```
 
 ---
@@ -159,11 +163,13 @@ spec:
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    Need{"Secrets need"} -->|"AWS-native, RDS rotation, multi-region"| SM["Secrets Manager ($0.40 per secret)"]
+    Need -->|"Dynamic short-lived DB / cloud creds, multi-cloud"| HV["HashiCorp Vault"]
+    Need -->|"Bridge to Kubernetes"| ESO["External Secrets Operator"]
+    SM --> ESO
+    HV --> ESO
+    ESO --> Cache["Refresh interval 1h (not per pod per minute)"]
+    Cache --> Pods["K8s Secrets in pods, fewer API calls and rate limits"]
 ```
 
 ---
@@ -179,11 +185,14 @@ Ciphertext + Encrypted DEK")]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+flowchart TD
+    Org["AWS Organizations"] --> CDE["Dedicated CDE account (SCP locked)"]
+    Org --> Non["Non-CDE accounts"]
+    CDE --> Net["Isolated VPC: no peering, TGW route table only to payment gateway"]
+    CDE --> Tok["Tokenization: PAN never leaves CDE"]
+    CDE --> Enc["KMS CMKs, TLS 1.2+, S3 Object Lock"]
+    CDE --> Mon["Config + CloudTrail + GuardDuty -> audit evidence"]
+    Non -->|"Tokens only"| Tok
 ```
 
 ---
@@ -238,11 +247,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    Req["Request to S3 bucket"] --> P1{"aws:SecureTransport = false?"}
+    P1 -->|"Yes"| D1["Deny"]
+    P1 -->|"No"| P2{"x-amz-server-side-encryption = aws:kms with approved key?"}
+    P2 -->|"No"| D2["Deny"]
+    P2 -->|"Yes"| OL["Object Lock (WORM): Compliance mode retention"]
+    OL --> OK["Stored immutable + versioned + MFA Delete"]
 ```
 
 ---
@@ -261,9 +271,13 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Src["VPC Flow, DNS, CloudTrail, EKS audit logs"] --> GD["GuardDuty (ML anomaly)"]
+    GD --> EB["EventBridge rule: severity >= 7"]
+    EB --> SF["Step Functions playbook"]
+    SF --> A1["Isolate: swap SG to quarantine"]
+    SF --> A2["Revoke IAM session / deny policy"]
+    SF --> A3["Snapshot EBS for forensics"]
+    SF --> Pg["Page SecOps + open ticket"]
 ```
 
 ---
@@ -281,15 +295,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+flowchart TD
+    R1["1. IP reputation + Anonymous IP list (Tor, proxies)"] --> R2["2. Rate-based rules per IP"]
+    R2 --> R3["3. AWS Managed: Core rules, SQLi, Known bad inputs"]
+    R3 --> R4["4. Custom: geo, header, path rules"]
+    R4 --> R5["5. Bot Control / account takeover"]
+    Mode["Roll out in COUNT mode first, review WAF logs, then BLOCK"] -.-> R3
+    R5 --> ALB["ALB -> Application"]
 ```
 
 ---
@@ -307,16 +319,12 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    Sid["Sidecar mesh: Pod -> Envoy -> host -> Envoy -> Pod, 2000 x 128 MB = 250 GB"] -.->|"Replaced by"| Cil["Cilium + eBPF in kernel"]
+    Cil --> Id["Identity-based policy (SPIFFE / labels), not IPs"]
+    Cil --> Enc["Transparent WireGuard / IPsec node-to-node encryption"]
+    Cil --> L7["L7 policy via per-node proxy"]
+    Enc --> Win["Zero-trust east-west, no sidecar RAM tax, lower latency"]
 ```
 
 ---
@@ -333,8 +341,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    S1["1. Detect (GuardDuty, EDR)"] --> S2["2. Isolate: quarantine SG, deny all egress"]
+    S2 --> S3["3. Snapshot EBS + capture memory"]
+    S3 --> S4["4. Tag + deregister from ASG / cordon node"]
+    S4 --> S5["5. Analyze in forensic VPC, then terminate + rebuild"]
+    Never["Never terminate first: loses RAM, connections, processes"] -.-> S2
 ```

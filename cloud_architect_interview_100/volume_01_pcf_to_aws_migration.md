@@ -79,9 +79,16 @@ spec:
 
 ```mermaid
 flowchart LR
-    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
-    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
-    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+    subgraph PCF["PCF (before)"]
+      GR["Gorouter"] -->|"polls routes"| NATS["NATS"]
+      GR --> Diego["Diego Cell: app instances"]
+    end
+    subgraph AWS["AWS EKS (after)"]
+      ALB["ALB (IP target mode)"] --> Pod["Pod IPs via VPC CNI"]
+      LBC["AWS Load Balancer Controller"] -->|"watches Ingress + endpoints"| API["Kubernetes API server"]
+      LBC -->|"registers targets"| ALB
+    end
+    PCF -.->|"Decentralize the router"| AWS
 ```
 
 ---
@@ -135,9 +142,12 @@ probes:
 
 ```mermaid
 flowchart LR
-    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
-    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
-    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+    M["PCF manifest.yml (memory: 2G, instances, routes, services)"] --> P["Automated parser"]
+    P --> Math["Memory math: Heap + Metaspace + Stacks + Native"]
+    Math --> Res["resources.requests/limits sized with headroom"]
+    P --> H["Helm values.yaml + Deployment, Service, Ingress"]
+    Res --> H
+    H --> Out["No OOMKilled 137, reviewed in PR"]
 ```
 
 ---
@@ -185,10 +195,11 @@ management:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Eu["Eureka (30s heartbeat, stale routes)"] -->|"Replace with"| DNS["K8s Service + CoreDNS (instant via API watch)"]
+    CC["Spring Cloud Config Server (Git-backed, extra hop)"] -->|"Replace with"| PS["SSM Parameter Store / Secrets Manager"]
+    DNS --> App["Spring Boot app on EKS"]
+    PS -->|"External Secrets Operator + IRSA"| App
+    App --> Win["Fewer moving parts, no second registry"]
 ```
 
 ---
@@ -252,10 +263,14 @@ resource "aws_rds_cluster" "aurora_cluster" {
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    V["VCAP_SERVICES bindings (shared PCF network)"] --> Map{"Map each tile"}
+    Map -->|"Pivotal MySQL"| Aur[("Aurora Multi-AZ")]
+    Map -->|"RabbitMQ"| MQ["Amazon MQ / MSK"]
+    Map -->|"Redis"| EC[("ElastiCache cluster")]
+    Aur --> Net["Private subnets + SG per service"]
+    MQ --> Net
+    EC --> Net
+    Net --> Sec["KMS encryption + Secrets Manager creds"]
 ```
 
 ---
@@ -284,14 +299,18 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    P1["1. EXPAND
-Add nullable new_col"] --> P2["2. DUAL-WRITE
-Write old + new, Backfill"]
-    P2 --> P3["3. SWITCH READS
-Verify parity"]
-    P3 --> P4["4. CONTRACT
-Drop old_col, Add NOT NULL"]
+sequenceDiagram
+    participant PCF as On-prem DB
+    participant DMS as AWS DMS (CDC)
+    participant Aur as Aurora
+    participant App as Application
+    PCF->>DMS: Full load (over Direct Connect)
+    PCF->>DMS: Stream redo/binlog changes
+    DMS->>Aur: Apply changes continuously
+    Note over PCF,Aur: Validate row counts + checksums, lag near 0
+    App->>PCF: Freeze writes (2-min window)
+    DMS->>Aur: Drain final changes
+    App->>Aur: Flip connection string, resume writes
 ```
 
 ---
@@ -345,9 +364,11 @@ Drop old_col, Add NOT NULL"]
 
 ```mermaid
 flowchart LR
-    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
-    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
-    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+    App["Pods log JSON to stdout"] --> FB["Fluent Bit DaemonSet (buffered)"]
+    FB --> KDS["Kinesis Data Streams (absorbs spikes)"]
+    KDS --> OS["OpenSearch / Datadog: search + dashboards"]
+    KDS --> S3["S3 -> Glacier (retention, audit)"]
+    FH["PCF Firehose nozzle (drops under load)"] -.->|"Replaced by"| FB
 ```
 
 ---
@@ -408,10 +429,13 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Load["Traffic / queue depth"] --> HPA["HPA: CPU, memory, ALB req/s"]
+    Load --> KEDA["KEDA: SQS depth, Kafka lag"]
+    HPA --> Pods["More pods"]
+    KEDA --> Pods
+    Pods -->|"Pending, no capacity"| Karp["Karpenter: pick instance type, Spot + On-Demand"]
+    Karp --> Node["New node in about 60s"]
+    Node --> Pods
 ```
 
 ---
@@ -442,10 +466,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    DC["On-prem DC"] -->|"2 x 10 Gbps Direct Connect, diverse sites"| DXGW["Direct Connect Gateway"]
+    DC -.->|"IPsec VPN failover"| TGW
+    DXGW --> TGW["Transit Gateway"]
+    TGW --> VPC1["Prod VPC"]
+    TGW --> VPC2["Shared Services VPC"]
+    BGP["eBGP + BFD: sub-second failover"] -.-> DXGW
 ```
 
 ---
@@ -495,10 +521,12 @@ resource "aws_route53_record" "aws_eks_green" {
 
 ```mermaid
 flowchart LR
-    R53["Route 53 + Shield + WAF"] --> ALB["Public ALB (DMZ Subnets)"]
-    ALB -->|"Private Subnet"| EKS["EKS App Pods (Prod Spoke VPC)"]
-    EKS -->|"Transit Gateway / PrivateLink"| Shared["Shared VPC (Aurora / Kafka / KMS)"]
-    EKS -->|"Gateway Endpoint (Zero NAT Cost)"| AWS["S3 / DynamoDB"]
+    U["Users"] --> R53["Route 53 weighted records"]
+    R53 -->|"90%"| PCF["PCF (blue)"]
+    R53 -->|"10% then 25, 50, 100"| ALB["ALB weighted target groups"]
+    ALB --> EKS["EKS (green)"]
+    Syn["Synthetic tests on green-api endpoint"] --> EKS
+    Hdr["X-Route-Target header: internal testers first"] --> ALB
 ```
 
 ---
@@ -567,7 +595,10 @@ def handler(event, context):
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    M["CloudWatch: 5xx > 1% for 3 min"] --> Al["Alarm"]
+    Al --> EB["EventBridge rule"]
+    EB --> L["Lambda"]
+    L -->|"Route 53: AWS 0%, PCF 100%"| Back["Traffic back on PCF"]
+    L --> Page["PagerDuty + runbook link"]
+    DB["DB: reverse DMS keeps PCF in sync"] -.-> Back
 ```

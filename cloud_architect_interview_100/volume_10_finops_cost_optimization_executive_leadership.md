@@ -42,11 +42,11 @@
 
 ```mermaid
 flowchart LR
-    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
-    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
-    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
-    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
-    Act2 --> SLO
+    Org["AWS Organizations tag policy: CostCenter, Environment, Owner, Service"] --> SCP["SCP / Config rule: deny create without tags"]
+    SCP --> CE["Cost Categories + allocation tags"]
+    CE --> Show["Showback per team dashboard"]
+    CE --> Anom["Cost Anomaly Detection: ML alerts to Slack"]
+    Anom --> Own["Owner fixes within SLA, budget actions as backstop"]
 ```
 
 ---
@@ -60,12 +60,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
-    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
-    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
-    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
-    Act2 --> SLO
+flowchart TD
+    Top["Tier 3: Spot (Karpenter, diversified 15+ types): stateless, 60-90% off"] --> Mid["Tier 2: 1-year Compute Savings Plan on variable base"]
+    Mid --> Base["Tier 1: 3-year No-Upfront Compute Savings Plan on steady floor (up to 66% off)"]
+    Base --> Rule["Rule: cover the floor, flex the peak, never commit the spike"]
 ```
 
 ---
@@ -79,20 +77,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Inv["Inventory x86 workloads (c5/m5)"] --> Chk["Check: native deps, multi-arch images"]
+    Chk --> Pilot["Canary node group c7g/m7g (Buildx multi-arch)"]
+    Pilot --> Bench["Benchmark: rps, p99, cost per 1k requests"]
+    Bench --> Roll["Roll out by tier: stateless, then data, then rest"]
+    Roll --> ROI["20% cheaper + up to 25% faster = about 40% better price/perf"]
 ```
 
 ---
@@ -107,9 +97,12 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    S3["S3 Standard $0.023/GB"] -->|"30 days idle"| IA["Infrequent Access $0.0125"]
+    IA -->|"90 days"| AIA["Archive Instant Access"]
+    AIA -->|"Policy"| GL["Glacier Deep Archive"]
+    Pod["Private pod"] -->|"Gateway endpoint (free)"| S3
+    Pod -.->|"NAT: $0.045/GB"| S3
+    Save["Intelligent-Tiering + endpoints = storage and transfer savings"] -.-> IA
 ```
 
 ---
@@ -124,9 +117,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Prov["Provisioned for peak: 85% idle most of the year"] -.->|"Replace"| SV2["Aurora Serverless v2 (0.5-128 ACU, 1 ACU = 2 GB)"]
+    Load["Load rises"] --> SV2
+    SV2 -->|"Scales in place in seconds, no pause"| Cap["More ACUs"]
+    SV2 --> Min["Set min ACU for buffer pool warmth, max to cap cost"]
+    Cap --> Bill["Pay per ACU-second"]
 ```
 
 ---
@@ -141,9 +136,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src["Java Source"] -->|"Multi-Stage jlink -> Distroless"| Img["Signed Minimal OCI Image (< 120MB)"]
-    Img --> EKS["EKS Pod (cgroups v2 + MaxRAMPercentage=75%)"]
-    Route["Gorouter -> ALB / VCAP -> IRSA + Secrets Manager"] --> EKS
+    PCF["PCF/Tanzu: $1,500-3,000 per core, 500 cores = $0.75-1.5M per year"] --> Gap["License tax removed"]
+    EKS["EKS: $0.10 per hour per cluster + EC2 / Spot + Savings Plans"] --> Gap
+    Gap --> Add["Add: migration cost, dual-run months, training"]
+    Add --> TCO["3-year TCO + payback period (CFO view)"]
+    TCO --> Dec["Decision: migrate in waves, reinvest savings"]
 ```
 
 ---
@@ -157,11 +154,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+flowchart TD
+    Mgmt["Management account + Control Tower"] --> OU1["OU: Security (log archive, audit)"]
+    Mgmt --> OU2["OU: Workloads Prod / Non-prod"]
+    Mgmt --> OU3["OU: Sandbox (budget capped)"]
+    AF["Account Factory (Service Catalog / Terraform AFT)"] -->|"Vend account in minutes"| OU2
+    Guard["Guardrails: SCPs + Config rules + baseline VPC, IAM, logging"] --> OU2
+    Why["Why: blast radius, quotas, billing separation"] -.-> Mgmt
 ```
 
 ---
@@ -175,15 +174,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Pick{"Business RTO / RPO"} -->|"Hours / minutes"| WS["Warm standby: Aurora Global DB + pilot light EKS"]
+    Pick -->|"Seconds, high cost"| AA["Active-active: Latency routing + async replication + conflict rules"]
+    WS --> ARC["Route 53 ARC: routing controls + readiness checks"]
+    AA --> ARC
+    ARC --> Fail["Human-approved or automated region failover"]
+    Phys["45 ms RTT makes sync cross-region writes too slow"] -.-> AA
 ```
 
 ---
@@ -198,10 +195,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    P1["Phase 1: gather diagrams, Terraform, dashboards, runbooks"] --> P2["Phase 2: workshop across 6 pillars, blameless"]
+    P2 --> P3["Phase 3: rank HRIs / MRIs, backlog with owners + dates"]
+    P3 --> Rem["Remediate with IaC and policy-as-code"]
+    Rem --> Re["Re-review each quarter / on major change"]
+    Re --> P2
 ```
 
 
@@ -216,8 +214,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    CCoE["Cloud Center of Excellence = Internal Developer Platform"] --> Gold["Golden paths: Terraform modules, hardened Dockerfiles, pipeline templates"]
+    CCoE --> Guard["Guardrails: SCPs, policy-as-code"]
+    CCoE --> Enable["Enablement: guilds, office hours, mentoring"]
+    Gold --> Teams["Product teams ship faster and safer"]
+    Guard --> Teams
+    Enable --> Teams
+    Teams --> Fb["Feedback loop improves the platform"]
+    Fb --> CCoE
 ```
