@@ -61,11 +61,9 @@ $$\text{If } \mathbf{P} \text{ (Partition): Choose } \mathbf{A} \text{ or } \mat
 
 ```mermaid
 flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+    P{"Partition?"} -->|"Yes"| PA["Choose Availability or Consistency (PA / PC)"]
+    P -->|"No (Else)"| EL{"Latency or Consistency? (EL / EC)"}
+    EL --> Ex["DynamoDB: PA/EL, Spanner: PC/EC"]
 ```
 
 ---
@@ -96,12 +94,12 @@ Async Replica vs Sync Quorum"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+flowchart LR
+    Lin["Linearizable"] --> Seq["Sequential"]
+    Seq --> Causal["Causal"]
+    Causal --> RYW["Read-your-writes / session"]
+    RYW --> Ev["Eventual"]
+    Note["Stronger = higher latency, lower availability"] -.-> Lin
 ```
 
 ---
@@ -144,12 +142,16 @@ Imagine three executives trying to approve the exact same ledger order while mes
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+sequenceDiagram
+    participant F as Follower
+    participant C as Candidate
+    participant L as Leader
+    F->>C: Election timeout, becomes candidate
+    C->>F: RequestVote (term+1)
+    F-->>C: Vote granted (majority)
+    C->>L: Becomes leader
+    L->>F: AppendEntries heartbeat + log
+    F-->>L: Ack, commit on majority
 ```
 
 ---
@@ -195,20 +197,9 @@ The moment you split a monolith into microservices with separate databases per s
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    TwoPC["2PC: atomic, strong, blocking, locks"] --> Use1["Single trust domain, short"]
+    Saga["Saga: local tx + compensation, eventual, no global lock"] --> Use2["Microservices, long flows"]
 ```
 
 ---
@@ -249,11 +240,11 @@ One of the costliest bugs in event-driven platforms happens when a service updat
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Tx["Local tx: business row + outbox row"] --> DB[("Database")]
+    DB --> WAL["WAL"]
+    WAL --> CDC["CDC (Debezium)"]
+    CDC --> K["Kafka"]
+    K --> Cons["Idempotent consumers"]
 ```
 
 ---
@@ -333,8 +324,7 @@ export class SnowflakeIdGenerator {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    SF["Snowflake: 41-bit time + 10-bit worker + 12-bit seq"] --> P1["64-bit, sortable, needs clock discipline"]
+    U7["UUIDv7: 48-bit time + random"] --> P2["128-bit, no coordination, index friendly"]
+    U4["UUIDv4: random"] --> P3["Bad index locality"]
 ```

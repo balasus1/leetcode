@@ -61,13 +61,10 @@ CREATE TABLE chat_messages (
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    Msg["Message"] --> PK["Partition key: conversation_id"]
+    PK --> CK["Clustering key: timestamp DESC"]
+    CK --> Node["Cassandra / ScyllaDB node (ordered, replicated)"]
+    Note["Query = one partition read, time-ordered"] -.-> PK
 ```
 
 ---
@@ -100,10 +97,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Post["New Post"] --> Check{"Followers < 10K?"}
-    Check -->|"Yes: Fan-out-on-Write"| Async["Push to Follower Redis Lists"]
-    Check -->|"Celebrity: Fan-out-on-Read"| DB[("Author Timeline DB")]
-    Read["Read Feed"] --> Merge["Merge Redis List + Celebrity Posts"]
+    Post["User posts"] --> Fan{"Followers count?"}
+    Fan -->|"Normal user: fan-out on write"| Push["Push to followers' timelines (Redis)"]
+    Fan -->|"Celebrity: fan-out on read"| Pull["Merge at read time"]
+    Push --> Feed["Feed = precomputed + celebrity merge"]
+    Pull --> Feed
 ```
 
 ---
@@ -188,16 +186,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    Up["Upload"] --> S3["Raw in object store"]
+    S3 --> Q["Queue"]
+    Q --> T["Parallel transcoding workers (ladder, chunks)"]
+    T --> Pack["HLS / DASH manifests"]
+    Pack --> CDN["CDN edge delivery"]
+    CDN --> Play["Adaptive bitrate player"]
 ```
 
 ---
@@ -209,10 +204,9 @@ The moment you scale writes across multiple nodes, a single database sequence be
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Bits["1 bit sign + 41 bits ms timestamp + 10 bits worker + 12 bits sequence"] --> Id["64-bit sortable id"]
+    Id --> Cap["4096 ids per ms per worker"]
+    Clock["Clock moves backward: refuse / wait"] -.-> Id
 ```
 
 ---
@@ -224,10 +218,11 @@ One misbehaving client retry loop can take down an entire platform faster than a
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    C["Client"] --> GW["Gateway filter"]
+    GW --> Redis["Redis: token bucket Lua per key"]
+    Redis -->|"Allowed"| Svc["Service"]
+    Redis -->|"Denied"| R429["429 + headers"]
+    Cfg["Rules service pushes limits"] -.-> GW
 ```
 
 ---

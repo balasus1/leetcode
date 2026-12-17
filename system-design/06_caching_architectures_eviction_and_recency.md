@@ -34,9 +34,11 @@ Databases are built to be durable sources of truth, not high-speed shock absorbe
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Cl["Client / browser cache"] --> CDN["CDN edge"]
+    CDN --> L1["App L1 (Caffeine, in-process)"]
+    L1 --> L2["L2 Redis cluster"]
+    L2 --> DB[("Database")]
+    Hit["Each tier removes load from the next"] -.-> L2
 ```
 
 ---
@@ -83,11 +85,11 @@ In distributed high-concurrency environments, **always Invalidate (Delete) the c
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Wr["Write to DB"] --> Inv["Invalidate cache key (preferred)"]
+    Wr --> Upd["Update cache (race: stale overwrite)"]
+    Inv --> Next["Next read repopulates from source of truth"]
+    Race["Concurrent writers may leave stale value with update"] -.-> Upd
 ```
 
 ---
@@ -120,11 +122,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    LRU["LRU: recency"] --> W1["Fails on scans"]
+    LFU["LFU: frequency"] --> W2["Fails on stale popular items"]
+    ARC["ARC: balances recency + frequency adaptively"] --> W3["Self-tuning"]
+    TL["TinyLFU: sketch admission + window"] --> W4["High hit rate, small memory"]
 ```
 
 ---
@@ -168,13 +170,10 @@ As time approaches expiration ($\text{Expiry} - \text{Now} \rightarrow 0$), the 
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Get["Read near expiry"] --> Roll{"delta x beta x -ln(rand) > TTL left?"}
+    Roll -->|"No"| Serve["Serve cached"]
+    Roll -->|"Yes"| Early["Early recompute by one request"]
+    Early --> Set["Refresh value + TTL"]
 ```
 
 ---
@@ -239,11 +238,9 @@ export class BloomFilter {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Key["Key"] --> H["k hash functions"]
+    H --> Bits["Set k bits in bit array"]
+    Q["Query key"] --> Chk{"All k bits set?"}
+    Chk -->|"No"| Def["Definitely absent: skip DB"]
+    Chk -->|"Yes"| Maybe["Maybe present (false positives)"]
 ```

@@ -41,11 +41,10 @@ Most engineers assume scalability just means buying bigger servers—in reality,
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    V["Vertical: bigger box"] --> V1["Simple, ceiling, single failure domain"]
+    H["Horizontal: more boxes"] --> H1["Elastic + HA, needs stateless + LB"]
+    V1 --> Path["Scale up first, then out"]
+    H1 --> Path
 ```
 
 ---
@@ -106,9 +105,10 @@ Picture an airport air-traffic controller guiding planes onto open runways befor
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    L4["L4 LB: TCP/UDP, no payload parse"] --> F["Very fast, cheap, sticky by IP"]
+    L7["L7 LB: HTTP aware"] --> R["Path/host routing, TLS offload, WAF, retries"]
+    F --> Both["Often L4 in front of L7 fleet"]
+    R --> Both
 ```
 
 ---
@@ -141,9 +141,10 @@ The real bottleneck in high-volume media and web platforms is rarely incoming re
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    C["Client"] --> LB["Maglev / DPDK load balancer"]
+    LB -->|"Request only"| S["Backend server"]
+    S -->|"Direct Server Return: reply skips LB"| C
+    Note["LB handles inbound only, huge throughput"] -.-> LB
 ```
 
 ---
@@ -176,9 +177,10 @@ In large-scale distributed clusters ($1,000+$ pods), centralized least-connectio
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    Req["Request"] --> Pick["Pick 2 random servers"]
+    Pick --> Cmp["Compare current load"]
+    Cmp --> Low["Send to the less loaded one"]
+    Low --> Win["Avoids herd on single least-loaded node"]
 ```
 
 ---
@@ -230,11 +232,9 @@ Most engineers reach for modulo hashing—hash(key) % N—the first time they sh
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    Few["3 physical nodes, 3 ring points"] --> Skew["Uneven arcs, hotspot"]
+    V["Each node = 150 vnodes"] --> Even["Even load + smooth rebalance"]
+    Add["Add / remove node"] --> Move["Only ~1/N keys move, from many peers"]
 ```
 
 ---
@@ -313,10 +313,10 @@ export class ConsistentHashRing {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Key["key"] --> H["hash(key)"]
+    H --> Ring["Sorted ring of vnode hashes"]
+    Ring --> Bin["Binary search: first vnode >= hash (wrap)"]
+    Bin --> Node["Owning physical node"]
 ```
 
 
@@ -350,7 +350,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    User["User"] --> DNS["GeoDNS: nearest region"]
+    User --> Any["Anycast BGP: same IP, routed to nearest PoP"]
+    DNS --> R1["Region A"]
+    Any --> R1
+    Fail["Health checks withdraw route / DNS record on failure"] -.-> R1
 ```

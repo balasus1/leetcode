@@ -40,11 +40,10 @@ The real bottleneck in microservices isn't any single service's tail latency—i
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Long["Long URL"] --> Short["Short code (Base62, 7 chars)"]
+    Short --> Redir["301 / 302 redirect"]
+    Short --> TTL["Optional TTL / expiry"]
+    Click["Click analytics event"] -.-> Short
 ```
 
 ---
@@ -64,8 +63,8 @@ Great system design isn't just what you build—it's what you explicitly defer s
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Core["In scope: create short URL, redirect, expiry, basic analytics"] --> Ok["Design deeply"]
+    Out["Out of scope: custom domains billing, link previews, abuse ML"] -.-> Later["Mention as extensions"]
 ```
 
 ---
@@ -209,9 +208,9 @@ TOTAL ESTIMATED ANNUAL CLOUD SPEND                                      ≈ $3,5
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    W["100M new URLs / month = about 40 writes/s"] --> R["Read:write 100:1 = about 4,000 redirects/s, peak 12k"]
+    R --> S["500 B x 100M x 5 yrs = about 3 TB"]
+    S --> C["Cache top 20% = about 100 GB hot set"]
 ```
 
 ---
@@ -561,10 +560,9 @@ public class ObfuscatedBase62Encoder {
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    ID["Counter / Snowflake id (64-bit)"] --> Feis["Feistel permutation: unguessable, still 1-to-1"]
+    Feis --> B62["Base62 encode -> 7 chars"]
+    B62 --> Code["Short code, no collisions, no sequence leak"]
 ```
 
 ---
@@ -806,12 +804,11 @@ end
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Req["Create-URL request"] --> Lua["Redis Lua: sliding window per API key"]
+    Lua --> Chk{"Under limit?"}
+    Chk -->|"Yes"| OK["Proceed"]
+    Chk -->|"No"| Deny["429 + Retry-After"]
 ```
 
 ---
@@ -867,9 +864,11 @@ jobs:
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Push["Push to main"] --> Test["Lint + unit + integration"]
+    Test --> Build["Build + scan image"]
+    Build --> ECR["Push to registry"]
+    ECR --> Dep["Deploy canary, then full rollout"]
+    Dep --> Roll["Auto rollback on SLO breach"]
 ```
 
 ---
@@ -889,7 +888,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Sol["Chosen design"] --> Con1["Cache invalidation on URL edits"]
+    Sol --> Con2["Hot keys on viral links"]
+    Sol --> Con3["Cross-region replication lag"]
+    Con1 --> Mit["Mitigate: short TTL, key salting, regional reads"]
+    Con2 --> Mit
+    Con3 --> Mit
 ```

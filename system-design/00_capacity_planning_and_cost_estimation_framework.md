@@ -35,9 +35,11 @@ Most candidates treat capacity planning like a trivia quiz—in reality, princip
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Ask["Clarify: users, actions, SLOs"] --> Assume["State assumptions out loud"]
+    Assume --> Start["Start small: 1 server, 1 DB"]
+    Start --> Find["Find the first bottleneck with numbers"]
+    Find --> Scale["Scale that piece, repeat"]
+    Scale --> Trade["Name trade-offs + cost"]
 ```
 
 ---
@@ -78,9 +80,11 @@ Bandwidth Conversion Rule:
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    DAU["DAU x actions/day"] --> Sec["/ 86,400 s = avg QPS"]
+    Sec --> Peak["x 3 = peak QPS"]
+    Size["Record size x writes/day x retention x replication"] --> Store["Storage"]
+    Peak --> BW["QPS x payload = bandwidth"]
+    K["1 day ~ 10^5 s, 1 month ~ 2.5M s, 1 KB x 1M = 1 GB"] -.-> Sec
 ```
 
 ---
@@ -114,10 +118,12 @@ Transatlantic WAN (US East to Europe)           80,000.0 µs (80 ms)
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    L1["L1 cache 1 ns"] --> RAM["RAM 100 ns"]
+    RAM --> SSD["SSD read 100 us"]
+    SSD --> DC["Same-DC round trip 500 us"]
+    DC --> Disk["HDD seek 10 ms"]
+    Disk --> WAN["Cross-continent 150 ms"]
+    Rule["Memory is ~1000x faster than SSD, network hops dominate budgets"] -.-> RAM
 ```
 
 ---
@@ -214,9 +220,11 @@ The biggest mistake in distributed scaling is applying one generic architecture 
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Users["Travellers: search-heavy, read:write 100:1"] --> Search["Search + availability cache"]
+    Search --> Inv["Inventory with holds (strong consistency)"]
+    Inv --> Book["Booking + payment saga"]
+    Book --> Sync["Supplier sync, overbooking policy"]
+    Peak["Seasonal 10x peaks"] -.-> Search
 ```
 
 ---
@@ -287,10 +295,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+flowchart TD
+    Fail["Cache failure modes"] --> Stamp["Stampede: single-flight, XFetch, jitter"]
+    Fail --> Pen["Penetration: Bloom filter, negative cache"]
+    Fail --> Aval["Avalanche: TTL jitter, multi-tier, warm-up"]
+    Fail --> Hot["Hot key: local replica, key salting"]
 ```
 
 ---
@@ -343,12 +352,12 @@ One bad message shouldn't hold an entire event pipeline hostage—that is why ev
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Msg["Message"] --> Cons["Consumer fails N times"]
+    Cons --> DLQ["Dead letter queue (poison pill isolated)"]
+    DLQ --> Alert["Alert + inspect"]
+    Alert --> Redrive["Fix, redrive to main queue"]
+    Retry["Retry with backoff before DLQ"] -.-> Cons
 ```
 
 ---
@@ -385,12 +394,17 @@ In asynchronous networks, GC pauses or network partitions can make a node *think
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Part{"Network Partition P?"}
-    Part -->|"Yes -> Choose CP"| CP["CP (Ledgers): Reject Without Quorum (R + W > N)"]
-    Part -->|"Yes -> Choose AP"| AP["AP (Cart/Feed): Local Writes + CRDT Merge"]
-    Part -->|"No (Else)"| EL["Trade Off Latency vs Consistency
-Async Replica vs Sync Quorum"]
+sequenceDiagram
+    participant A as Old leader (paused)
+    participant L as Lock service
+    participant B as New leader
+    participant S as Storage
+    A->>L: Acquire lock, token 33
+    Note over A: GC pause, lease expires
+    B->>L: Acquire lock, token 34
+    B->>S: Write (token 34)
+    A->>S: Write (token 33)
+    S-->>A: Rejected: stale fencing token
 ```
 
 ---
@@ -440,9 +454,13 @@ Async Replica vs Sync Quorum"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+flowchart TD
+    Q{"Need"} -->|"Flexible queries, relations"| SQL["Relational"]
+    Q -->|"Massive key-value, low latency"| KV["DynamoDB / Cassandra"]
+    Q -->|"Hot reads"| Cache["Redis cache"]
+    Q -->|"Async decoupling, replay"| MQ["Kafka / SQS"]
+    Q -->|"Search / ranking"| Srch["Elasticsearch"]
+    Q -->|"Large blobs"| Obj["S3 + CDN"]
 ```
 
 ---
@@ -470,9 +488,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+    Total["p99 budget 300 ms"] --> Edge["CDN / edge 20 ms"]
+    Edge --> GW["Gateway + auth 20 ms"]
+    GW --> Svc["Service logic 60 ms"]
+    Svc --> Cache["Cache 5 ms"]
+    Svc --> DB["DB 80 ms"]
+    DB --> Slack["Reserve 20% slack for tail"]
 ```
 
 ---
@@ -548,7 +569,9 @@ STEP 6: CLOUD COST ESTIMATION WORKSHEET (AWS BASELINE)
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    S1["1. Users + actions"] --> S2["2. QPS avg + peak"]
+    S2 --> S3["3. Storage + growth"]
+    S3 --> S4["4. Bandwidth + cache size"]
+    S4 --> S5["5. Instances = peak / per-node capacity + headroom"]
+    S5 --> S6["6. Cloud cost: compute + storage + egress"]
 ```

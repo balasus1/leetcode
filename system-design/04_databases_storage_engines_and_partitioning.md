@@ -32,10 +32,11 @@
 
 ```mermaid
 flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+    Q{"Workload"} -->|"Transactions + joins"| PG["PostgreSQL / MySQL (B-tree)"]
+    Q -->|"Write-heavy, wide rows"| Cas["Cassandra (LSM tree)"]
+    Q -->|"Key-value at scale"| DDB["DynamoDB"]
+    Q -->|"Documents"| Mongo["MongoDB"]
+    Q -->|"Analytics"| OLAP["ClickHouse / Redshift (columnar)"]
 ```
 
 ---
@@ -120,9 +121,10 @@ If you create a composite index on `(tenant_id, status, created_at)`:
 
 ```mermaid
 flowchart LR
-    Q["Search Query"] -->|"Prefix < 50ms"| Trie["Redis / In-Memory Trie Top-K"]
-    Q -->|"Full-Text"| Coord["OpenSearch Coordinator"]
-    Coord -->|"Scatter-Gather"| Shards["Inverted Index + Vector Shards"]
+    Idx["Index (a, b, c)"] --> Ok1["WHERE a"]
+    Idx --> Ok2["WHERE a AND b"]
+    Idx --> Ok3["WHERE a AND b AND c"]
+    Idx --> No["WHERE b only: cannot use index"]
 ```
 
 ---
@@ -158,11 +160,13 @@ Vertical scaling buys you simplicity until the day your dataset outgrows a singl
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    Q["Query by non-shard key"] --> Scatter["Scatter to all shards"]
+    Scatter --> S1["Shard 1"]
+    Scatter --> S2["Shard 2"]
+    Scatter --> S3["Shard N"]
+    S1 --> Gather["Gather + merge: latency = slowest shard"]
+    S2 --> Gather
+    S3 --> Gather
 ```
 
 ---
@@ -216,13 +220,8 @@ $$\text{Strong Consistency Condition:} \quad W + R > N$$
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    W["Write to replicas A, B, C"] --> Miss["Replica C misses write"]
+    Miss --> RR["Read repair: coordinator fixes stale replica on read"]
+    Miss --> AE["Anti-entropy: Merkle tree compare, sync only differing ranges"]
 ```

@@ -40,9 +40,9 @@ When multiple components interact in a distributed path:
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Ser["Serial: A x B x C"] --> Low["99.9% x 99.9% x 99.9% = 99.7%"]
+    Par["Parallel: 1 - (1-a)(1-b)"] --> High["Two 99.9% replicas = 99.9999%"]
+    Low --> Rule["Add redundancy, shorten critical dependency chain"]
 ```
 
 ---
@@ -88,10 +88,10 @@ What actually kills a microservice architecture is rarely a slow service—it is
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: failures >= threshold
+    OPEN --> HALF_OPEN: sleep window elapsed
+    HALF_OPEN --> CLOSED: trial calls succeed
+    HALF_OPEN --> OPEN: trial call fails
 ```
 
 ---
@@ -137,12 +137,10 @@ export class RetryPolicy {
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Base["Exponential: base x 2^attempt"] --> Cap["Cap at max"]
+    Cap --> Full["Full jitter: random(0, cap)"]
+    Cap --> Eq["Equal jitter: cap/2 + random(0, cap/2)"]
+    Full --> Win["Breaks retry synchronization"]
 ```
 
 ---
@@ -171,12 +169,11 @@ Named after the watertight bulkheads in naval ships that stop a hull breach in o
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    In["Requests"] --> A["Pool A: payments (20 threads)"]
+    In --> B["Pool B: search (50 threads)"]
+    In --> C["Pool C: reports (5 threads)"]
+    C -.->|"Saturation stays inside C"| Safe["A and B unaffected"]
 ```
 
 ---
@@ -249,10 +246,11 @@ end
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> Lua["Redis Lua script (atomic)"]
+    Lua --> Refill["Refill tokens by elapsed time"]
+    Refill --> Take{"tokens >= 1?"}
+    Take -->|"Yes"| Allow["Allow, decrement"]
+    Take -->|"No"| Deny["429 + Retry-After"]
 ```
 
 ---
@@ -284,7 +282,8 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    Kub["kubelet"] --> Live["Liveness: is process stuck? -> restart"]
+    Kub --> Ready["Readiness: can take traffic? -> add/remove from Service"]
+    Kub --> Start["Startup: slow boot protection"]
+    Live --> Rule["Never check downstream dependencies in liveness"]
 ```

@@ -26,11 +26,9 @@ When traversing relationship networks (e.g., Social Friend-of-Friends, Fraud Rin
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    SQL["Relational: JOIN via index lookups per hop (cost grows with depth)"] -.-> Slow["Slow at 4+ hops"]
+    Graph["Graph DB: index-free adjacency, node holds pointers"] --> Fast["Constant cost per hop"]
 ```
 
 ---
@@ -91,8 +89,10 @@ export class SocialGraphEngine {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Me["You"] --> F1["Friends (level 1)"]
+    F1 --> F2["Friends of friends (level 2)"]
+    F2 --> Filter["Remove self + level 1, count mutuals"]
+    Filter --> Rank["Rank suggestions"]
 ```
 
 ---
@@ -143,7 +143,10 @@ Where:
 
 ```mermaid
 flowchart LR
-    Q["Search Query"] -->|"Prefix < 50ms"| Trie["Redis / In-Memory Trie Top-K"]
-    Q -->|"Full-Text"| Coord["OpenSearch Coordinator"]
-    Coord -->|"Scatter-Gather"| Shards["Inverted Index + Vector Shards"]
+    Q["Query terms"] --> TF["Term frequency (saturating)"]
+    Q --> IDF["Inverse document frequency (rare = valuable)"]
+    Q --> Len["Length normalization (b parameter)"]
+    TF --> Score["BM25 score"]
+    IDF --> Score
+    Len --> Score
 ```

@@ -54,10 +54,11 @@ Before containers had orchestration, deploying software across a fleet felt like
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Ext["Client"] --> Ing["Ingress / ALB"]
+    Ing --> Svc["Service (ClusterIP, kube-proxy / eBPF)"]
+    Svc --> P1["Pod 1"]
+    Svc --> P2["Pod 2"]
+    DNS["CoreDNS: svc.namespace.svc.cluster.local"] -.-> Svc
 ```
 
 ---
@@ -87,16 +88,11 @@ Most engineering teams start by baking retries and security straight into micros
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    A["Service A + Envoy sidecar"] -->|"mTLS"| B["Service B + Envoy sidecar"]
+    CP["Istiod control plane: config + certs"] --> A
+    CP --> B
+    Feat["Retries, timeouts, traffic split, telemetry"] -.-> A
 ```
 
 ---
@@ -140,10 +136,15 @@ When executives ask why we do not just put media files on a network drive, I poi
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+sequenceDiagram
+    participant C as Client
+    participant API
+    participant S3
+    C->>API: Request upload
+    API-->>C: Presigned URLs (multipart)
+    C->>S3: Upload parts in parallel
+    C->>API: Notify complete
+    API->>S3: CompleteMultipartUpload
 ```
 
 ---
@@ -176,9 +177,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    Cap["Capability"] --> C["AWS: EC2, S3, DynamoDB, SQS"]
+    Cap --> G["GCP: Compute Engine, GCS, Bigtable/Spanner, Pub/Sub"]
+    C --> Pick["Pick by ecosystem, data gravity, cost, team skills"]
+    G --> Pick
 ```

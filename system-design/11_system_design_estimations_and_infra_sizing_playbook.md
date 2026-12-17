@@ -27,9 +27,10 @@ Senior engineers guess infrastructure numbers; Principal Architects derive them 
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Req["Requirements"] --> Traffic["Traffic model: avg, peak, growth"]
+    Traffic --> Res["Resources: CPU, RAM, disk, network"]
+    Res --> Nodes["Nodes = demand / capacity x headroom"]
+    Nodes --> Cost["Cost + redundancy (N+1, multi-AZ)"]
 ```
 
 ---
@@ -73,9 +74,10 @@ Adding more Kubernetes pods to a sluggish Kafka consumer group often leaves half
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Ev["Events/s x size"] --> MB["MB/s ingress"]
+    MB --> Part["Partitions = max(MB/s / 10, consumers)"]
+    Part --> Brk["Brokers + RF 3 + retention disk"]
+    Brk --> Net["Replication + consumer egress bandwidth"]
 ```
 
 
@@ -436,8 +438,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+flowchart TD
+    M["Metric"] --> T["Translation"]
+    T --> A["10k rps -> ~20 app pods at 500 rps"]
+    T --> B["1 TB/day -> ~12 MB/s sustained ingest"]
+    T --> C["p99 300 ms -> latency budget per hop"]
+    T --> D["99.99% -> multi-AZ, no single points"]
 ```

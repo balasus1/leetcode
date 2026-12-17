@@ -41,12 +41,11 @@ Teams frequently treat RabbitMQ and Kafka as interchangeable pipes, until the da
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+flowchart TD
+    Q{"Need"} -->|"Replay, huge throughput, ordering per key"| K["Kafka"]
+    Q -->|"Routing, task queues, low latency"| R["RabbitMQ"]
+    Q -->|"Managed simple queue"| S["SQS / SNS"]
+    Q -->|"Event routing + SaaS"| E["EventBridge"]
 ```
 
 ---
@@ -94,10 +93,10 @@ Most brokers choke at high throughput because they treat disk I/O like a bottlen
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Prod["Producers (key hash)"] --> T["Topic: P0, P1, P2, P3"]
+    T --> C1["Consumer 1: P0, P1"]
+    T --> C2["Consumer 2: P2, P3"]
+    New["Consumer joins"] --> Reb["Rebalance: partitions reassigned"]
 ```
 
 ---
@@ -153,12 +152,10 @@ export async function processOrderEvent(
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Msg["Message id"] --> Chk{"Processed already?"}
+    Chk -->|"No"| Do["Apply + record id in one transaction"]
+    Chk -->|"Yes"| Skip["Ack and skip"]
+    Do --> Ack["Commit offset after success"]
 ```
 
 ---
@@ -184,10 +181,12 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Cmd["Command"] --> Agg["Aggregate validates"]
+    Agg --> Store[("Event store: append-only")]
+    Store --> Proj["Projections (async)"]
+    Proj --> Read[("Read models")]
+    Q["Query"] --> Read
+    Replay["Replay events to rebuild"] -.-> Proj
 ```
 
 ---
@@ -213,12 +212,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+flowchart TD
+    Q{"Pattern"} -->|"Server pushes, one way"| SSE["SSE"]
+    Q -->|"Bi-directional, low latency"| WS["WebSocket"]
+    Q -->|"Simple, infrequent"| Poll["Short polling"]
+    Q -->|"Wait for change"| LP["Long polling"]
+    Q -->|"Service to service streaming"| GRPC["gRPC streams"]
 ```
