@@ -28,10 +28,10 @@ process.on('SIGTERM', () => {
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    SDK["OTel SDK + auto-instrumentation (loaded first)"] --> Sp["Spans"]
+    Sp --> Exp["OTLP exporter"]
+    Exp --> Col["Collector"]
+    Col --> Be["Tempo / Jaeger"]
 ```
 
 ---
@@ -57,8 +57,9 @@ channel.subscribe((message) => {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Lib["http / pg / undici publish events"] --> DC["diagnostics_channel"]
+    DC --> APM["APM subscriber"]
+    Patch["Monkey-patching: fragile, order dependent"] -.->|"Replaced"| DC
 ```
 
 
@@ -92,10 +93,9 @@ logger.info({ orderId: 1045, userId: 'u_992' }, 'Order processed successfully');
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Log["logger.info({ reqId }, msg)"] --> Pino["pino: JSON, async transport"]
+    Pino --> Worker["Transport worker thread"]
+    Worker --> Sink["Loki / ELK"]
 ```
 
 
@@ -135,9 +135,9 @@ Run with: `node --test` or `node --test --watch --experimental-test-coverage`.
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Test["node --test"] --> Assert["node:assert/strict"]
+    Test --> Mock["Built-in mocks + timers"]
+    Test --> Cov["Coverage report"]
 ```
 
 ---
@@ -168,9 +168,8 @@ console.log('Parsed CLI Options:', values);
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Argv["process.argv"] --> PA["util.parseArgs: options + positionals"]
+    PA --> CLI["Typed flags without commander"]
 ```
 
 ---
@@ -191,9 +190,9 @@ node --watch-path=./src --watch-path=./config server.js
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Edit["Save file"] --> W["node --watch"]
+    W --> Re["Restart process"]
+    Nodemon["nodemon dependency"] -.->|"Not needed"| W
 ```
 
 ---
@@ -238,9 +237,9 @@ http.createServer(async (req, res) => {
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    K8s["kubelet"] --> L["/healthz liveness: process alive"]
+    K8s --> R["/readyz readiness: DB + deps OK"]
+    R -->|"fail"| Out["Removed from service"]
 ```
 
 ---
@@ -284,10 +283,9 @@ app.get('/metrics', async (req, res) => {
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    App["Node app + prom-client"] --> M["/metrics: counters, histograms, event loop lag"]
+    M --> P["Prometheus scrape"]
+    P --> G["Grafana + alerts"]
 ```
 
 ---
@@ -304,9 +302,9 @@ node --env-file=.env --env-file=.env.production server.js
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Env[".env file"] --> Flag["node --env-file=.env"]
+    Flag --> PE["process.env populated"]
+    D["dotenv package"] -.->|"Not needed"| Flag
 ```
 
 ---
@@ -374,10 +372,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Op["Operational error: network, timeout, bad input"] --> H["Handle + retry + respond"]
+    Pr["Programmer error: bug, TypeError"] --> C["Crash and restart"]
 ```
 
 ### Q197: How do you implement a Global Error Handling Middleware in Express/Fastify?
@@ -414,8 +410,9 @@ app.use((err, req, res, next) => {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Route["Route throws"] --> MW["Error middleware (err, req, res, next)"]
+    MW --> Map["Map to status + safe message"]
+    MW --> Log["Log with requestId"]
 ```
 
 ---
@@ -449,9 +446,10 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Fas["Fastify"] --> Sch["Schema-compiled serialization"]
+    Fas --> Rt["Fast radix router"]
+    Fas --> Plug["Encapsulated plugins + hooks"]
+    Exp["Express: dynamic middleware chain"] -.-> Slower["More overhead per request"]
 ```
 
 
@@ -468,9 +466,9 @@ node --experimental-strip-types src/index.ts
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    TS["app.ts"] --> Strip["Type stripping (22.6+)"]
+    Strip --> JS["Runs directly"]
+    Tsc["tsc --noEmit in CI for type safety"] -.-> TS
 ```
 
 ---
@@ -500,12 +498,10 @@ function loadSheddingMiddleware(req, res, next) {
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Spike["Traffic spike"] --> Mon["Monitor loop lag + queue depth"]
+    Mon --> Shed["Shed low priority: 503 + Retry-After"]
+    Shed --> Deg["Degrade: cached or reduced responses"]
 ```
 
 ---
@@ -525,9 +521,9 @@ Running `corepack enable` ensures all developers and CI/CD pipelines run the ide
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Pkg["packageManager field"] --> Core["Corepack shim"]
+    Core --> Ver["Downloads exact Yarn / PNPM version"]
+    Ver --> Same["Same toolchain for everyone"]
 ```
 
 ---
@@ -561,9 +557,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Cold["Cold start"] --> Init["Reduce bundle: esbuild, tree-shake"]
+    Init --> Lazy["Lazy import heavy SDKs, reuse connections outside handler"]
+    Lazy --> Prov["Provisioned concurrency / SnapStart alternatives"]
 ```
 
 ### Q203: What is the purpose of `node:perf_hooks` Performance Timeline API?
@@ -624,20 +620,10 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    FF["Flag service (signed config)"] --> Cache["Local cache + polling or stream"]
+    Cache --> Eval["Evaluate with defaults on failure"]
+    Aud["Audit changes, RBAC on flag edits"] -.-> FF
 ```
 
 ### Q205: What is the Node.js Garbage Collection Finalizer Callback in Node-API?
@@ -679,11 +665,10 @@ export class NativeResourcePool {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Obj["JS wrapper object"] --> GC["Collected by V8"]
+    GC --> Fin["Node-API finalizer callback frees native memory"]
+    Note["Run on main thread later, never rely on timing"] -.-> Fin
 ```
 
 ---
@@ -768,14 +753,13 @@ test('E2E: GET /health returns 200 with healthy status', async () => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+sequenceDiagram
+    participant T as Test
+    participant S as Server (ephemeral port)
+    T->>S: start on port 0
+    T->>S: HTTP request / WebSocket connect
+    S-->>T: response / messages
+    T->>S: close and assert no open handles
 ```
 
 ---
@@ -817,9 +801,8 @@ process.on('uncaughtException', (err) => {
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    TSJS["Transpiled / bundled JS"] --> Err["Stack trace in compiled lines"]
+    Map["--enable-source-maps"] --> Orig["Original file:line in traces"]
 ```
 
 ---
@@ -883,10 +866,10 @@ export async function checkRateLimit(userId, limit = 100, windowMs = 60000) {
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    N1["Node 1"] --> Lua["Redis Lua token bucket (atomic)"]
+    N2["Node 2"] --> Lua
+    N3["Node N"] --> Lua
+    Lua --> Dec["allow / 429 consistent across fleet"]
 ```
 
 ---
@@ -933,9 +916,10 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Design["Fault-tolerant API"] --> A["Timeouts, retries with jitter"]
+    Design --> B["Circuit breakers + bulkheads"]
+    Design --> C["Graceful shutdown + health probes"]
+    Design --> D["Observability: logs, metrics, traces"]
 ```
 
 ---
@@ -985,9 +969,9 @@ app.get('/api/users', (req, res) => {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Res["Response"] --> Cmp["Brotli / Gzip"]
+    Cmp --> Size["Smaller payload, more CPU"]
+    Off["Offload to reverse proxy / CDN for CPU"] --> Rps["Keeps Node free: higher RPS"]
 ```
 
 ---
@@ -1054,10 +1038,9 @@ if (cluster.isPrimary) {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Cl["node:cluster: manual forks, primary + workers"] --> A["Built-in"]
+    PM2["PM2 cluster: process manager + zero-downtime reload"] --> B["Ops friendly"]
+    WT["Worker threads: CPU-bound tasks"] --> C["Not for scaling HTTP"]
 ```
 
 ---
@@ -1109,11 +1092,10 @@ export async function executeQuery(text, params) {
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    Pods["Node workers x N"] --> Pool["pool max per worker"]
+    Pool --> PGB["PgBouncer"]
+    PGB --> DB[("DB max_connections")]
+    Rule["workers x pool <= DB capacity"] -.-> Pool
 ```
 
 ---
@@ -1167,11 +1149,11 @@ export const safeCache = new LRUCache({
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Mon["RSS grows"] --> Snap["Heap snapshots over time"]
+    Snap --> Cmp["Compare: growing constructors"]
+    Cmp --> Ret["Retainer path"]
+    Ret --> Fix["Fix + verify flat"]
 ```
 
 ---
@@ -1232,9 +1214,9 @@ export async function getPostsWithAuthors(req, res) {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Res["50 resolvers"] --> DL["DataLoader batch + cache"]
+    DL --> Q["1 IN query"]
+    Q --> Fast["Latency flat as RPS grows"]
 ```
 
 ---
@@ -1306,13 +1288,9 @@ export async function xfetchGet(redis, key, fetchFn, ttlSeconds = 60, beta = 1.0
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Hot["Hot key expires"] --> SF["Single flight + lock"]
+    SF --> Jit["TTL jitter + stale-while-revalidate"]
+    Jit --> Rep["Replicate hot keys / local L1 cache"]
 ```
 
 ---
@@ -1373,9 +1351,9 @@ runBenchmark().catch((err) => {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    AC["Autocannon: ramp 100 to 10k RPS"] --> Svc["Service"]
+    Svc --> Obs["Measure p99, errors, CPU, loop lag"]
+    Obs --> Find["Find breaking point + fix + rerun"]
 ```
 
 ---
@@ -1419,10 +1397,9 @@ export function serializeUser(user) {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Big["Large JSON"] --> Sync["Synchronous parse / stringify blocks loop"]
+    Sync --> Stall["p99 spikes"]
+    Fix["Schema serializer, streaming parser, smaller payloads, workers"] --> OK["Loop free"]
 ```
 
 ---
@@ -1471,9 +1448,9 @@ export async function callDownstreamService(url) {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Conn["Each socket = file descriptor"] --> Lim["ulimit -n reached"]
+    Lim --> Err["EMFILE / ECONNRESET"]
+    Fix["Raise ulimit, keep-alive pools, close leaks, backpressure"] --> OK["Stable"]
 ```
 
 ---
@@ -1513,7 +1490,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    S1["100 RPS: profile + fix hot code"] --> S2["500: compression, pools"]
+    S2 --> S3["2k: cluster, caching, DataLoader"]
+    S3 --> S4["10k: horizontal scale, queues, shedding"]
 ```

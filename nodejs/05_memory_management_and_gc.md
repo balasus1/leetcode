@@ -44,10 +44,9 @@ console.log(process.memoryUsage());
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Proc["Process RSS"] --> Heap["V8 heap: used / total"]
+    Proc --> Ext["External + ArrayBuffers"]
+    Proc --> Code["Code + stack + native"]
 ```
 
 ---
@@ -92,11 +91,9 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    New["New space: Scavenger (semi-space copy)"] --> Prom["Survive twice: promoted"]
+    Prom --> Old["Old space: Mark-Sweep-Compact"]
 ```
 
 ### Q103: What are Concurrent Marking, Incremental Marking, and Parallel Scavenging in V8?
@@ -128,10 +125,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Inc["Incremental: small slices"] --> Main["Main thread pauses short"]
+    Con["Concurrent: marking on helper threads"] --> Main
+    Par["Parallel scavenge: all threads copy together"] --> Main
 ```
 
 ### Q104: How do you configure and increase the V8 Max Heap Size (`--max-old-space-size`) in production?
@@ -149,11 +145,10 @@ If a container has a memory limit of `10Gi`, set `--max-old-space-size=8192` (8G
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Flag["node --max-old-space-size=1536"] --> Cap["Old space ceiling"]
+    Cont["Container limit: set ~75% of it"] --> Flag
+    Over["Too high: OOM kill by kernel"] -.-> Cont
 ```
 
 ---
@@ -180,11 +175,10 @@ const spaces = v8.getHeapSpaceStatistics();
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    API["v8.getHeapStatistics()"] --> Tot["total, used, limit"]
+    API2["getHeapSpaceStatistics()"] --> Sp["per space: new, old, code, large"]
+    Tot --> Alert["Export to metrics + alert on growth"]
 ```
 
 ---
@@ -212,9 +206,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+    Leak["Memory leak causes"] --> G["Accidental globals"]
+    Leak --> L["Unremoved listeners / timers"]
+    Leak --> C["Unbounded caches"]
+    Leak --> Cl["Closures holding large scopes"]
 ```
 
 ---
@@ -250,10 +245,10 @@ setInterval(replaceThing, 10); // 💥 Crashes process in seconds!
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Fn["Inner function"] --> Scope["Captures whole context, including big array"]
+    Scope --> Held["Array kept alive while fn lives"]
+    Fix["Null references or copy only what is needed"] -.-> Scope
 ```
 
 ---
@@ -286,11 +281,10 @@ if (process.memoryUsage().heapUsed > 1024 * 1024 * 1024) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Cap["--inspect or v8.writeHeapSnapshot()"] --> File[".heapsnapshot"]
+    File --> DT["Chrome DevTools Memory tab"]
+    DT --> Dom["Retainers, comparison view"]
 ```
 
 ---
@@ -321,11 +315,9 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Shallow["Shallow size: object itself"] --> A["Small"]
+    Retained["Retained size: freed if object removed"] --> B["Hunt biggest retained"]
 ```
 
 ### Q110: What are `WeakMap`, `WeakSet`, and `WeakRef` and how do they prevent Memory Leaks?
@@ -351,10 +343,9 @@ user = null; // user object and its entry in userMetadataCache are both freed by
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    WM["WeakMap / WeakSet: weak keys"] --> NoRetain["Do not prevent GC"]
+    WR["WeakRef + FinalizationRegistry"] --> Cache["Cache values that can vanish"]
 ```
 
 ---
@@ -379,10 +370,10 @@ The output identifies the top C++ and JavaScript "Hot Spots" consuming CPU ticks
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Run["node --prof app.js"] --> Log["isolate-*.log"]
+    Log --> Proc["node --prof-process"]
+    Proc --> Hot["Hot functions + GC ticks"]
 ```
 
 ---
@@ -406,10 +397,9 @@ kubectl port-forward pod/my-node-pod-6f5d 9229:9229
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Pod["Pod: --inspect=127.0.0.1:9229"] --> PF["kubectl port-forward (authenticated tunnel)"]
+    PF --> DT["Local Chrome DevTools"]
+    Never["Never expose 9229 publicly"] -.-> Pod
 ```
 
 ---
@@ -438,9 +428,9 @@ node --report-uncaught-exception --report-on-signal --report-on-fatalerror app.j
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Trig["Signal / fatal error"] --> Rep["process.report: JSON diagnostic report"]
+    Rep --> Dir["--diagnostic-dir"]
+    Dir --> Ana["Stacks, heap, handles, libuv state"]
 ```
 
 ---
@@ -472,11 +462,10 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Buf["Buffers, ArrayBuffers, addons"] --> Off["Off-heap native memory"]
+    Off --> Fin["Finalizers free when wrapper collected"]
+    Watch["Monitor external + RSS, not just heapUsed"] -.-> Off
 ```
 
 ### Q115: What is Garbage Collection Thrashing and how do you diagnose it?
@@ -492,11 +481,11 @@ Shows frequency, duration, and memory reclaimed per GC pause.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Heap["Heap near limit"] --> GC["GC runs constantly"]
+    GC --> Free["Frees almost nothing"]
+    Free --> CPU["CPU saturated, latency spike"]
+    Dx["Diagnose: --trace-gc + snapshots"] -.-> GC
 ```
 
 ---
@@ -537,11 +526,10 @@ class LRUCache {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Map["Map (insertion order)"] --> Get["get: delete + set to refresh recency"]
+    Cap["max entries + max bytes"] --> Ev["Evict oldest key"]
+    Get --> Ev
 ```
 
 ---
@@ -579,9 +567,10 @@ class RequestContextPool {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Req["Request"] --> Pool["Acquire object from pool"]
+    Pool --> Use["Use"]
+    Use --> Ret["Reset + release"]
+    Ret --> Pool
 ```
 
 ---
@@ -613,10 +602,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Slice["Small slice of huge string"] --> Ref["May keep parent string alive"]
+    Fix["Copy small slice (Buffer.from / flatten)"] --> OK["Parent can be freed"]
 ```
 
 ### Q119: What is `gc()` in Node.js and why should `--expose-gc` never be used in production?
@@ -646,11 +633,10 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Gc["global.gc() forces full GC"] --> Stop["Stop-the-world pause"]
+    Stop --> Bad["Latency spikes in production"]
+    OK["Only in tests / benchmarks"] -.-> Gc
 ```
 
 ### Q120: How do you detect native memory leaks in C++ Addons using Valgrind or ASan (AddressSanitizer)?
@@ -670,10 +656,10 @@ ASan prints the exact C++ source line, file, and call stack where un-freed `mall
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Addon["C++ addon"] --> Valgrind["Valgrind / ASan build"]
+    Valgrind --> Rep["Leak report with stack"]
+    Rep --> Fix["Fix missing delete / HandleScope"]
 ```
 
 ---
@@ -704,9 +690,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    CI["CI test run"] --> Load["Load test + heap snapshot / memory assertion"]
+    Load --> Cmp{"Heap growth > threshold?"}
+    Cmp -->|"Yes"| Fail["Fail build"]
 ```
 
 ### Q122: What is the impact of JSON parsing on memory allocation and how can large payloads cause crashes?
@@ -739,10 +725,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Big["Large JSON.parse"] --> Alloc["Allocates multiples of payload size"]
+    Alloc --> Crash["Heap OOM / loop block"]
+    Fix["Streaming parse + size limits"] -.-> Big
 ```
 
 ### Q123: What are Finalizers and the `node:v8` Startup Snapshot API?
@@ -773,9 +758,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Boot["Build startup snapshot"] --> Snap["Serialized heap state"]
+    Snap --> Fast["Node starts from snapshot: faster boot"]
+    Fin["Finalizers: cleanup after GC, not guaranteed timing"] -.-> Snap
 ```
 
 ### Q124: How does V8 handle Large Object Space (LOS)?
@@ -805,10 +790,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Obj["Object > ~512 KB"] --> LOS["Large Object Space: own pages"]
+    LOS --> NoCopy["Never moved by scavenge"]
+    NoCopy --> Frag["Watch for fragmentation"]
 ```
 
 ### Q125: What is the Memory Cost of Async Stack Traces (`Error.stackTraceLimit`)?
@@ -836,7 +820,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Err["Error.captureStackTrace"] --> Frames["Frames kept, default limit 10"]
+    Frames --> Mem["Large traces x many errors = memory + CPU"]
+    Tune["Error.stackTraceLimit tuned in hot paths"] -.-> Frames
 ```
 
