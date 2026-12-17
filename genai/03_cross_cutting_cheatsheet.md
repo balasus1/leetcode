@@ -45,10 +45,11 @@ The fastest way to sound dated in a model-selection discussion is to argue over 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+flowchart TD
+    Q{"Need"} -->|"Fresh / private knowledge"| RAG["RAG"]
+    Q -->|"Style / behavior at scale"| FT["Fine-tuning"]
+    Q -->|"Small corpus, one-off"| LC["Long context"]
+    RAG --> Mix["Often combine RAG + prompt, fine-tune last"]
 ```
 
 ---
@@ -81,11 +82,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    In["Input"] --> L1["Input rails: PII, injection"]
+    L1 --> L2["Model with system policy"]
+    L2 --> L3["Output rails: toxicity, grounding"]
+    L3 --> L4["Action approvals"]
+    L4 --> Out["Response"]
 ```
 
 ---
@@ -115,10 +116,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Call["Service call"] --> AOP["Spring AOP aspects"]
+    AOP --> A1["Audit"]
+    AOP --> A2["Rate limit / budget"]
+    AOP --> A3["PII redaction"]
+    AOP --> A4["Metrics + tracing"]
 ```
 
 ---
@@ -140,10 +142,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Rest["At rest: KMS-encrypted stores"] --> Safe["Secure"]
+    Transit["In transit: TLS / mTLS"] --> Safe
+    Use["In use: redaction, tenant filters, confidential compute where needed"] --> Safe
 ```
 
 ---
@@ -170,11 +171,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    F["Faithfulness: answer supported by context"] --> Eval["Eval suite"]
+    R["Answer relevance"] --> Eval
+    CP["Context precision / recall"] --> Eval
+    H["Hallucination rate, toxicity"] --> Eval
 ```
 
 ---
@@ -210,11 +210,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Num["Numbers card: p95 latency, cost per query, eval scores, uptime"] --> Rule["Use only figures you can defend"]
+    Rule --> Say["Say 'approximately' or 'in our pilot'"]
 ```
 
 ---
@@ -227,8 +224,8 @@ When the table flips and it's my turn to ask questions, I probe five architectur
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Ask["Questions for interviewer"] --> Q1["Success metrics for the platform"]
+    Ask --> Q2["Eval + governance maturity"]
+    Ask --> Q3["Team topology + on-call"]
+    Ask --> Q4["Biggest technical risk today"]
 ```

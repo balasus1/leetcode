@@ -123,10 +123,10 @@ Prometheus alert on quality drift (not just errors):
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Alert["Alert: quality drop / failures"] --> Tr["Trace the pipeline step by step"]
+    Tr --> Root["Find failing step (retrieval, tool, model)"]
+    Root --> Fix["Fix + add eval case"]
+    Fix --> Guard["Monitor + regression gate"]
 ```
 
 ---
@@ -290,10 +290,11 @@ resilience4j:
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Ret["Retrieve"]
+    Ret --> Gen["Generate"]
+    Gen --> Eval["Online + offline evals"]
+    Ret -.->|"Retry with backoff"| Ret
+    Trace["Spans per step"] -.-> Ret
 ```
 
 ---
@@ -386,8 +387,12 @@ Edge schema (governance fields):
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Docs["Documents"] --> Ext["Extract entities + relations"]
+    Ext --> KG[("Knowledge graph + vectors")]
+    Q["Question"] --> Trav["Graph traversal + vector search"]
+    Trav --> Ctx["Subgraph context with provenance"]
+    Ctx --> LLM["LLM answer with citations"]
+    Gov["ACLs per node, audit log"] -.-> KG
 ```
 
 ---
@@ -460,11 +465,12 @@ public interface GenAiPort {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+flowchart TD
+    Pr["Principles"] --> A["Provider abstraction (gateway)"]
+    Pr --> B["Evals as first-class"]
+    Pr --> C["Observability + cost telemetry"]
+    Pr --> D["Security by design"]
+    Pr --> E["Modular, replaceable components"]
 ```
 
 
@@ -580,14 +586,10 @@ payment_tagged if { some a in input.args; contains(a, "PAYMENT") }
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Agent["Agent"] --> Pol["Policy: tool allow-list per role"]
+    Pol --> Tok["Scoped user token"]
+    Tok --> Tool["Tool call"]
+    Tool --> Aud["Audit + human approval for risky"]
 ```
 
 ---
@@ -670,9 +672,11 @@ def psi(expected, actual, bins=10):
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Data["Data pipeline"] --> Train["Train + backtest"]
+    Train --> Reg["Registry"]
+    Reg --> CD["CD: shadow, canary"]
+    CD --> Mon["Monitor drift + accuracy"]
+    Mon -->|"Regression"| RB["Rollback model version"]
 ```
 
 ---
@@ -787,9 +791,12 @@ budgets:  { avg_input_tokens: 3500, p95_latency_ms: 2500 }
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["PR"] --> Unit["Unit + schema checks"]
+    Unit --> Eval["Eval suite vs golden set"]
+    Eval --> Safe["Safety / red-team tests"]
+    Safe --> Gate{"Thresholds met?"}
+    Gate -->|"Yes"| Dep["Deploy canary"]
+    Gate -->|"No"| Block["Block"]
 ```
 
 ---
@@ -860,10 +867,10 @@ record CacheKey(String tenantId, String promptVersion, String indexVersion, Stri
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Lat["Latency"] --- Cost["Cost"]
+    Cost --- Qual["Quality"]
+    Qual --- Lat
+    Levers["Levers: top-k, reranker, model size, caching, streaming"] -.-> Qual
 ```
 
 ---
@@ -964,10 +971,12 @@ with PostgresSaver.from_conn_string(DB_URL) as saver:
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Sup["Supervisor agent"] --> W1["Worker A"]
+    Sup --> W2["Worker B"]
+    Sup --> Lim["Step + token budgets, loop detection"]
+    W1 --> Sup
+    W2 --> Sup
+    Lim --> Stop["Terminate / escalate"]
 ```
 
 ---
@@ -1054,10 +1063,11 @@ class ItsmGateway {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    AI["GenAI service"] --> GW["API gateway: authN, rate limit"]
+    AI --> Ev["Events via Kafka (idempotent)"]
+    AI --> Res["Resilience: timeouts, breakers"]
+    GW --> Ent["Enterprise services"]
+    Ev --> Ent
 ```
 
 ---
@@ -1155,14 +1165,11 @@ CREATE POLICY tenant_isolation ON rag_chunks
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    Doc["Chunk + tenant_id + ACL"] --> VDB[("Vector store namespaces")]
+    Q["Query + user claims"] --> Filter["Mandatory tenant + ACL filter"]
+    Filter --> VDB
+    VDB --> Out["Output filter + audit"]
 ```
 
 ---
@@ -1269,8 +1276,9 @@ events:    { backend: pubsub }
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    App["App"] --> Abs["Provider abstraction layer"]
+    Abs --> GCP["Vertex AI / Gemini"]
+    Abs --> Other["Other providers"]
+    GCP --> Data["BigQuery, GCS, Pub/Sub"]
+    Abs --> Port["Portable prompts, evals, vector store interface"]
 ```

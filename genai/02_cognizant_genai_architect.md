@@ -106,10 +106,11 @@ class CanaryGuard {
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Req["Request"] --> Route["Model router: task + cost + risk"]
+    Route --> M1["Small model"]
+    Route --> M2["Frontier model"]
+    PV["Prompt registry: versions + evals"] --> Route
+    Roll["Safe rollout: shadow, canary, rollback"] -.-> PV
 ```
 
 ---
@@ -216,13 +217,14 @@ public class RemediationOrchestrator {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+stateDiagram-v2
+    [*] --> Triage
+    Triage --> Plan: LLM chooses within state
+    Plan --> Approve: human checkpoint
+    Approve --> Execute: approved
+    Approve --> Plan: rejected
+    Execute --> Verify
+    Verify --> [*]
 ```
 
 ---
@@ -331,20 +333,12 @@ onFailure: dead-letter-and-page
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Wf["Workflow engine (Temporal / Step Functions)"] --> S1["Step 1 (idempotent)"]
+    S1 --> S2["Step 2 (retry w/ backoff)"]
+    S2 --> S3["Step 3"]
+    S2 -->|"fail"| Comp["Compensate / resume"]
+    State[("Durable state")] -.-> Wf
 ```
 
 ---
@@ -432,10 +426,10 @@ class AiObservabilityAspect {
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Svc["AI services"] --> Sig["Metrics: latency, tokens, cost, eval score"]
+    Svc --> Tr["Traces per step"]
+    Sig --> Al["Alerts on quality + cost + error"]
+    Al --> Run["Runbook + incident review"]
 ```
 
 ---
@@ -503,13 +497,10 @@ Replacement estimate: ~2 sprints.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+flowchart TD
+    Q{"Need"} -->|"Simple chains"| LC["LangChain"]
+    Q -->|"Stateful agents, cycles, checkpoints"| LG["LangGraph"]
+    LG --> Why["Decision recorded in ADR: control, testability, observability"]
 ```
 
 ---
@@ -614,10 +605,11 @@ Topic design:
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Src["Source change"] --> K["Kafka topic"]
+    K --> Chunk["Chunk + embed workers"]
+    Chunk --> VDB[("Vector DB upsert/delete")]
+    Replay["Replay for re-index"] -.-> K
+    BP["Backpressure via consumer lag scaling"] -.-> Chunk
 ```
 
 ---
@@ -697,9 +689,10 @@ class TenantRateLimiter {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Inc["AI / integration incident"] --> Tr["Trace + logs"]
+    Tr --> Root["Root cause"]
+    Root --> Fix["Fix + guardrail"]
+    Fix --> Post["Post-mortem + eval case"]
 ```
 
 ---
@@ -810,12 +803,11 @@ test('shows insufficient-evidence state instead of a guess', async () => {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+flowchart TD
+    T["Testing GenAI features"] --> U["Unit + contract (backend)"]
+    T --> C["Component tests (frontend)"]
+    T --> E["Eval suite (LLM quality)"]
+    T --> Ex["E2E on golden journeys"]
 ```
 
 ---
@@ -914,10 +906,11 @@ class LowLatencyHybridRetriever {
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Hyb["Hybrid retrieval"]
+    Hyb --> Rr["Rerank"]
+    Rr --> Gen["Generate + cite"]
+    Cache["Cache + retries + timeouts"] -.-> Hyb
+    Obs["Spans + eval scores"] -.-> Gen
 ```
 
 ---
@@ -1002,12 +995,11 @@ class AnswerCache {
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Call["LLM call"] --> Cache["Cache"]
+    Cache -->|"miss"| CB["Circuit breaker + retry"]
+    CB --> P1["Primary model"]
+    CB -->|"Open"| P2["Fallback model"]
 ```
 
 ---
@@ -1104,11 +1096,10 @@ Failure taxonomy used in weekly trace review:
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    DS["Golden dataset"] --> Off["Offline evals"]
+    Off --> Reg["Regression suite in CI"]
+    Prod["Production traces"] --> Diag["Trace diagnostics + sampling"]
+    Diag --> DS
 ```
 
 ---
@@ -1196,12 +1187,9 @@ What to log vs. not log:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    Req["Request + tenant"] --> Scope["Tenant-scoped retrieval"]
+    Scope --> LLM["Model"]
+    LLM --> Out["Output filter"]
+    Req --> Aud["Immutable audit log"]
 ```

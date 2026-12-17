@@ -35,10 +35,10 @@ P99 latency fell to 9ms—even faster than before—and peak CPU dropped from 92
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    Sym["Symptom: p99 spike"] --> Meas["Measure: traces, JFR, DB plans"]
+    Meas --> Root["Root cause: lock contention / slow query / pool"]
+    Root --> Fix["Targeted fix + validate under load"]
+    Fix --> Guard["Alert + regression test"]
 ```
 
 ---
@@ -73,11 +73,9 @@ The architecture gives you 100% eventual consistency between state and events wi
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Tx["Local tx: business row + outbox row"] --> Rel["Debezium / poller"]
+    Rel --> K["Kafka"]
+    Bad["save() then send(): crash between = lost event"] -.->|"Avoided"| Tx
 ```
 
 ---
@@ -95,13 +93,10 @@ Third, for mission-critical data that can never risk a cold miss, we remove the 
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Hot["Hot key expires"] --> Herd["Thousands hit DB"]
+    Fix1["XFetch probabilistic refresh"] --> Safe["Smooth refresh"]
+    Fix2["Single-flight lock per key"] --> Safe
+    Fix3["TTL jitter + stale-while-revalidate"] --> Safe
 ```
 
 ---
@@ -117,9 +112,9 @@ We get WebFlux-level throughput while keeping plain sequential code, standard tr
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    WF["WebFlux: reactive, non-blocking pipeline, backpressure"] --> U1["Streaming, fully non-blocking stack"]
+    VT["Java 21 virtual threads: blocking style, cheap threads"] --> U2["Most CRUD services"]
+    U2 --> Rule["Default to virtual threads, reactive for streams"]
 ```
 
 ---
@@ -137,9 +132,10 @@ Third, we shrink what crosses the wire: enabling gzip or brotli compression on J
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Req["Browser request"] --> CDN["CDN: Cache-Control, ETag, compression"]
+    CDN --> H2["HTTP/2 or 3 multiplexing, keep-alive"]
+    H2 --> API["API: small payloads, pagination, field selection"]
+    API --> Win["Fewer round trips, lower TTFB"]
 ```
 
 
@@ -166,13 +162,16 @@ Finally, because Redis is a cache and not a ledger, we enforce a unique database
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant C as Client (Idempotency-Key K)
+    participant API
+    participant DB
+    C->>API: POST /checkout K
+    API->>DB: INSERT K (unique) IN_PROGRESS
+    API->>API: Charge once
+    API->>DB: Save response
+    C->>API: Retry K
+    API-->>C: Stored response
 ```
 
 ---
@@ -187,16 +186,13 @@ Inside Spring Boot, OpenTelemetry automatically injects `traceId` and `spanId` i
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    GW["Gateway: traceparent"] --> S1["Service A"]
+    S1 --> K["Kafka headers"]
+    K --> S2["Service B"]
+    S1 --> Col["OTel Collector"]
+    S2 --> Col
+    Col --> UI["Jaeger / Tempo"]
 ```
 
 ---
@@ -217,10 +213,13 @@ Finally, embedded Tomcat or Jetty binds port 8080, `ApplicationRunner` and `Comm
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    M["main()"] --> Run["SpringApplication.run"]
+    Run --> Env["Prepare Environment + listeners"]
+    Env --> Ctx["Create ApplicationContext"]
+    Ctx --> Ref["refresh(): load definitions, post-processors, instantiate singletons"]
+    Ref --> Web["Start embedded server"]
+    Web --> Ready["ApplicationReadyEvent + runners"]
 ```
 
 ---
@@ -238,10 +237,14 @@ Finally, on context shutdown, Spring triggers `@PreDestroy`, `DisposableBean.des
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Def["Bean definition"] --> Inst["Instantiate"]
+    Inst --> DI["Populate dependencies"]
+    DI --> Aware["Aware callbacks"]
+    Aware --> BPP1["BeanPostProcessor before init"]
+    BPP1 --> Init["@PostConstruct / afterPropertiesSet"]
+    Init --> BPP2["BPP after init (AOP proxy)"]
+    BPP2 --> Use["In use"]
+    Use --> Dest["@PreDestroy"]
 ```
 
 ---
@@ -259,10 +262,11 @@ The cleanest architectural fix is extracting `methodB()` into a separate `@Servi
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Caller["Caller"] --> Px["Proxy (AOP)"]
+    Px --> TM["TransactionInterceptor: begin"]
+    TM --> Bean["Bean method"]
+    Bean --> Cm["commit / rollback"]
+    Self["this.other() call"] -.->|"Bypasses proxy: no transaction"| Bean
 ```
 
 ---
@@ -279,11 +283,12 @@ Most engineers know `@Transactional` starts a transaction, yet very few realize 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+flowchart TD
+    P{"Propagation"} -->|"REQUIRED"| R["Join existing or start new"]
+    P -->|"REQUIRES_NEW"| N["Suspend outer, independent tx"]
+    P -->|"NESTED"| S["Savepoint inside outer tx"]
+    N --> E1["Outer rollback does not undo inner"]
+    S --> E2["Inner rollback to savepoint only"]
 ```
 
 ---
@@ -299,14 +304,9 @@ Meanwhile, `@Resource(name = "beanName")` is the JSR-250 Java standard: unlike `
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Many["Multiple beans of one type"] --> Prim["@Primary: default winner"]
+    Many --> Qual["@Qualifier: pick by name at injection"]
+    Many --> Res["@Resource: by name (JSR-250)"]
 ```
 
 ---
@@ -321,20 +321,10 @@ As an architect, I keep Spring services and controllers strictly stateless: inje
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sing["Singleton bean shared by all threads"] --> Safe["Safe if stateless / immutable"]
+    Sing --> Bad["Mutable fields = race conditions"]
+    Bad --> Fix["Use method-local state, ThreadLocal care, or prototype/request scope"]
 ```
 
 ---
@@ -346,9 +336,9 @@ Here is how I frame this for leadership: an API is only as trustworthy as how it
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Ex["Exception in controller"] --> Adv["@RestControllerAdvice"]
+    Adv --> PD["ProblemDetail: status, type, traceId"]
+    PD --> Cl["Consistent client errors, logged once"]
 ```
 
 ---
@@ -360,9 +350,9 @@ Most engineers assume these four annotations are just cosmetic labels—in reali
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Comp["@Component: generic bean"] --> S["@Service: business logic"]
+    Comp --> R["@Repository: data access + exception translation"]
+    Comp --> C["@Configuration: @Bean factory (CGLIB proxy)"]
 ```
 
 ---
@@ -387,8 +377,9 @@ The silent database killer in ORM-backed APIs isn't slow SQL—it's chatty SQL. 
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Q1["1 query: 100 orders"] --> N["+100 queries for items"]
+    Fix["JOIN FETCH / EntityGraph / BatchSize"] --> One["1-2 queries"]
+    Det["Detect: SQL log, Hibernate statistics, tests asserting query count"] -.-> N
 ```
 
 ---
@@ -400,10 +391,10 @@ JPA's defaults were designed for convenience, not production scale—leave them 
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    M2O["@ManyToOne: owning side, LAZY"] --> Good["Preferred"]
+    O2M["@OneToMany(mappedBy): helper add/remove"] --> Good
+    M2M["@ManyToMany: prefer join entity"] --> Good
+    Tip["Avoid EAGER, bidirectional sync helpers, Set not List"] -.-> Good
 ```
 
 ---
@@ -414,20 +405,11 @@ Hibernate's caching model is less about speed tricks and more about guaranteeing
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Load["Load entity"] --> L1["L1: Session cache (per tx)"]
+    L1 --> Dirty["Dirty checking: snapshot vs state at flush"]
+    L1 --> L2["L2: shared cache (Ehcache / Redis), opt-in"]
+    Dirty --> SQL["UPDATE only changed columns"]
 ```
 
 ---
@@ -439,10 +421,9 @@ Choosing between optimistic and pessimistic locking comes down to one architectu
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    Opt["Optimistic: @Version, retry on conflict"] --> Low["Low contention"]
+    Pes["Pessimistic: SELECT FOR UPDATE"] --> High["High contention, short tx"]
+    High --> Skip["SKIP LOCKED for queues"]
 ```
 
 ---
@@ -467,10 +448,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Idx["Composite index (tenant_id, status, created_at)"] --> Ok["WHERE tenant_id AND status: used"]
+    Idx --> No["WHERE status only: not used (leftmost prefix)"]
+    BT["B+Tree: O(log N) lookup, leaf-linked range scan"] -.-> Idx
 ```
 
 ---
@@ -490,11 +470,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+flowchart TD
+    Slow["Slow query"] --> Ex["EXPLAIN (ANALYZE, BUFFERS)"]
+    Ex --> A["Seq Scan on big table -> index"]
+    Ex --> B["Estimates vs actual rows -> ANALYZE / stats"]
+    Ex --> C["Sort / hash spill -> work_mem, index order"]
+    Ex --> D["Nested loop explosion -> rewrite join"]
 ```
 
 ---
@@ -506,9 +487,10 @@ The fastest way to cause an outage in CI/CD is deploying a destructive schema ch
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    E["Expand: add column / table"] --> M["Dual write + backfill"]
+    M --> S["Switch reads"]
+    S --> C["Contract: drop old"]
+    CI["Liquibase in PreSync job, lock timeout, CONCURRENTLY indexes"] -.-> E
 ```
 
 ---
@@ -522,9 +504,10 @@ Guessing thread pool sizes is how systems either starve their CPUs or collapse u
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    CPU["CPU-bound: N+1 threads"] --> Size["Pool size"]
+    IO["I/O-bound: N x (1 + wait/compute)"] --> Size
+    Size --> Q["Bounded queue + rejection policy"]
+    Q --> Mon["Monitor saturation"]
 ```
 
 ---
@@ -535,10 +518,14 @@ Modern CPUs are aggressively optimistic—they cache values locally in L1, L2, a
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+sequenceDiagram
+    participant A as Writer
+    participant M as Memory
+    participant B as Reader
+    A->>M: write data
+    A->>M: volatile write flag
+    B->>M: volatile read flag
+    B->>M: read data (visible: happens-before)
 ```
 
 ---
@@ -550,11 +537,9 @@ In Java 7, `ConcurrentHashMap` still forced threads to contend on coarse segment
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    Put["put: CAS into empty bin"] --> Bin["Contended: lock only that bin head"]
+    Get["get: lock-free volatile reads"] --> Scale["Scales with cores"]
+    Tree["Long chains treeify"] -.-> Bin
 ```
 
 ---
@@ -566,10 +551,10 @@ A production deadlock is deceptively quiet—CPU often looks idle while worker t
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    T1["T1 holds A, waits B"] --- Cyc["Cycle"]
+    T2["T2 holds B, waits A"] --- Cyc
+    Det["jstack / ThreadMXBean detect"] --> Cyc
+    Fix["Global lock ordering, tryLock timeout"] --> Safe["Prevented"]
 ```
 
 ---
@@ -628,8 +613,10 @@ public class BoundedBlockingQueue<T> {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Put["put(): lock, while full: notFull.await()"] --> Buf["Array / deque"]
+    Take["take(): lock, while empty: notEmpty.await()"] --> Buf
+    Buf --> Sig["signal the other condition"]
+    Lock["ReentrantLock + two Conditions"] -.-> Put
 ```
 
 ---
@@ -641,9 +628,9 @@ For decades, Java scaled concurrency by rationing threads—because every platfo
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    VT["Virtual threads: JVM scheduled, heap stacks, millions"] --> Park["Block = unmount"]
+    PT["Platform threads: OS, 1 MB stack, thousands"] --> Block["Block = thread held"]
+    Park --> Win["High concurrency for blocking I/O"]
 ```
 
 ---
@@ -655,9 +642,9 @@ The real bottleneck in parallel execution is imbalance—one core idling while a
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    FJ["Fork/Join: work-stealing pool for CPU tasks"] --> Par["Parallel streams"]
+    CF["CompletableFuture: async composition"] --> Chain["thenCompose, thenCombine, allOf"]
+    Chain --> Ex["Use dedicated executor, handle exceptions"]
 ```
 
 ---
@@ -681,10 +668,10 @@ Picture an electrical breaker panel in a building—you trip one switch delibera
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: failure rate high
+    OPEN --> HALF_OPEN: wait elapsed
+    HALF_OPEN --> CLOSED: probes pass
+    HALF_OPEN --> OPEN: probe fails
 ```
 
 ---
@@ -695,12 +682,11 @@ Ships don't sink from a single leak when watertight bulkheads isolate each hull 
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    In["Requests"] --> A["Payments pool"]
+    In --> B["Search pool"]
+    In --> C["Reports pool"]
+    C -.->|"Saturation contained"| Safe["A, B unaffected"]
 ```
 
 ---
@@ -712,12 +698,10 @@ When a service starts recovering from an outage, naive fixed-interval retries—
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Fail["Failure"] --> Wait["delay = random(0, base x 2^n) capped"]
+    Wait --> Retry["Retry (idempotent only)"]
+    Retry -->|"max attempts"| Give["Fail / fallback"]
+    Jit["Jitter prevents synchronized retries"] -.-> Wait
 ```
 
 ---
@@ -729,10 +713,9 @@ People often use these three terms interchangeably, yet each protects a complete
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    RL["Rate limiting: per-client fairness"] --> R1["429"]
+    LS["Load shedding: protect system, drop low priority"] --> R2["503"]
+    TH["Throttling: slow down / queue"] --> R3["Delay"]
 ```
 
 ---
@@ -743,12 +726,10 @@ A missing product recommendation should never kill a checkout page—yet without
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Dep["Dependency fails"] --> Deg["Degrade: cache, default, hide feature"]
+    Deg --> Core["Core journey continues"]
+    Core --> Rec["Auto recover when healthy"]
 ```
 
 ---
@@ -777,16 +758,10 @@ Security fails when teams encrypt only the perimeter and trust everything behind
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant SvcA as Order Service Pod
-    participant EnA as Envoy Sidecar A
-    participant EnB as Envoy Sidecar B
-    participant SvcB as Ledger Service Pod
-    SvcA->>EnA: Plain HTTP localhost:8080
-    EnA->>EnB: mTLS 1.3 with SPIFFE X.509 SVID
-    Note over EnA,EnB: Auto-rotated 24h certs and L7 AuthorizationPolicy
-    EnB->>SvcB: HTTP with X-Forwarded-Client-Cert
-    SvcB-->>SvcA: 200 OK over mTLS tunnel
+flowchart LR
+    Transit["In transit: TLS 1.2+ / mTLS"] --> Safe["Protected"]
+    Rest["At rest: AES-256, KMS envelope keys"] --> Safe
+    Use["Secrets in Vault, rotation, least privilege"] -.-> Rest
 ```
 
 ---
@@ -798,21 +773,14 @@ Stateless JWTs buy you effortless horizontal scaling—until a user logs out or 
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+    participant U as User
+    participant IdP
+    participant API
+    U->>IdP: Authorize
+    IdP-->>U: Access JWT (short) + refresh
+    U->>API: Bearer JWT
+    API->>API: Verify signature, exp, aud, scopes
+    Note over API: Revocation: short TTL + jti denylist in Redis
 ```
 
 ---
@@ -823,15 +791,11 @@ Securing REST APIs against the OWASP Top 10 isn't a release-time audit—it's ba
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+flowchart TD
+    OW["OWASP Top 10"] --> SQL["SQLi: parameterized queries"]
+    OW --> XSS["XSS: output encoding, CSP"]
+    OW --> CSRF["CSRF: SameSite + tokens"]
+    OW --> SSRF["SSRF: allow-list egress, metadata block"]
 ```
 
 ---
@@ -843,14 +807,9 @@ Authorization breaks down the moment a static role stops capturing real business
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    RB["RBAC: roles -> permissions"] --> S["Simple, role explosion"]
+    AB["ABAC: attributes + policy"] --> F["Fine-grained, context-aware"]
+    Spring["@PreAuthorize with SpEL / policy engine"] -.-> AB
 ```
 
 ---
@@ -862,11 +821,10 @@ Most breaches don't start with exotic zero-days—they start with a forgotten cr
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    App["App pod"] --> ESO["External Secrets / Vault Agent (IRSA)"]
+    ESO --> Vault["Vault / Secrets Manager"]
+    Vault --> Rot["Rotation + audit log"]
+    Never["Never in Git / images / env files"] -.-> App
 ```
 
 ---
@@ -880,10 +838,9 @@ Zero-downtime deployment is table stakes; the real architectural choice is how m
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    BG["Blue-green: two envs, instant switch"] --> Fast["Fast rollback, 2x cost"]
+    Can["Canary: small % + metrics"] --> Safe["Safest, needs telemetry"]
+    Both["Argo Rollouts + ALB weights"] -.-> Can
 ```
 
 ---
@@ -895,10 +852,12 @@ The biggest mistake in observability is waking an engineer up at 3 a.m. for a CP
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    G["Golden signals"] --> L["Latency"]
+    G --> T["Traffic"]
+    G --> E["Errors"]
+    G --> S["Saturation"]
+    L --> Al["SLO burn-rate alerts, not raw thresholds"]
+    E --> Al
 ```
 
 ---
@@ -910,10 +869,10 @@ In Kubernetes, autoscaling breaks when teams confuse elasticity with guesswork. 
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    HPA["HPA: pods on CPU / custom metrics"] --> Pods["Replicas"]
+    VPA["VPA: right-size requests (recommend mode)"] --> Pods
+    Lim["Requests = typical, limits = safe headroom"] --> Pods
+    Karp["Node autoscaling for capacity"] -.-> Pods
 ```
 
 ---
@@ -925,9 +884,10 @@ A great CI/CD pipeline isn't a conveyor belt—it is a series of fast, unforgivi
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["PR"] --> CI["Build, test, SAST, scan"]
+    CI --> Img["Signed image digest"]
+    Img --> Dev["GitOps deploy dev"]
+    Dev --> Prod["Promote with approval + canary"]
 ```
 
 ---
@@ -941,9 +901,10 @@ In a SEV-1 outage, heroics are dangerous—your first job is to stop the bleedin
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Inc["Incident (SEV1)"] --> Mit["Mitigate: rollback / failover"]
+    Mit --> Comm["Comms + roles"]
+    Comm --> RCA["Blameless RCA: 5 whys"]
+    RCA --> Act["Actions with owners"]
 ```
 
 ---
@@ -955,9 +916,10 @@ Senior engineering debates stall when ego replaces evidence—so I turn architec
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dis["Technical disagreement"] --> Crit["Agree on criteria"]
+    Crit --> Ev["Evidence: POC, numbers"]
+    Ev --> ADR["ADR + decision"]
+    ADR --> Com["Disagree and commit"]
 ```
 
 ---
@@ -969,9 +931,10 @@ Great mentorship isn't giving engineers the answers—it is teaching them to see
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Gap["Skill gap"] --> Pair["Pairing + design reviews"]
+    Pair --> Own["Own a scoped design"]
+    Own --> Fb["Feedback loop"]
+    Fb --> Aut["Growing autonomy"]
 ```
 
 ---
@@ -983,9 +946,9 @@ Here is how I frame this for leadership: technical debt isn't a code hygiene pro
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Debt["Tech debt register"] --> Bud["Fixed capacity per sprint"]
+    Bud --> Pri["Fix debt that blocks delivery / risk"]
+    Pri --> Rep["Report in business terms"]
 ```
 
 ---
@@ -997,11 +960,9 @@ Saying no in architecture only works when you follow it immediately with a safer
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Req["Risky request"] --> Imp["Quantify impact on SLA, cost, risk"]
+    Imp --> Alt["Offer alternative / thin slice"]
+    Alt --> Dec["Decision with sponsor, documented"]
 ```
 
 ---
