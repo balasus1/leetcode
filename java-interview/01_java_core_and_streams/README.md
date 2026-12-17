@@ -30,11 +30,10 @@ This module covers deep-dive answers, 60-second verbal scripts, JVM bytecode mec
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    J8["Java 8: Parallel / CMS"] --> J17["Java 17: G1 default, ZGC production"]
+    J17 --> J21["Java 21: generational ZGC"]
+    J21 --> Pause["Lower pauses, less tuning"]
 ```
 
 ---
@@ -51,8 +50,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Src["Source"] --> I1["filter (lazy)"]
+    I1 --> I2["map (lazy)"]
+    I2 --> T["Terminal op pulls elements through pipeline"]
 ```
 
 ---
@@ -77,9 +77,10 @@ long count = streamSupplier.get().count(); // Works perfectly!
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    S["Stream"] --> T1["Terminal op: consumed"]
+    T1 --> T2["Second terminal op"]
+    T2 --> Ex["IllegalStateException: already operated on"]
+    Fix["Create a new stream or use Supplier<Stream>"] -.-> S
 ```
 
 ---
@@ -124,9 +125,10 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Fixed["Fixed: constant threads"] --> A["Predictable load"]
+    Cached["Cached: grows on demand"] --> B["Short bursts (risk: unbounded)"]
+    Sch["Scheduled"] --> C["Periodic tasks"]
+    VT["Virtual-thread-per-task"] --> D["Blocking I/O at scale"]
 ```
 
 ---
@@ -143,8 +145,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    Java["Java: no user-defined operator overloading"] --> Only["Only built-in + for String"]
+    Why["Design choice: readability, simpler semantics"] -.-> Java
 ```
 
 ---
@@ -164,8 +166,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    Parent["Parent method"] --> Over["Child @Override: same signature"]
+    Over --> Rules["Return covariant, no narrower access, no new checked exceptions"]
+    Names["Parameter names irrelevant"] -.-> Over
 ```
 
 ---
@@ -182,9 +185,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Try["try (Resource r = ...)"] --> Body["Body"]
+    Body --> Close["close() auto-called, reverse order"]
+    Close --> Sup["Exceptions suppressed, not lost"]
 ```
 
 ---
@@ -200,8 +203,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Comp["Compile-Time Binding"] -->|"Method Signature + Ref Type"| Over["Overloading & static Method Hiding"]
-    Run["Runtime vtable Dispatch"] -->|"Actual Heap Object Type"| Ride["Method Overriding (Polymorphism)"]
+    P["Parent implements Serializable"] --> C["Child inherits serializable"]
+    NP["Parent NOT Serializable"] --> Ctor["No-arg ctor runs, parent fields reset"]
 ```
 
 ---
@@ -279,7 +282,7 @@ public class FindDuplicateFrequencies {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    List["List<Integer>"] --> G["groupingBy(identity, counting)"]
+    G --> F["filter count > 1"]
+    F --> Out["Map: number -> frequency"]
 ```

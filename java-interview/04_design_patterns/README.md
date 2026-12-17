@@ -26,20 +26,9 @@ Deep-dive explanations, 60-second verbal scripts, thread-safe implementations, a
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    FM["Factory Method: one product"] --> A["createPayment()"]
+    AF["Abstract Factory: product family"] --> B["Theme: Button + Checkbox + Dialog"]
 ```
 
 ---
@@ -56,8 +45,8 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    B["Builder (mutable)"] --> Bd["build()"]
+    Bd --> Imm["Immutable, validated object"]
 ```
 
 ---
@@ -109,20 +98,11 @@ public class DoubleCheckedSingleton {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Enum["enum"] --> OK["Safe, serialization-proof"]
+    Holder["Holder idiom"] --> OK2["Lazy + thread-safe via classloader"]
+    DCL["Double-checked + volatile"] --> OK3["Correct only with volatile"]
+    Pit["Pitfalls: reflection, serialization, clone"] -.-> DCL
 ```
 
 ---
@@ -139,20 +119,9 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    ST["Strategy: inject algorithm (composition)"] --> Sw["Swap at runtime"]
+    TM["Template Method: base class fixes steps (inheritance)"] --> Ov["Subclass overrides hooks"]
 ```
 
 ---
@@ -168,20 +137,11 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Ev["OrderPlaced event"] --> Bus["Event bus"]
+    Bus --> Inv["Inventory"]
+    Bus --> Not["Notification"]
+    Bus --> An["Analytics"]
 ```
 
 ---
@@ -195,20 +155,10 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Ad["Adapter: convert interface"] --> X["Legacy to new"]
+    De["Decorator: add behaviour, same interface"] --> Y["Stack wrappers"]
+    Pr["Proxy: control access to the same interface"] --> Z["Lazy, auth, remote"]
 ```
 
 ---
@@ -223,14 +173,9 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    IoC["Container builds object graph"] --> Ctor["Constructor injection"]
+    Ctor --> Svc["Service depends on interface"]
+    Svc --> Test["Swap mock in tests"]
 ```
 
 ---
@@ -249,20 +194,12 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sp["Spring"] --> Singleton
+    Sp --> Factory["BeanFactory"]
+    Sp --> Proxy["AOP proxies"]
+    Sp --> Template["JdbcTemplate, RestTemplate"]
+    Sp --> Observer["ApplicationEventPublisher"]
 ```
 
 ---
@@ -281,18 +218,11 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    MS["Microservices patterns"] --> GW["API Gateway"]
+    MS --> CB["Circuit Breaker"]
+    MS --> Sg["Saga"]
+    MS --> OB["Outbox"]
+    MS --> CQ["CQRS + Event Sourcing"]
+    MS --> SD["Service Discovery"]
 ```

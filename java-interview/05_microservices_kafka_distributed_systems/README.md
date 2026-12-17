@@ -87,11 +87,15 @@ public class EmailNotificationConsumer {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+sequenceDiagram
+    participant O as Order service
+    participant K as Kafka
+    participant I as Inventory service
+    O->>K: send(OrderCreated, key=orderId)
+    K-->>O: ack
+    K->>I: poll
+    I->>I: process idempotently
+    I->>K: commit offset
 ```
 
 ---
@@ -111,10 +115,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    G["Gateway creates trace-id"] --> S1["Service A span"]
+    S1 -->|"traceparent header"| S2["Service B span"]
+    S2 -->|"Kafka header"| S3["Consumer span"]
+    S1 --> OT["OTel Collector"]
+    S2 --> OT
+    S3 --> OT
 ```
 
 ---
@@ -131,10 +137,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Size["Partitions = max(target throughput / per-partition throughput, consumers)"] --> Ord["Ordering per partition only"]
+    Size --> Lim["Too many: more open files, longer elections"]
 ```
 
 ---
@@ -152,11 +156,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+flowchart TD
+    Lag["Consumer lag rising"] --> A{"Consumers alive?"}
+    A -->|"No"| Re["Rebalance loop: tune poll interval"]
+    A -->|"Yes"| B["Slow processing: profile handler"]
+    B --> C["Add partitions + consumers, batch, async IO"]
 ```
 
 ---
@@ -177,10 +181,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P["Partition"] --> L["Leader (reads + writes)"]
+    L --> F1["Follower 1"]
+    L --> F2["Follower 2"]
+    ISR["ISR: in-sync replicas"] -.-> F1
+    Fail["Leader dies"] --> New["New leader from ISR"]
 ```
 
 ---
@@ -200,10 +205,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Cl["Clients"] --> GW["API Gateway"]
+    GW --> Auth["Auth + rate limit"]
+    GW --> Rt["Routing + aggregation"]
+    GW --> S1["Service 1"]
+    GW --> S2["Service 2"]
 ```
 
 ---
@@ -220,9 +226,10 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    S["Service B instances"] --> Eu["Eureka registry"]
+    A["Service A (LoadBalancer)"] --> Eu
+    A --> Pick["Round-robin chosen instance"]
+    Pick --> S
 ```
 
 ---
@@ -237,7 +244,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
-    JVM --> Data["Transactional Core / Kafka"]
-    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+    Rules["Rules in DRL / DSL"] --> Eng["Rule engine"]
+    Facts["Facts (order, customer)"] --> Eng
+    Eng --> Out["Decision: discount, approve, reject"]
+    Why["Business changes rules without redeploy"] -.-> Rules
 ```

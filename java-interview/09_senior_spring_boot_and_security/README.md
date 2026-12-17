@@ -45,9 +45,10 @@ Deep-dive explanations, 60-second verbal scripts, Spring Security filter chain m
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Ctl["Controller: HTTP"] --> Svc["Service: business + transactions"]
+    Svc --> Repo["Repository: persistence"]
+    Repo --> DB[("Database")]
+    DTO["DTOs at boundaries"] -.-> Ctl
 ```
 
 ---
@@ -100,15 +101,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+sequenceDiagram
+    participant C as Client
+    participant A as Auth endpoint
+    participant F as JWT filter
+    participant R as Resource
+    C->>A: POST /login credentials
+    A-->>C: JWT access token
+    C->>F: Request + Bearer token
+    F->>F: Verify signature + exp
+    F->>R: SecurityContext populated
+    R-->>C: Response
 ```
 
 ---
@@ -133,14 +136,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Tok["JWT roles claim"] --> Auth["GrantedAuthorities"]
+    Auth --> Pre["@PreAuthorize hasRole ADMIN"]
+    Pre --> Ok["Method runs"]
+    Pre --> No["403 Forbidden"]
 ```
 
 ---
@@ -158,10 +157,10 @@ WHERE tenant_id = ctx"]
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Base["application.yml"] --> Dev["application-dev.yml"]
+    Base --> Prod["application-prod.yml"]
+    Act["spring.profiles.active"] --> Pick["Overrides applied"]
+    Sec["Secrets from env / vault"] -.-> Prod
 ```
 
 ---
@@ -175,10 +174,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Conf["@Configuration"] --> Bean["@Bean methods"]
+    Prox["proxyBeanMethods=true: CGLIB, inter-bean calls return singleton"] --> Safe["Singleton semantics"]
+    Lite["proxyBeanMethods=false: faster startup, plain calls"] --> Caveat["Avoid inter-bean method calls"]
 ```
 
 ---
@@ -194,15 +192,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Boot["SpringApplication.run"] --> Ctx["ServletWebServerApplicationContext"]
+    Ctx --> Tom["Embedded Tomcat / Jetty"]
+    Tom --> Disp["DispatcherServlet"]
+    Disp --> Ctl["Controllers"]
 ```
 
 ---
@@ -216,9 +210,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Ex["Exception in controller"] --> EH["@ExceptionHandler: local to controller"]
+    Ex --> CA["@ControllerAdvice: global handler"]
+    CA --> Resp["Uniform error response (ProblemDetail)"]
 ```
 
 ---
@@ -234,8 +228,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    App["Spring Boot app"] --> Role["IAM role (no keys)"]
+    Role --> S3["S3 (SDK)"]
+    App --> RDS["Aurora via IAM auth / Secrets Manager"]
+    Cfg["Spring Cloud AWS + profiles"] -.-> App
 ```

@@ -28,10 +28,9 @@ Deep-dive explanations, 60-second verbal scripts, MVCC internals, SQL execution 
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    W["Writer creates new row version (xmin)"] --> V["Old version kept"]
+    R["Reader sees snapshot: no read locks"] --> V
+    Vac["VACUUM removes dead tuples"] -.-> V
 ```
 
 ---
@@ -48,10 +47,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    RC["READ COMMITTED (default): new snapshot per statement"] --> RR["REPEATABLE READ: snapshot per tx"]
+    RR --> SR["SERIALIZABLE: SSI detects conflicts, may abort"]
 ```
 
 ---
@@ -72,10 +69,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    PK["Primary key: unique + NOT NULL, one per table"] --> Id["Row identity"]
+    UK["Unique key: many allowed, NULLs allowed"] --> Trap["Multiple NULLs OK in PostgreSQL"]
 ```
 
 ---
@@ -94,9 +89,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
-    JVM --> Data["Transactional Core / Kafka"]
-    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+    I["INNER: matches only"] --> L["LEFT: all left + matches"]
+    L --> R["RIGHT: all right + matches"]
+    R --> F["FULL: everything"]
+    F --> C["CROSS: Cartesian product"]
 ```
 
 ---
@@ -147,10 +143,9 @@ ORDER BY d.dept_id ASC, e.emp_id ASC;
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Left["orders"] --> RJ["RIGHT OUTER JOIN customers"]
+    Right["customers"] --> RJ
+    RJ --> Out["All customers, NULL order columns if none"]
 ```
 
 ---
@@ -167,11 +162,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    SQL["SQL"] --> Parse["Parser"]
+    Parse --> Plan["Planner: cost-based choice"]
+    Plan --> Ex["Executor: scans, joins, sorts"]
 ```
 
 ---
@@ -198,8 +192,6 @@ GROUP BY d.dept_name;
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    E["EXPLAIN: estimated plan only"] --> X["Safe, no execution"]
+    EA["EXPLAIN ANALYZE: runs query, real time + rows"] --> Y["Compare estimates vs actual"]
 ```

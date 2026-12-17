@@ -37,20 +37,9 @@ Think of a traffic light. It is allowed to be Red, Yellow, or Green. Sealed clas
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    S["sealed interface Event permits A, B, C"] --> Sw["switch is exhaustive"]
+    Sw --> Safe["Compiler flags missing cases"]
 ```
 
 ---
@@ -111,8 +100,9 @@ Optional<String> city = Optional.of(user)
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    M["map: T -> R"] --> One["Stream<R>"]
+    F["flatMap: T -> Stream<R>"] --> Flat["Flattened Stream<R>"]
+    Opt["Optional.flatMap avoids Optional<Optional<T>>"] -.-> F
 ```
 
 ---
@@ -129,11 +119,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Ser["Serial"] --> Par["Parallel: throughput"]
+    Par --> G1["G1: balanced default"]
+    G1 --> Z["ZGC: ultra-low pause"]
 ```
 
 ---
@@ -153,12 +142,8 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Var["var list = new ArrayList<String>()"] --> OK["Good when type is obvious"]
+    Var --> Bad["Avoid with unclear initializers or public APIs"]
 ```
 
 ---
@@ -174,12 +159,8 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    AL["ArrayList: fast, not thread-safe"] --> U1["Single thread / confined"]
+    COW["CopyOnWriteArrayList: copy per write, safe iteration"] --> U2["Read-heavy listeners"]
 ```
 
 ---
@@ -205,9 +186,10 @@ public CompletableFuture<UserProfileResponse> fetchUserProfileAsync(String userI
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    S["supplyAsync(task, executor)"] --> T1["thenApply"]
+    T1 --> C["thenCombine other future"]
+    C --> E["exceptionally / handle"]
+    E --> J["join / get at the edge"]
 ```
 
 ---
@@ -233,9 +215,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Obj["Object o"] --> Sw["switch (o)"]
+    Sw --> A["case Integer i when i > 0"]
+    Sw --> B["case String s"]
+    Sw --> C["case null / default"]
 ```
 
 
@@ -261,9 +244,8 @@ String jsonPayload = """
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Old["String concat + escapes"] --> Messy["Hard to read"]
+    TB["Text block triple quotes"] --> Clean["Readable JSON / SQL / XML"]
 ```
 
 
@@ -283,10 +265,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Imm["Immutability"] --> R1["final class + final fields"]
+    Imm --> R2["No setters, defensive copies"]
+    Imm --> R3["Records / List.copyOf"]
+    R1 --> Safe["Thread-safe by design"]
 ```

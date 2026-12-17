@@ -78,11 +78,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Ld["Loading: bytes to Class"] --> Lk["Linking: verify, prepare, resolve"]
+    Lk --> In["Initialization: static init"]
+    In --> Use["Use"]
 ```
 
 ---
@@ -98,11 +96,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Serial["Serial: single thread, small heaps"] --> S["Simple"]
+    G1["G1: regions, pause target, default"] --> Bal["Balanced"]
+    ZGC["ZGC: concurrent, sub-ms pauses, huge heaps"] --> Low["Low latency"]
 ```
 
 ---
@@ -118,11 +115,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Old["Old gen full"] --> FG["Full GC"]
+    Meta["Metaspace limit"] --> FG
+    Sys["System.gc()"] --> FG
+    Prom["Promotion failure / humongous alloc"] --> FG
 ```
 
 ---
@@ -142,11 +139,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Mon["Old gen grows after every GC"] --> Dump["Heap dump"]
+    Dump --> MAT["Dominator tree"]
+    MAT --> Root["GC root path of leaked objects"]
+    Root --> Fix["Fix: close, remove listener, bound cache"]
 ```
 
 ---
@@ -167,11 +164,10 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Cap["jcmd GC.heap_dump / HeapDumpOnOutOfMemoryError"] --> File[".hprof"]
+    File --> MAT["Eclipse MAT"]
+    MAT --> Lk["Leak suspects + retained size"]
 ```
 
 ---
@@ -189,11 +185,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Int["Interpreter (tier 0)"] --> C1["C1: quick compile, profiling"]
+    C1 --> C2["C2: heavy optimizations for hot code"]
+    C2 --> Deopt["Deoptimize if assumptions break"]
 ```
 
 ---
@@ -250,10 +244,11 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    OOM["OutOfMemoryError"] --> Msg{"Message"}
+    Msg -->|"Java heap space"| H["Leak or undersized heap"]
+    Msg -->|"Metaspace"| M["Class loader leak"]
+    Msg -->|"unable to create native thread"| T["Thread explosion / ulimit"]
+    Msg -->|"GC overhead limit"| G["Constant GC with no progress"]
 ```
 
 ---
@@ -276,8 +271,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Top["top -H: hot thread id"] --> Hex["Convert tid to hex"]
+    Hex --> JS["jstack: find nid"]
+    JS --> Code["Hot code path"]
+    Code --> GCchk["Also check GC activity"]
 ```
 
 ---
@@ -294,9 +291,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    JC["jcmd / jps"] --> A["Process info"]
+    JS["jstack"] --> B["Thread dumps"]
+    JM["jmap / MAT"] --> C["Heap analysis"]
+    JF["JFR + async-profiler"] --> D["Low-overhead profiling"]
+    GCL["GC logs"] --> E["Pause analysis"]
 ```
