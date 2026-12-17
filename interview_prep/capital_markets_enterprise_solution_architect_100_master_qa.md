@@ -200,9 +200,10 @@ public class OrderFlyweight {
 
 ```mermaid
 flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+    Alloc["Hot path allocates objects"] --> GC["GC pause spikes tail latency"]
+    Fix1["Object pooling + primitive arrays"] --> Calm["Near-zero allocation on hot path"]
+    Fix2["Generational ZGC / pre-touched heap, pinned cores"] --> Calm
+    Calm --> Lat["Stable p99.9 for matching engine"]
 ```
 
 ---
@@ -276,9 +277,11 @@ public class OrderDisruptorEngine {
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    P["Producers"] --> RB["Disruptor ring buffer (pre-allocated)"]
+    RB --> C1["Journal handler"]
+    RB --> C2["Risk handler"]
+    RB --> C3["Match handler"]
+    Seq["Single-writer sequence, no locks, padded cache lines"] -.-> RB
 ```
 
 ---
@@ -398,11 +401,11 @@ public void reservePosition(String accountId, String ccy, double notional) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+flowchart TD
+    Q{"Conflict probability?"} -->|"Low: allocations spread across accounts"| OCC["Optimistic: version check, retry"]
+    Q -->|"High: credit limit on hot counterparty"| PES["Pessimistic: SELECT FOR UPDATE, short tx"]
+    OCC --> Cost["Failed update = retry cost"]
+    PES --> Cost2["Contention + deadlock ordering"]
 ```
 
 ---
@@ -465,10 +468,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Json["JSON / FpML XML: verbose, CPU heavy"] -.->|"Avoid on hot path"| X["Replace"]
+    SBE["SBE: zero-copy, fixed offsets, ns decode"] --> Feed["Exchange feeds + order entry"]
+    Avro["Avro + Schema Registry"] --> Bus["Kafka event bus"]
+    Pb["Protobuf"] --> Rpc["Sync gRPC contracts"]
 ```
 
 ---
@@ -530,9 +533,13 @@ public class TriangularArbitrageCEP {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    Ord["Order stream"] --> CEP["CEP engine: sliding time windows + state"]
+    CEP --> R1["Fat-finger check"]
+    CEP --> R2["Wash-sale pattern"]
+    CEP --> R3["Cumulative exposure"]
+    R1 --> Dec["Accept / reject in microseconds"]
+    R2 --> Dec
+    R3 --> Dec
 ```
 
 ---
@@ -591,9 +598,10 @@ public class PaddedSequenceCounter {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    T1["Thread 1 writes counter A"] --> Line["Same 64-byte line"]
+    T2["Thread 2 writes counter B"] --> Line
+    Line --> Bounce["NUMA cross-socket cache bouncing"]
+    Fix["@Contended padding + thread affinity per NUMA node"] --> Fast["Linear scaling"]
 ```
 
 ---
@@ -739,9 +747,10 @@ public class FixChannelInitializer extends ChannelInitializer<SocketChannel> {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Cli["Institutional client (FIX)"] -->|"PrivateLink"| NLB["NLB L4 TCP pass-through"]
+    NLB --> GW["Netty FIX gateways on EKS (SR-IOV, c6in)"]
+    GW -->|"mTLS + CloudHSM keys"| Core["Order core (in-memory buffers)"]
+    ALB["ALB adds 4-12 ms: avoided"] -.-> NLB
 ```
 
 ---
@@ -803,10 +812,11 @@ public class BoundedMarketRateCache {
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    Sym["Heap grows over days"] --> Gc["24/7 GC logs + JFR continuous recording"]
+    Gc --> Dump["Heap dump on threshold (jcmd)"]
+    Dump --> MAT["Dominator tree: leaking cache / listener"]
+    MAT --> Fix["Bound caches, remove listeners, rolling restart windows"]
+    Tune["ZGC / G1 pause goals tuned per service"] -.-> Gc
 ```
 
 ---
@@ -868,15 +878,12 @@ public class MultiRegionNetworkConstruct extends Construct {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    LD4["London LD4"] --> TGW["Transit Gateway inter-region peering"]
+    NY4["New York NY4"] --> TGW
+    TY3["Tokyo TY3"] --> TGW
+    DX["Direct Connect to exchanges / venues"] --> TGW
+    Local["Local-region execution, global state via async replication"] -.-> TGW
 ```
 
 ---
@@ -951,12 +958,11 @@ public class IdempotentTradeExecutionConsumer {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    ER["Execution report (maybe duplicate / out of order)"] --> Dedup["Dedup by ExecID"]
+    Dedup --> Seq{"Sequence = last + 1?"}
+    Seq -->|"Yes"| Apply["Apply to order state"]
+    Seq -->|"Gap"| Park["Park in reorder buffer, request resend"]
+    Apply --> Ack["Commit offset"]
 ```
 
 ---
@@ -1031,10 +1037,11 @@ end
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Order / quote"] --> Local["Local in-pod token bucket"]
+    Local --> Sync["Sync with Redis every 100 ms"]
+    Sync --> Lua["Redis Lua: burst + per-minute quota"]
+    Lua -->|"Breach"| R429["429 Retry-After + compliance alert"]
+    Lua -->|"OK"| ME["Matching engine"]
 ```
 
 ---
@@ -1172,15 +1179,12 @@ public class DisasterRecoveryFailoverService {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Users["Participants"] --> R53["Route 53 health-checked routing"]
+    R53 --> A["Region A (active)"]
+    R53 --> B["Region B (active)"]
+    A <-->|"Sync-ish replication: Aurora Global / DynamoDB global tables / Kafka MM2"| B
+    Fail["Region loss: ARC shifts traffic < 1 min, RPO=0 via quorum-acked writes"] -.-> R53
 ```
 
 ---
@@ -1267,10 +1271,11 @@ public class FxVwapStreamingEngine {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Ticks["80+ pairs ticks"] --> K["Kafka"]
+    K --> SS["Spark Structured Streaming"]
+    SS --> W["Tumbling 1s / 1m windows"]
+    W --> VWAP["VWAP = sum(price x qty) / sum(qty)"]
+    VWAP --> Sink["Delta / Redis for consumers"]
 ```
 
 ---
@@ -1336,11 +1341,10 @@ WHEN NOT MATCHED THEN
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Raw["Bronze: raw trades, immutable"] --> Clean["Silver: validated, deduped, conformed"]
+    Clean --> Gold["Gold: positions, exposures, regulatory marts"]
+    Gold --> Rep["MiFID II / Dodd-Frank reports"]
+    UC["Unity Catalog lineage + time travel audit"] -.-> Gold
 ```
 
 ---
@@ -1398,9 +1402,10 @@ public class StreamingEngineConfiguration {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Surge["Kafka rate +500%"] --> Lag["Spark falls behind"]
+    Lag --> BP["Backpressure: maxOffsetsPerTrigger, rate limit"]
+    BP --> Scale["Autoscale executors / shuffle partitions"]
+    Scale --> Rec["Lag drains, no worker starvation"]
 ```
 
 ---
@@ -1464,10 +1469,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Prod["Producer"] --> SR["Schema Registry: compatibility check"]
+    SR -->|"BACKWARD / FULL ok"| Reg["Register new version"]
+    SR -->|"Breaking"| Block["CI blocks deploy"]
+    Reg --> Cons["Consumers resolve by schema id"]
 ```
 
 ---
@@ -1545,11 +1550,10 @@ public class LateTradeEventAggregator {
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Ev["Late / out-of-order trade events"] --> WM["Watermark = max event time - 10 min"]
+    WM --> Win["Window accepts events within watermark"]
+    Win --> Dd["dropDuplicates(trade_id) within watermark"]
+    Dd --> Out["Correct aggregates + bounded state"]
 ```
 
 ---
@@ -1625,11 +1629,12 @@ public class DistributedMonteCarloVaR {
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Port["Portfolio positions"] --> Hist["Historical VaR: replay 500 days of returns"]
+    Port --> MC["Monte Carlo VaR: 100k simulated paths"]
+    Hist --> Pct["99% percentile loss"]
+    MC --> Pct
+    Pct --> Dash["Risk dashboard + limit alerts"]
+    Spark["Databricks cluster fan-out, GPU / Photon"] -.-> MC
 ```
 
 ---
@@ -1684,11 +1689,11 @@ FROM STREAM(LIVE.bronze_trades);
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    In["DLT pipeline"] --> E1["EXPECT lei IS NOT NULL (drop)"]
+    In --> E2["EXPECT price > 0 (fail)"]
+    E1 --> Gold["Reg-ready table"]
+    E2 --> Gold
+    Gold --> Met["Quality metrics event log"]
 ```
 
 ---
@@ -1748,12 +1753,11 @@ public class TradeArchiveAutoLoader {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+flowchart TD
+    Q{"Ingest style"} -->|"Files landing in S3"| AL["Auto Loader (cloudFiles): incremental, schema evolution"]
+    Q -->|"Direct streams, low latency"| SS["Structured Streaming from Kafka"]
+    AL --> Delta[("Delta bronze")]
+    SS --> Delta
 ```
 
 ---
@@ -1806,10 +1810,11 @@ SET ROW FILTER filter_trader_desk ON (desk_id);
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Src["Front-office source"] --> Br["Bronze"]
+    Br --> Si["Silver"]
+    Si --> Go["Gold"]
+    Go --> Rep["Regulatory report field"]
+    UC["Unity Catalog column-level lineage"] -.->|"Traceable end to end (BCBS 239)"| Rep
 ```
 
 ---
@@ -1883,11 +1888,11 @@ public class OptimizedTradeReconciliationJoin {
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Skew["EUR/USD holds 80% of rows"] --> SMJ["Sort-merge join: one huge task"]
+    Small["Small dimension table"] --> BHJ["Broadcast hash join: no shuffle"]
+    Skew --> Salt["Salting + AQE skew join"]
+    BHJ --> Fast["Balanced, fast"]
+    Salt --> Fast
 ```
 
 ---
@@ -1946,10 +1951,9 @@ ZORDER BY (counterpartyLei, assetClass, bookId);
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Q["Query: date, counterparty, asset class"] --> Prune["Partition by trade_date: prune days"]
+    Prune --> ZO["Z-order by counterparty, instrument: data skipping"]
+    ZO --> Read["Read few files"]
 ```
 
 ---
@@ -2021,11 +2025,10 @@ public class BilateralCvaEngine {
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Pos["Netting sets + exposures"] --> Sim["Spark Monte Carlo exposure profiles"]
+    Sim --> CVA["CVA = sum of discounted expected exposure x PD x LGD"]
+    CVA --> IM["Initial margin (SIMM) calc"]
+    IM --> Out["Desk + collateral systems"]
 ```
 
 ---
@@ -2096,12 +2099,9 @@ public class ExactlyOnceLakehousePipeline {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    K["Kafka (transactional producer)"] --> SS["Structured Streaming with checkpoint"]
+    SS --> D["Delta sink: idempotent writes (txnAppId + version)"]
+    D --> EOS["Replay after failure writes same batch once"]
 ```
 
 ---
@@ -2162,11 +2162,11 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Ora[("Oracle / Aurora")] --> Log["Redo / WAL"]
+    Log --> Deb["Debezium on MSK Connect"]
+    Deb --> K["Kafka"]
+    K --> DLT["Databricks: MERGE into Delta (apply changes)"]
+    Poll["SQL polling: load + missed deletes"] -.->|"Avoided"| Ora
 ```
 
 ---
@@ -2241,11 +2241,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "lakehouse_lifecycle" {
 
 ```mermaid
 flowchart LR
-    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
-    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
-    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
-    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
-    Act2 --> SLO
+    Cost["Lakehouse spend"] --> Spot["Spot workers + on-demand driver"]
+    Cost --> Ph["Photon engine: faster = fewer DBUs"]
+    Cost --> Tier["S3 lifecycle: IA, Glacier"]
+    Cost --> Auto["Auto-terminate + cluster policies + tags"]
 ```
 
 ---
@@ -2320,9 +2319,10 @@ public class SpoofingDetectionEngine {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    Ord["Order events"] --> Feat["Features: cancel ratio, layering depth, time-to-cancel"]
+    Feat --> ML["Spark ML anomaly / classifier"]
+    ML --> Score["Alert score"]
+    Score --> Case["Case management + STOR workflow"]
 ```
 
 ---
@@ -2397,9 +2397,11 @@ fs.publish_table(
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Hist["Historical ticks (Delta)"] --> Off["Offline store: point-in-time joins"]
+    Live["Streaming ticks"] --> On["Online store (Redis / DynamoDB)"]
+    Def["Single feature definitions"] --> Off
+    Def --> On
+    On --> Mod["Model inference: no train/serve skew"]
 ```
 
 ---
@@ -2467,15 +2469,11 @@ public class ResilientStreamManager {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Crash["Worker crashes mid state write"] --> Cp["Checkpoint corrupt?"]
+    Cp --> Rest["Restore last good checkpoint (versioned in S3)"]
+    Rest --> Replay["Replay from Kafka offsets (idempotent sink)"]
+    Replay --> Ok["State consistent"]
 ```
 
 ---
@@ -2542,11 +2540,10 @@ public class AnalyticalGreeksConsumer {
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Lake[("Gold tables")] --> Pub["Publish: Kafka topic or feature API"]
+    Pub --> Cache["Redis / Aurora serving store"]
+    Svc["Microservice"] -->|"ms reads"| Cache
+    Svc -.->|"Never query Databricks per request"| Lake
 ```
 
 ---
@@ -2616,11 +2613,10 @@ public class MultilateralNettingEngine {
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Trades["FX trades by counterparty"] --> Net["Multilateral netting"]
+    Net --> Liq["Liquidity optimizer: order legs by currency cut-offs"]
+    Liq --> PvP["CLS PvP where eligible (Herstatt risk removed)"]
+    Liq --> Fund["Funding / swap plan"]
 ```
 
 ---
@@ -2740,10 +2736,10 @@ PROPERTIES
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Tax["Topic: env.domain.subdomain.event.v1"] --> Key["Key = instrument / account id"]
+    Key --> Part["Same partition: ordered per instrument"]
+    Part --> Scale["Partitions sized for consumer parallelism"]
+    Order["Global order not guaranteed: design per-key"] -.-> Key
 ```
 
 ---
@@ -2831,11 +2827,10 @@ public class TradeBookingService {
 
 ```mermaid
 flowchart LR
-    Svc["Microservice"] -->|"Single ACID TX:
-INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
-    PG -->|"Replication Slot"| Deb["Debezium CDC Connector"]
-    Deb -->|"At-Least-Once Publish"| Kafka["Apache Kafka Topic"]
-    Kafka --> Cons["Idempotent Consumer (processed_events PK)"]
+    Tx["Aurora tx: trade row + outbox row"] --> WAL["WAL"]
+    WAL --> Deb["Debezium Outbox Router"]
+    Deb --> K["Kafka topic"]
+    K --> Con["Consumers dedupe by event id"]
 ```
 
 ---
@@ -2905,13 +2900,16 @@ public class ExactlyOnceAllocationEngine {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant P as Producer
+    participant TC as Txn coordinator
+    participant K as Kafka
+    participant C as Consumer (read_committed)
+    P->>TC: initTransactions (transactional.id, epoch)
+    P->>K: send allocated trade + sendOffsets
+    P->>TC: commit
+    TC->>K: write commit markers
+    K-->>C: visible atomically
 ```
 
 ---
@@ -2996,20 +2994,10 @@ public class TradeSettlementWorkflowImpl implements TradeSettlementWorkflow {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Ch["Choreography: events between stages"] --> P1["Simple, hard to track long settlement"]
+    Or["Orchestrator: allocation -> credit -> book -> collateral -> clearing -> SWIFT"] --> P2["Central state, compensations, audit"]
+    Pick["Settlement chain: orchestrate"] -.-> Or
 ```
 
 ---
@@ -3084,12 +3072,11 @@ public class KafkaRetryConfiguration {
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Main["trades topic"] -->|"fail"| R1["retry-5s"]
+    R1 --> R2["retry-1m"]
+    R2 --> DLT["DLT (quarantine poison pill)"]
+    DLT --> Ops["Ops console: inspect, fix, redrive"]
+    Main --> Flow["Partition keeps moving"]
 ```
 
 ---
@@ -3163,10 +3150,11 @@ public class AccountPositionAggregate {
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Cmd["Trade command"] --> Ev["Events: Bought +100, Sold -50 (immutable)"]
+    Ev --> Store[("Event store")]
+    Store --> Proj["Projection: current position"]
+    Store --> Aud["Audit replay at any date"]
+    Q["Queries"] --> Proj
 ```
 
 ---
@@ -3233,10 +3221,10 @@ jobs:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    New["v2 schema (additive)"] --> Dual["Dual-publish v1 + v2 topics"]
+    Dual --> Can["Canary consumers on v2"]
+    Can --> Mig["Migrate consumers gradually"]
+    Mig --> Ret["Retire v1"]
 ```
 
 ---
@@ -3317,9 +3305,10 @@ class SafePositionLock {
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    Req["Request"] --> VT["Virtual thread (cheap)"]
+    VT -->|"Blocking I/O parks"| Car["Few carriers"]
+    Plat["Platform threads: 1 MB stack, cap about 2,000"] -.->|"Replace"| VT
+    Pin["Avoid synchronized blocking (pinning)"] -.-> VT
 ```
 
 ---
@@ -3390,10 +3379,10 @@ message MarketQuote {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+flowchart TD
+    Q{"Interaction"} -->|"Sync, low latency, internal"| G["gRPC / HTTP2 + Protobuf"]
+    Q -->|"External / public, cacheable"| R["REST / HTTP1.1 JSON"]
+    Q -->|"Decoupled, fan-out, replay"| K["Kafka events"]
 ```
 
 ---
@@ -3486,9 +3475,10 @@ components:
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Spec["OpenAPI 3 contract first"] --> Rev["ARB + consumer review"]
+    Rev --> Gen["Generate stubs + clients"]
+    Gen --> CT["Contract tests in CI"]
+    Spec --> ICD["ICD document for Murex / Calypso integrations"]
 ```
 
 ---
@@ -3551,22 +3541,11 @@ spec:
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    Pod1["Service A"] -->|"mTLS (SPIFFE)"| Pod2["Service B"]
+    Cl["Client"] --> IdP["OAuth2 / OIDC JWT"]
+    Pod1 -->|"PrivateLink only"| Ext["Partner / AWS services"]
+    CHSM["CloudHSM: keys for signing"] -.-> Pod1
 ```
 
 ---
@@ -3637,12 +3616,10 @@ public class CloudHsmTradeSigner {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+flowchart TD
+    Q{"Signature requirement"} -->|"Standard encryption, envelope keys"| KMS["AWS KMS (FIPS 140-2 L3 HSMs, multi-tenant)"]
+    Q -->|"SWIFT / FIX signing, dedicated single-tenant, customer-controlled"| HSM["CloudHSM (FIPS 140-2 L3, PKCS#11)"]
+    HSM --> Own["You manage cluster + HA"]
 ```
 
 ---
@@ -3696,14 +3673,11 @@ CREATE POLICY tenant_isolation_policy ON public.trades
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    A["Shared DB + RLS"] --> A1["Cheapest, strong policy discipline"]
+    B["Schema per tenant"] --> B1["Balanced, migration complexity"]
+    C["AWS account per tenant"] --> C1["Strongest isolation, highest cost + ops"]
+    Tier["Tier by client sensitivity + price"] -.-> C1
 ```
 
 ---
@@ -3834,12 +3808,12 @@ public class ExternalCreditRiskClient {
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Call["Call"] --> BH["Bulkhead"]
+    BH --> TL["Time limiter"]
+    TL --> CB["Adaptive circuit breaker"]
+    CB --> Dep["Clearinghouse / rating API"]
+    CB -->|"Open"| Fb["Fallback: cached rating / conservative limit"]
 ```
 
 ---
@@ -3923,10 +3897,10 @@ public class DualTierMarketDataCache {
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Svc["Service"] --> L1["Caffeine (tick sizes, calendars)"]
+    L1 -->|"miss"| L2["ElastiCache Redis cluster (Multi-AZ)"]
+    L2 -->|"miss"| DB[("Aurora reference data")]
+    Inv["Reference-data change event -> pub/sub invalidation"] -.-> L1
 ```
 
 ---
@@ -3982,10 +3956,11 @@ WHERE p.account_id = u.account_id
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Alloc["Allocation threads"] --> Row["Same position row"]
+    Row --> Lock["Row-lock contention"]
+    Fix1["Order updates by account id (no deadlocks)"] --> Fast["Fewer waits"]
+    Fix2["Batch allocate + SKIP LOCKED partitions"] --> Fast
+    Fix3["Aurora Serverless v2 ACU scaling for bursts"] -.-> Fast
 ```
 
 ---
@@ -4062,10 +4037,12 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Git["Git manifest change"] --> Argo["Argo CD sync"]
+    Argo --> Roll["Argo Rollouts"]
+    Roll --> BG["Blue-green: preview service + instant switch"]
+    Roll --> Can["Canary 5% -> 25% -> 100%"]
+    An["Prometheus analysis: errors, p99, in-flight drops"] --> Abort["Auto rollback"]
+    Roll --> An
 ```
 
 ---
@@ -4208,10 +4185,11 @@ public class OpenTelemetryKafkaPropagator {
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Order["Order crosses 8 services + Kafka"] --> OTel["OTel SDK: trace context in headers"]
+    OTel --> Col["Collector"]
+    Col --> Xray["X-Ray / Tempo"]
+    Col --> CW["CloudWatch metrics"]
+    Xray --> Graf["Grafana: trace -> logs -> metrics"]
 ```
 
 ---
@@ -4288,10 +4266,12 @@ public class RealTimePnlCalculator {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Fills["Fill events"] --> K["Kafka (key = account)"]
+    K --> Agg["Streaming aggregator: realized PnL"]
+    Px["Market price ticks"] --> Mark["Mark-to-market: unrealized PnL"]
+    Agg --> Redis[("Redis: position + PnL")]
+    Mark --> Redis
+    Redis --> UI["Desk dashboards"]
 ```
 
 ---
@@ -4357,13 +4337,11 @@ public class MarketDataWebSocketHandler implements WebSocketHandler {
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    Mkt["Market data bus"] --> Fan["Fan-out gateway on EKS"]
+    Fan --> Conf["Conflation per symbol"]
+    Conf --> WS["WebSocket / SSE nodes"]
+    WS --> Scr["Trading screens"]
+    Slow["Slow client: bounded buffer, drop old ticks"] -.-> WS
 ```
 
 ---
@@ -4433,15 +4411,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    H["Hypothesis: failover < 60 s, RPO=0"] --> FIS["AWS FIS: kill AZ / region, inject latency"]
+    FIS --> Stop["Stop condition: CloudWatch alarm"]
+    FIS --> Obs["Observe SLOs + replay audit"]
+    Obs --> Evid["Regulator-ready evidence"]
 ```
 
 ---
@@ -4582,11 +4556,10 @@ public class CdmTradeLifecycleService {
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Trade["Trade"] --> Cdm["ISDA CDM model: product, party, event"]
+    Cdm --> Json["JSON schema events (versioned)"]
+    Json --> Cp["Both counterparties share same representation"]
+    Cp --> Auto["Automated lifecycle + confirmations"]
 ```
 
 ---
@@ -4682,9 +4655,11 @@ public class TradeAllocationEngine {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    Block["Block trade $500M"] --> Split["Split by allocation instructions"]
+    Split --> Avg["Average price per fill"]
+    Avg --> Map["Map to sub-accounts"]
+    Map --> Conf["Confirm + affirm per account"]
+    Rounding["Rounding residual to a designated account"] -.-> Split
 ```
 
 ---
@@ -4757,9 +4732,13 @@ public class ConfirmationMatchingEngine {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    Exec["Trade executed"] --> MT["SWIFT MT300 / MT304"]
+    Exec --> MX["ISO 20022 MX"]
+    Exec --> Fix["FIX confirmation"]
+    MT --> Match["Matching + affirmation"]
+    MX --> Match
+    Fix --> Match
+    Match --> Settle["Clearing + settlement"]
 ```
 
 ---
@@ -4826,12 +4805,15 @@ public class CentralClearingGateway {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+sequenceDiagram
+    participant D as Dealer
+    participant CM as Clearing member
+    participant CCP as CCP (LCH / CME)
+    D->>CM: Submit swap for clearing
+    CM->>CCP: Novation request
+    CCP-->>CM: Accepted (CCP becomes counterparty)
+    CCP-->>D: Cleared trade ID
+    Note over CCP: Daily margin calls follow
 ```
 
 ---
@@ -4904,11 +4886,11 @@ public class ClsNettingEngine {
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    A["Bank A pays EUR"] --> CLS["CLS: payment-versus-payment"]
+    B["Bank B pays USD"] --> CLS
+    CLS --> Both{"Both legs funded?"}
+    Both -->|"Yes"| Settle["Settle simultaneously"]
+    Both -->|"No"| Hold["Hold both, no Herstatt risk"]
 ```
 
 ---
@@ -4976,11 +4958,12 @@ public class FrontToBackReconService {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    FO["Front office"] --> Rec["Reconciliation engine"]
+    MO["Middle office"] --> Rec
+    BO["Back office / ledger"] --> Rec
+    Rec --> Br{"Break?"}
+    Br -->|"Yes: price, qty, as-of date"| Case["Break queue + ageing + auto-match rules"]
+    Br -->|"No"| OK["Matched"]
 ```
 
 ---
@@ -5044,11 +5027,11 @@ public class MifirTransactionReport {
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Trade["Executed trade"] --> Clk["Clock sync (PTP, 100 us RTS 25)"]
+    Clk --> Enr["Enrich: LEI, ISIN, MIC, 65 fields"]
+    Enr --> Val["Validate"]
+    Val --> ARM["Send to ARM by T+1 (RTS 22)"]
+    ARM --> Ack["ACK / NACK handling"]
 ```
 
 ---
@@ -5131,11 +5114,10 @@ public class Part43PublicReportingService {
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Swap["Swap executed"] --> P43["Part 43: real-time public tape (price, delayed size caps)"]
+    Swap --> P45["Part 45: full SDR report (T+1)"]
+    P43 --> SDR1["SDR public dissemination"]
+    P45 --> SDR2["Swap Data Repository"]
 ```
 
 ---
@@ -5202,11 +5184,10 @@ public class UtiGeneratorService {
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Trade["Trade"] --> UTI["Generate UTI (LEI + unique string, agreed with counterparty)"]
+    UTI --> Rep["EMIR Refit report: 203 fields"]
+    Rep --> TR["Trade repository"]
+    Rec["Pairing / reconciliation with counterparty"] -.-> TR
 ```
 
 ---
@@ -5282,12 +5263,14 @@ public class TradeAggregate {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+stateDiagram-v2
+    [*] --> Active
+    Active --> Amended: amendment event
+    Active --> PartTerm: partial termination
+    Active --> Novated: novation
+    Active --> Compressed: compression
+    Active --> Terminated: full unwind
+    Amended --> Active
 ```
 
 ---
@@ -5372,13 +5355,11 @@ public class CollateralOptimizer {
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    Pos["Exposure + CSA terms"] --> Calc["Margin calc: VM + IM"]
+    Calc --> Call["Margin call"]
+    Inv["Eligible collateral inventory"] --> Opt["Optimizer: cheapest-to-deliver"]
+    Opt --> Call
+    Call --> Move["Settle collateral"]
 ```
 
 ---
@@ -5455,9 +5436,11 @@ public class PreTradeCreditCheckService {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    Order["Order"] --> Pre["Pre-trade check (in-memory limit cache)"]
+    Pre --> Hub{"Limit remaining?"}
+    Hub -->|"Yes"| Res["Reserve across liquidity hubs, async reconcile"]
+    Hub -->|"No"| Rej["Reject"]
+    Res --> Rel["Release on fill / cancel"]
 ```
 
 ---
@@ -5528,9 +5511,10 @@ public class FrontRunningSurveillancePipeline {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    Orders["Orders + news / restricted lists"] --> Feat["Pattern features: pre-announcement trading, front-running"]
+    Feat --> Rules["Rules + ML scoring"]
+    Rules --> Alert["Alert"]
+    Alert --> Review["Compliance review -> STOR filing"]
 ```
 
 ---
@@ -5600,9 +5584,10 @@ public class OffMarketPriceSurveillanceService {
 
 ```mermaid
 flowchart LR
-    Pre["Pre-Trade Risk & Credit Limit Check (< 1ms RAM)"] -->|"Pass"| Exec["Trade Executed / Block Split Allocated"]
-    Exec -->|"Canonical ISO 20022 / FIX"| Conf["Matching & Affirmation (MT300 / pacs.008)"]
-    Exec -->|"Async Kafka Stream"| Surv["MAR / Wash-Trade Surveillance & Audit"]
+    MSK["Trade stream on MSK"] --> Join["Match same account / beneficial owner buy + sell in window"]
+    Join --> Px["Price vs reference: off-market check"]
+    Px --> Alert["Wash-trade alert"]
+    Alert --> Case["Case + evidence package"]
 ```
 
 ---
@@ -5655,10 +5640,10 @@ We will migrate our primary event backbone to Amazon Managed Streaming for Apach
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Need["Technology choice"] --> ADR["ADR: context, options, decision, consequences"]
+    ADR --> Rev["ARB review"]
+    Rev --> Reg["Decision register in Git"]
+    Reg --> Aud["Audit trail for regulators"]
 ```
 
 ---
@@ -5700,10 +5685,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Prop["Design proposal"] --> Gate1["Gate 1: concept"]
+    Gate1 --> Gate2["Gate 2: design assurance (security, resilience, data)"]
+    Gate2 --> Gate3["Gate 3: pre-production readiness"]
+    Gate3 --> Live["Go-live"]
+    Waiver["Time-boxed waivers with owners"] -.-> Gate2
 ```
 
 ---
@@ -5774,9 +5760,11 @@ static_resources:
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Mono["Legacy C++ / Java EE monolith"] --> Fac["Strangler facade"]
+    Fac -->|"old"| Mono
+    Fac -->|"new"| Svc["New service"]
+    CDC["CDC keeps data in sync"] --> Svc
+    Svc --> Ret["Retire slice, reconcile parallel run"]
 ```
 
 ---
@@ -5896,10 +5884,10 @@ spec:
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Contract["Client SLA: 99.99%, p99 < 5 ms order ack"] --> SLO["Internal SLO (tighter)"]
+    SLO --> SLI["SLIs: ack latency, availability, order loss = 0"]
+    SLI --> Bud["Error budget + penalties"]
+    Bud --> Rep["Monthly SLA report"]
 ```
 
 ---
@@ -5971,15 +5959,12 @@ public class TradeRegionPartitionRouter {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Orders["Orders"] --> Part["Partition by instrument / account: single writer region per key"]
+    Part --> R1["Region A owns set X"]
+    Part --> R2["Region B owns set Y"]
+    R1 <-->|"Synchronous quorum commit for RPO=0"| R2
+    Phys["Speed of light: sync cross-region adds RTT"] -.-> R1
 ```
 
 ---
@@ -6040,10 +6025,11 @@ technology_radar:
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    ERA["Enterprise reference architecture"] --> Pr["Principles + standards"]
+    ERA --> Pat["Approved patterns: event bus, API, data"]
+    ERA --> Tech["Tech radar: adopt / trial / hold"]
+    ERA --> Road["Roadmap + governance cadence"]
 ```
 
 ---
@@ -6102,10 +6088,10 @@ tasks.register('verifyLicenseCompliance') {
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    Build["CI build"] --> SBOM["CycloneDX SBOM"]
+    SBOM --> DT["Dependency-Track: match CVEs"]
+    DT --> Pol["Policy: block critical, SLA to patch"]
+    Pol --> Inc["Log4Shell-style blast radius query in minutes"]
 ```
 
 ---
@@ -6171,9 +6157,11 @@ Compute Calculations (AWS EKS):
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    TPS["50,000 trades/s peak"] --> Msg["x 5 messages per trade = 250k msg/s"]
+    Msg --> BW["x 1 KB = 250 MB/s"]
+    BW --> Part["Kafka partitions at 10 MB/s each = 25+ (plan 64)"]
+    TPS --> Store["x 86,400 x 1 KB x replicas = daily storage"]
+    Part --> Nodes["Broker + consumer node counts with N+2"]
 ```
 
 ---
@@ -6238,14 +6226,11 @@ resource "aws_msk_cluster" "trading_event_bus" {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    Spend["Multi-tenant spend"] --> Tag["Tenant + desk tags"]
+    Tag --> Show["Showback / chargeback"]
+    Spend --> Opt["Savings Plans, Spot for analytics, tiering"]
+    Spend --> Gu["Budgets + anomaly alerts"]
 ```
 
 
@@ -6402,10 +6387,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    FO["Front office: speed"] --> Align["Shared quality-attribute scorecard"]
+    RO["Risk: controls"] --> Align
+    Co["Compliance: auditability"] --> Align
+    Align --> Dec["Decision with explicit trade-offs"]
+    Dec --> Cad["Regular forum + ADRs"]
 ```
 
 ---
@@ -6463,9 +6449,10 @@ technical_debt_agreement:
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Urg["Time-to-market pressure"] --> Opt["Options: full, thin-slice compliant, time-boxed waiver"]
+    Opt --> Risk["Quantify risk + exposure"]
+    Risk --> Dec["Decide with sponsor + CISO / ARB"]
+    Dec --> Debt["Waiver with expiry date + remediation plan"]
 ```
 
 ---
@@ -6621,9 +6608,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    P0["P0 during live trading"] --> Cmd["Incident commander + roles"]
+    Cmd --> Mit["Mitigate first: failover / rollback"]
+    Mit --> Comm["Stakeholder comms cadence"]
+    Comm --> PM["Blameless post-mortem"]
+    PM --> Act["Preventive actions tracked to done"]
 ```
 
 ---
@@ -6671,9 +6660,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Architecture Vision & Domain Events"] -->|"Strangler Fig + Build vs Buy Matrix"| Design["Event-Driven Core (Kafka + Bounded Services)"]
-    Design -->|"Paved Road Templates"| Exec["Incrementally Migrate & Measure SLOs"]
+flowchart TD
+    Q{"Differentiating for the desk?"} -->|"Yes: alpha / latency edge"| Build["Build"]
+    Q -->|"No: commodity (clearing, market data)"| Buy["Buy COTS"]
+    Q -->|"Partial"| Partner["Partner / integrate"]
+    Build --> TCO["TCO, talent, exit cost"]
+    Buy --> TCO
+    Partner --> TCO
 ```
 
 ---
@@ -6751,9 +6744,10 @@ public class BloombergMarketDataAclAdapter {
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    Ven["Bloomberg / Refinitiv / Murex / Calypso"] --> SLA["Contractual SLAs + exit clauses"]
+    Ven --> Abs["Abstraction layer / ACL: swap vendors"]
+    Ven --> Mon["Monitor vendor SLOs + escrow"]
+    Abs --> Low["Lower lock-in"]
 ```
 
 ---
@@ -6809,9 +6803,11 @@ module "secure_trade_storage_bucket" {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dev["Delivery teams"] --> Pave["Paved road: secure templates + pipelines"]
+    Pave --> Auto["Automated checks, fewer manual reviews"]
+    CISO["CISO team"] --> Pol["Policy as code + threat model early"]
+    Pol --> Auto
+    Auto --> Fast["Security without friction"]
 ```
 
 ---
@@ -6854,9 +6850,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Role["Define bar: depth + judgement"] --> Loop["Loop: design, deep dive, incident story"]
+    Loop --> Sig["Score signals vs rubric"]
+    Sig --> Cal["Calibrate across interviewers"]
+    Cal --> On["Onboard with real problem in 30 days"]
 ```
 
 ---
@@ -6995,11 +6992,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    FO["Front Office / FIX"] -->|"ISDA CDM Canonical Event"| Bus["Kafka (Key=trade_id)"]
-    Bus --> MO["Middle Office (Match / Novation)"]
-    Bus --> Risk["Real-Time Risk (PV01 / CVA)"]
-    Bus --> BO["Back Office & T+1 Settlement"]
-    Bus --> Reg["EMIR / MiFID II Reporting"]
+    Me["My strengths: capital markets + cloud + low-latency"] --> Fit["Client needs: reliable trading platforms"]
+    Fit --> Val["Immediate value: reference architecture, risk reduction"]
+    Val --> Grow["Long-term: mentor, standards"]
 ```
 
 ---
@@ -7081,9 +7076,9 @@ public class BenchmarkRateEngine {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Sit["Situation: new regulation, fixed deadline"] --> Task["Task: re-scope roadmap"]
+    Task --> Act["Action: triage, thin-slice, parallel teams, reg sandbox"]
+    Act --> Res["Result: compliant on time, no trading impact"]
 ```
 
 ---
