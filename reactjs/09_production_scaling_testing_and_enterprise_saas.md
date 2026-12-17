@@ -57,9 +57,10 @@ export const server = setupServer(...handlers);
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Test["Component test"] --> Fetch["fetch / axios"]
+    Fetch --> MSW["MSW v2 handlers (http.get) intercept"]
+    MSW --> Mock["Realistic mocked response"]
+    Same["Same handlers for dev + tests"] -.-> MSW
 ```
 
 ---
@@ -90,9 +91,8 @@ describe('useCounter Hook', () => {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Test["renderHook(() => useCounter())"] --> Act["act(() => result.current.inc())"]
+    Act --> Assert["expect(result.current.count)"]
 ```
 
 ---
@@ -174,9 +174,10 @@ export const RootApp = Sentry.withErrorBoundary(App, {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Browser["Real users"] --> RUM["web-vitals: LCP, INP, CLS"]
+    Browser --> Sentry["Sentry: errors + release + replay"]
+    RUM --> Dash["Dashboards + alerts"]
+    Sentry --> Dash
 ```
 
 ---
@@ -221,10 +222,9 @@ export default {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Build["Production build"] --> Viz["vite-bundle-visualizer / webpack-bundle-analyzer"]
+    Viz --> Find["Find large deps + duplicates"]
+    Find --> Fix["Lazy load, swap library, tree-shake"]
 ```
 
 ---
@@ -246,9 +246,8 @@ test('Full DOM render mounts nested child elements', () => {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Shallow["Shallow: render one level, children stubbed"] --> A["Isolated unit, brittle to refactors"]
+    Full["Full DOM (RTL): real tree"] --> B["Tests behaviour like users"]
 ```
 
 ---

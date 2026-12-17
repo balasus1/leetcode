@@ -27,10 +27,10 @@ export function MainShell() {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Shell["Shell app"] --> MF1["Team A: Checkout MFE"]
+    Shell --> MF2["Team B: Catalog MFE"]
+    Shell --> MF3["Team C: Account MFE"]
+    Why["Independent deploys, team autonomy"] -.-> Shell
 ```
 
 ---
@@ -62,11 +62,9 @@ module.exports = {
 
 ```mermaid
 flowchart LR
-    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
-    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
-    App -->|"SAML AuthnRequest / OIDC"| Okta
-    Okta -->|"Signed Assertion / JWT"| App
-    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+    Host["Host app"] --> RE["remoteEntry.js (manifest)"]
+    RE --> Remote["Remote exposes modules"]
+    Remote --> Run["Loaded at runtime, shared deps negotiated"]
 ```
 
 ---
@@ -86,11 +84,8 @@ shared: {
 
 ```mermaid
 flowchart LR
-    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
-    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
-    App -->|"SAML AuthnRequest / OIDC"| Okta
-    Okta -->|"Signed Assertion / JWT"| App
-    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+    Two["Two copies of React"] --> Break["Hooks break: invalid hook call"]
+    Single["shared: react singleton, requiredVersion"] --> One["One instance across host + remotes"]
 ```
 
 ---
@@ -121,10 +116,9 @@ export const { bootstrap, mount, unmount } = lifecycles;
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    SS["single-spa: lifecycle routing, framework agnostic"] --> A["Orchestrates mounts"]
+    MF["Module Federation: runtime module sharing"] --> B["Share code + deps"]
+    Both["Often combined"] -.-> A
 ```
 
 ---
@@ -151,10 +145,9 @@ export function useMfeListener(name, callback) {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    MFE1["MFE A"] -->|"CustomEvent / event bus"| Bus["Window event bus"]
+    Bus --> MFE2["MFE B"]
+    Rule["Contracts on event names + payload, no direct imports"] -.-> Bus
 ```
 
 ---
@@ -185,10 +178,9 @@ export function RouterConfig() {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Route["/dashboard"] --> Lazy["React.lazy(() => import(Dashboard))"]
+    Lazy --> Chunk["Separate chunk loaded on navigation"]
+    Chunk --> Susp["Suspense fallback"]
 ```
 
 ---
@@ -237,11 +229,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
-    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
-    App -->|"SAML AuthnRequest / OIDC"| Okta
-    Okta -->|"Signed Assertion / JWT"| App
-    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+    Import["Import map: name -> URL"] --> ESM["Browser native ESM import()"]
+    ESM --> Remote["Remote loaded without Webpack runtime"]
+    Federation["Native Federation adds version negotiation"] -.-> Import
 ```
 
 ---
@@ -261,10 +251,9 @@ module.exports = {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    MFE["Microfrontend styles"] --> Shadow["Shadow DOM isolation"]
+    MFE --> Mod["CSS Modules / hashed classes"]
+    MFE --> NS["Namespaced prefixes + design tokens"]
 ```
 
 ---
@@ -288,10 +277,9 @@ export function IsolatedMicrofrontendWrapper({ children }) {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    MFE["Remote throws"] --> EB["Error Boundary at host slot"]
+    EB --> Fb["Fallback UI, rest of app alive"]
+    EB --> Rep["Report to Sentry with MFE name + version"]
 ```
 
 ---
@@ -351,10 +339,9 @@ emitMfeEvent('CART_UPDATED', {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Host["Host expects API v2"] --> Remote["Remote deployed with v1 / v3"]
+    Remote --> Skew["Version skew"]
+    Fix["Semver contracts, additive changes, compatibility tests, fallback"] -.-> Skew
 ```
 
 ---
@@ -377,10 +364,8 @@ test('renders standalone MFE widget with mocked shell props', () => {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Iso["Isolation: mount MFE alone with mocks (Jest, Storybook)"] --> Fast["Fast feedback"]
+    E2E["Integration: Playwright against composed shell"] --> Real["Catch contract breaks"]
 ```
 
 ---
@@ -397,10 +382,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    MFE["Microfrontends"] --> Cost["Duplicate deps, runtime complexity, coordination, perf"]
+    Small["Small team / single product"] --> Anti["Anti-pattern: modular monolith is enough"]
 ```
 
 ---
@@ -421,8 +404,7 @@ export function loginAcrossMfes(token) {
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    Auth["Auth in shell"] --> Tok["Token / session in shared store"]
+    Tok --> MFEs["MFEs read via shared service or event"]
+    Cookie["httpOnly cookie avoids token passing"] -.-> Auth
 ```

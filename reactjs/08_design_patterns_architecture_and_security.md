@@ -105,9 +105,9 @@ export function Button<C extends React.ElementType = 'button'>({ as, children, .
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Poly["<Button as=\"a\" href=\"...\">"] --> Gen["Generic C extends ElementType"]
+    Gen --> Props["ComponentPropsWithoutRef<C> + own props"]
+    Props --> Safe["Type-safe per element"]
 ```
 
 ---
@@ -227,9 +227,9 @@ function Layout({ header, content, sidebar }) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Drill["Prop passed through many layers"] --> Fix1["Composition: pass elements as children"]
+    Drill --> Fix2["Context for rarely-changing data"]
+    Drill --> Fix3["Store + selectors for hot state"]
 ```
 
 ---
