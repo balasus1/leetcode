@@ -139,12 +139,7 @@ $$\text{Total operations} = n \cdot \log(\log n) \implies \mathbf{O(n \log \log 
 
 ## 4. Complexity Interview Questions & Probing Scenarios
 
-1. **Question**: *"What is the time and space complexity of String concatenation in a loop `s += c` vs `StringBuilder`?"*
-   - **Answer**: `s += c` creates a new String of length $k$ each iteration $\sum_{k=1}^n k = O(n^2)$ time. `StringBuilder` uses amortized doubling array resize, giving $O(n)$ total time.
-2. **Question**: *"Can recursive algorithms have $O(1)$ auxiliary space?"*
-   - **Answer**: In Java, no (unless transformed into iteration or tail-call optimized in specific runtimes), because each activation frame consumes stack memory proportional to recursion depth $O(d)$.
-3. **Question**: *"How does Amortized $O(1)$ work in `ArrayList` resizing?"*
-   - **Answer**: When the array fills up at capacity $C$, a new array of size $2C$ is allocated and elements copied. Resizing costs $1 + 2 + 4 + \dots + n = 2n = O(n)$ total across $n$ insertions, yielding $\frac{O(n)}{n} = O(1)$ amortized cost per insertion.
+Interviewers rarely fail candidates on textbook Big-O definitions—they fail them when hidden allocations turn linear loops quadratic. First, concatenating strings in a loop with `s += c` allocates a new String of length k each iteration, summing 1 through n into O(n^2) time, whereas `StringBuilder` uses amortized doubling array resizes for O(n) total time. Second, recursive algorithms cannot achieve O(1) auxiliary space in Java—unless rewritten iteratively or tail-call optimized in specific runtimes—because every active frame consumes O(d) stack memory for recursion depth d. Finally, `ArrayList` achieves amortized O(1) insertion because doubling capacity from C to 2C copies 1 + 2 + 4 + ... + n = 2n, or O(n) total elements across n inserts, averaging O(n) divided by n, or O(1) per insert.
 
 ---
 

@@ -81,9 +81,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
+    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
+    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
+    Rerank --> LLM["Grounded Prompt + Citations"]
 ```
+
 
 ---
 
@@ -194,9 +197,12 @@ const objectTransformer = new Transform({
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
+    Dest -->|"Full -> pause()"| Src
+    Dest -->|"drain -> resume()"| Src
+    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
 ```
+
 
 ---
 
@@ -245,9 +251,11 @@ class CsvToJsonTransform extends Transform {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
+    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
+    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
 ```
+
 
 ---
 
@@ -311,9 +319,10 @@ const backToNode = Readable.fromWeb(webStream);
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
+
 
 ---
 
@@ -373,9 +382,11 @@ stream.on('end', () => {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
+
 
 ---
 
@@ -586,9 +597,12 @@ pass2.pipe(fs.createWriteStream('archive_replica_2.log'));
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
+    HSM["KMS / HMAC Key"] --> E2
+    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
+    WORM --> Ver["Nightly Verifier Walks Chain"]
 ```
+
 
 ---
 

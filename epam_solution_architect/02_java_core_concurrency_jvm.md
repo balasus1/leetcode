@@ -15,7 +15,7 @@
 ## Basic
 
 ### B1. JDK vs JRE vs JVM?
-🎤 "The **JVM** executes bytecode: class loading, the JIT compiler, garbage collection. The **JRE** was the JVM plus the standard libraries needed to run apps. The **JDK** adds development tools like `javac`, `jlink`, `jcmd` and `jfr`. Since Java 11 there's no separate JRE download. For containers I use `jlink` to build a trimmed runtime with only the modules the app needs, which shrinks images considerably."
+🎤 "Picture a restaurant: the **JVM** is the kitchen executing bytecode—handling class loading, the JIT compiler, and garbage collection. The **JRE** was that kitchen plus the standard-library pantry needed to run apps, while the **JDK** adds development tools like `javac`, `jlink`, `jcmd`, and `jfr`. Since Java 11, there is no separate JRE download. In production containers, I don't ship the entire warehouse: I use `jlink` to assemble a trimmed runtime containing only the modules my app needs, which shrinks container images considerably."
 
 #### Visual Architecture / Flow
 
@@ -29,7 +29,7 @@ flowchart LR
 ```
 
 ### B2. `==` vs `equals()`, and the `hashCode` contract?
-🎤 "`==` compares references for objects and values for primitives. `equals()` compares logical equality. The contract: if two objects are equal, they **must** have the same `hashCode`. The reverse isn't required. Break it and `HashMap` or `HashSet` silently lose entries, because the lookup goes to the wrong bucket. For value types I now use **records**, which generate a consistent `equals` and `hashCode` from all components."
+🎤 "Think of `==` as asking whether two keys are the exact same piece of metal, while `equals()` asks whether they unlock the same door. In Java, `==` compares references for objects and values for primitives, whereas `equals()` checks logical equality. The **hashCode contract** states that equal objects must return the same `hashCode`, though the reverse isn't required. Break it and `HashMap` or `HashSet` silently lose entries by checking the wrong bucket. For value types, I default to Java **records**, which generate a consistent `equals` and `hashCode` from all components."
 
 #### Visual Architecture / Flow
 
@@ -41,7 +41,7 @@ flowchart LR
 ```
 
 ### B3. Why is `String` immutable?
-🎤 "Four reasons. **Security**: class names, file paths and URLs can't be changed after validation. **Thread safety** without locks. **Hash caching**: the hash is computed once, which makes strings ideal map keys. And the **string pool**: literals are interned and shared. The cost is that concatenation in loops creates garbage, so use `StringBuilder`. Java 9+ compact strings store Latin-1 text in one byte per character."
+🎤 "Imagine handing out engraved passports instead of erasable whiteboards—once issued, nobody can tamper with them. Java makes `String` **immutable** for four reasons: security, so class names, file paths, and URLs can't mutate after validation; lock-free thread safety; **hash caching**, computing the hash once for ideal map keys; and the **string pool**, where literals are interned and shared. The trade-off is that concatenating in loops creates garbage, so use `StringBuilder`. Java 9+ compact strings also store Latin-1 text in just one byte per character."
 
 #### Visual Architecture / Flow
 
@@ -53,7 +53,7 @@ flowchart LR
 ```
 
 ### B4. `ArrayList` vs `LinkedList`?
-🎤 "`ArrayList` is a resizable array: O(1) random access, cache-friendly, amortised O(1) append. `LinkedList` gives O(1) insert and remove *at a known node*, but O(n) access and poor cache locality. In practice `ArrayList` wins almost always, and for queues I use `ArrayDeque`. I can't remember the last time `LinkedList` was the right choice in production."
+🎤 "Choosing between `ArrayList` and `LinkedList` is like comparing a row of numbered lockers to a citywide scavenger hunt. `ArrayList` is a resizable array delivering O(1) random access, cache-friendliness, and amortised O(1) appends. `LinkedList` only gives O(1) inserts and removals at a known node, while random access drops to O(n) with poor cache locality. In practice, **`ArrayList` wins almost every time** because modern CPUs love contiguous memory. When I actually need a queue, I reach for **`ArrayDeque`**—I can't remember the last time `LinkedList` was the right choice in production."
 
 #### Visual Architecture / Flow
 
@@ -68,7 +68,7 @@ Optimal Stack / Queue"]
 ```
 
 ### B5. How does `HashMap` work internally?
-🎤 "It's an array of buckets. The key's `hashCode` is spread (high bits XORed into low bits) and masked to an index. Collisions go into a linked list, which becomes a **red-black tree once a bucket exceeds 8 entries** (with capacity at least 64), so the worst case drops from O(n) to O(log n). It resizes by doubling when size exceeds capacity × load factor (0.75). It isn't thread-safe. Concurrent resizes in old JDKs could even create infinite loops. Use `ConcurrentHashMap` instead."
+🎤 "Think of `HashMap` as numbered coat-check cubbies with an emergency filing cabinet. A key's `hashCode` is spread by XORing high bits into low bits and masked to an array index. Collisions form a linked list, which transforms into a **red-black tree once a bucket exceeds 8 entries** at capacity 64 or higher, dropping worst-case lookup from O(n) to O(log n). When size exceeds capacity times the 0.75 load factor, it resizes by doubling. Because it isn't thread-safe—concurrent resizes in old JDKs could even cause infinite loops—use **`ConcurrentHashMap`** instead."
 
 #### Visual Architecture / Flow
 
@@ -82,7 +82,7 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 ```
 
 ### B6. Checked vs unchecked exceptions? How do you design exception handling?
-🎤 "Checked exceptions must be declared or caught. Unchecked ones extend `RuntimeException`. In service code I prefer **unchecked domain exceptions** (`SeatUnavailableException`, `JobNotFoundException`), translated once at the edge by a Spring `@ControllerAdvice` into RFC 9457 problem-details responses. Rules: never swallow exceptions, preserve the cause, log once at the boundary rather than at every layer, and don't use exceptions for normal control flow."
+🎤 "Checked exceptions are like forcing every courier in a relay to sign a waiver for a failure they can't fix. Checked exceptions must be declared or caught, while unchecked ones extend `RuntimeException`. In service code, I prefer **unchecked domain exceptions** like `SeatUnavailableException` or `JobNotFoundException`, translated once at the boundary by a Spring `@ControllerAdvice` into RFC 9457 problem-details responses. My rules are simple: never swallow exceptions, preserve the cause, **log once at the boundary** rather than every layer, and never use exceptions for normal control flow."
 
 #### Visual Architecture / Flow
 
@@ -94,7 +94,7 @@ flowchart LR
 ```
 
 ### B7. `final` vs `finally` vs `finalize`?
-🎤 "`final` stops reassignment, overriding or subclassing. `finally` always runs after try/catch, though I prefer **try-with-resources** for cleanup. `finalize` is deprecated for removal. It's unpredictable and slows GC. Use `Cleaner` or explicit `close()` instead."
+🎤 "These three look like siblings, but they belong to completely different parts of Java. **`final`** locks down design intent—stopping reassignment, overriding, or subclassing. **`finally`** guarantees a block runs after try/catch, though I prefer **try-with-resources** for cleanup so closing never gets missed. **`finalize`** is deprecated for removal because it's unpredictable and slows garbage collection; use `Cleaner` or an explicit `close()` instead."
 
 #### Visual Architecture / Flow
 
@@ -105,7 +105,7 @@ flowchart LR
 ```
 
 ### B8. Interface vs abstract class (modern Java)?
-🎤 "Interfaces define capabilities. A class can implement many, and since Java 8 they can have default and static methods. Abstract classes hold **state and constructors** and allow only single inheritance. I default to interfaces plus composition. **Sealed interfaces** (Java 17) let me model closed hierarchies, like `JobCommand permits Pause, Resume, Stop`, so the compiler checks exhaustive `switch` statements."
+🎤 "An interface is a skill badge—a class can earn many—while an abstract class is a family tree, and you only get one. Interfaces define capabilities and, since Java 8, can include default and static methods. Abstract classes hold **shared state and constructors** under single inheritance. I default to interfaces plus composition, and use Java 17 **sealed interfaces**—like `JobCommand permits Pause, Resume, Stop`—so the compiler checks exhaustive `switch` statements over a closed hierarchy."
 
 #### Visual Architecture / Flow
 
@@ -116,7 +116,7 @@ flowchart LR
 ```
 
 ### B9. `Comparable` vs `Comparator`?
-🎤 "`Comparable` is the type's natural ordering, one per class. `Comparator` is an external, composable ordering: `Comparator.comparing(Job::priority).reversed().thenComparing(Job::createdAt)`. Keep `compareTo` consistent with `equals`, or sorted sets behave strangely."
+🎤 "Think of `Comparable` as how a library shelves books by default, while `Comparator` is how you stack them by urgency on your desk. **`Comparable`** defines a type's single natural ordering inside the class. **`Comparator`** is an external, composable rule—such as `Comparator.comparing(Job::priority).reversed().thenComparing(Job::createdAt)`—letting you sort one domain type many ways without polluting it. Just keep `compareTo` consistent with `equals`, or sorted sets behave strangely."
 
 #### Visual Architecture / Flow
 
@@ -127,7 +127,7 @@ flowchart LR
 ```
 
 ### B10. When should you use `Optional`?
-🎤 "As a **return type** for 'may be absent', like `findById`. Not for fields, parameters or collections; return an empty list instead. Avoid `get()` without a check. Use `orElseThrow`, `map` and `ifPresentOrElse`."
+🎤 "`Optional` is a clear 'may be absent' sign at your API doorstep—not gift-wrapping for every drawer inside your house. Use it strictly as a **return type** for operations like `findById`, and **never for fields, parameters, or collections**—return an empty list instead. In callers, avoid unchecked `get()`, which hides null-like crashes; chain `orElseThrow`, `map`, and `ifPresentOrElse` so absence is handled cleanly."
 
 #### Visual Architecture / Flow
 
@@ -138,7 +138,7 @@ flowchart LR
 ```
 
 ### B11. Streams: intermediate vs terminal; `map` vs `flatMap`?
-🎤 "Intermediate operations (`filter`, `map`) are lazy and return a stream. A terminal operation (`collect`, `forEach`, `reduce`) triggers execution. `map` is one-to-one. `flatMap` is one-to-many-then-flatten, for example `orders.stream().flatMap(o -> o.lines().stream())`. Streams can't be reused after a terminal operation."
+🎤 "Think of a Java Stream as an assembly line blueprint waiting for a start switch. **Intermediate operations** like `filter` and `map` are lazy—they wire up the pipeline and return another stream without running anything. Only a **terminal operation** like `collect`, `forEach`, or `reduce` triggers execution, after which the stream cannot be reused. Use `map` for one-to-one transforms, and `flatMap` for one-to-many flattening—for example, `orders.stream().flatMap(o -> o.lines().stream())`."
 
 #### Visual Architecture / Flow
 
@@ -149,7 +149,7 @@ flowchart LR
 ```
 
 ### B12. What are records? When would you not use them?
-🎤 "Records are immutable data carriers with generated constructor, accessors, `equals`, `hashCode` and `toString`. I use them for DTOs, events and value objects, like `record SeatHeld(String bookingId, String seatId, Instant expiresAt)`. I don't use them for **JPA entities**, which need mutability, a no-arg constructor and proxies."
+🎤 "A Java **record** is a laminated boarding pass—once printed, its data never changes. The compiler generates the constructor, accessors, `equals`, `hashCode`, and `toString`, making records ideal immutable carriers for DTOs, events, and value objects like `record SeatHeld(String bookingId, String seatId, Instant expiresAt)`. Where I won't use them is **JPA entities**, because ORMs require mutability, a no-arg constructor, and dynamic proxies."
 
 #### Visual Architecture / Flow
 
@@ -161,7 +161,7 @@ flowchart LR
 ```
 
 ### B13. What's new and useful from Java 11 → 21 for an architect?
-🎤 "**Records, sealed types, pattern matching** for `instanceof` and `switch`, text blocks, `var`, **virtual threads** (Java 21), sequenced collections, the HTTP client, ZGC and generational ZGC, and JFR always-on profiling. Virtual threads and pattern matching change how we write I/O-heavy services and domain logic."
+🎤 "Moving from Java 11 to Java 21 isn't a coat of paint—it transforms how we design services. For clean, expressive modeling, we gain **records, sealed types, pattern matching** for `instanceof` and `switch`, text blocks, `var`, sequenced collections, and the standard HTTP client. For runtime speed and visibility, we get **virtual threads** in Java 21, ZGC and generational ZGC, and always-on JFR profiling. Virtual threads and pattern matching fundamentally reshape how cleanly we write I/O-heavy services and domain logic."
 
 #### Visual Architecture / Flow
 
@@ -173,7 +173,7 @@ flowchart LR
 ```
 
 ### B14. Stack vs heap memory?
-🎤 "Each thread has a **stack** of frames holding local primitives and references. The **heap** holds objects and is shared and garbage-collected. A `StackOverflowError` usually means unbounded recursion. `OutOfMemoryError: Java heap space` means too many live objects or a leak. Metaspace holds class metadata, and leaks there come from classloader leaks in redeploys."
+🎤 "Picture each thread carrying a personal notepad while sharing one warehouse. That notepad is the **stack**—private frames holding local primitives and references; unbounded recursion overflows it with `StackOverflowError`. The warehouse is the **heap**—shared and garbage-collected; too many live objects or a leak causes `OutOfMemoryError: Java heap space`. Meanwhile, **Metaspace** holds class metadata, where leaks typically come from classloader leaks during redeploys."
 
 #### Visual Architecture / Flow
 
@@ -190,7 +190,7 @@ flowchart TD
 ## Medium
 
 ### M1. How does `ConcurrentHashMap` achieve thread safety?
-🎤 (~1 min) "In Java 8+, there are no segment locks. Reads are **lock-free** using volatile reads of the bucket array. Writes use **CAS** to insert into an empty bucket, and only **synchronize on the first node of that bucket** when there's a collision, so contention is per bucket. Resizing is cooperative: threads help transfer bins. Use the atomic compound operations (`computeIfAbsent`, `merge`, `compute`) instead of check-then-act. `if (!map.containsKey(k)) map.put(k, v)` is a race even on a concurrent map. One caution: keep the function passed to `computeIfAbsent` short and non-recursive. It runs while holding the bin lock."
+🎤 (~1 min) "Locking an entire library just to shelve one book destroys concurrency—Java 8+ `ConcurrentHashMap` locks only the single cubby in conflict. Instead of coarse segment locks, reads are **lock-free** via volatile reads of the bucket array. Writes use CAS to insert into an empty bucket, and only **synchronize on the first node of that bucket** on a collision, keeping contention strictly per bucket. Resizing is even cooperative, with threads helping transfer bins. As an architect, the real trap is check-then-act: `if (!map.containsKey(k)) map.put(k, v)` is still a race on a concurrent map. Always use **atomic compound operations** like `computeIfAbsent`, `merge`, and `compute`—and keep the `computeIfAbsent` function short and non-recursive, because it runs while holding the bin lock."
 
 ```java
 // per-tenant counters without races
@@ -210,7 +210,7 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 ```
 
 ### M2. Explain `volatile`, happens-before and the Java Memory Model.
-🎤 (~1 min) "The JMM defines when one thread's writes are **visible** to another. Without a happens-before relationship, the CPU and JIT may reorder or cache values. `volatile` gives **visibility and ordering**: a write to a volatile happens-before every subsequent read of it. But it gives **no atomicity**, so `count++` on a volatile is still a race. Other happens-before edges are `synchronized` unlock→lock, `Thread.start`/`join`, and the `java.util.concurrent` utilities. Classic uses are a volatile `running` flag for shutdown, and safe publication in double-checked locking, though I'd use the holder idiom or an enum singleton, or simply let Spring manage singletons."
+🎤 (~1 min) "Imagine two engineers working off private scratchpads until one updates the shared wallboard. The **Java Memory Model's happens-before** rules define when one thread's writes become visible to another; without them, CPUs and the JIT freely reorder or cache values. Marking a field **`volatile`** guarantees **visibility and ordering**—a volatile write happens-before every subsequent read—but gives **no atomicity**, so `count++` remains a race. Other happens-before edges come from `synchronized` unlock-to-lock, `Thread.start` and `join`, and `java.util.concurrent` utilities. Classic uses are a volatile `running` shutdown flag and safe publication in double-checked locking, though for singletons I prefer the holder idiom, an enum, or simply letting Spring manage them."
 
 #### Visual Architecture / Flow
 
@@ -222,7 +222,7 @@ flowchart TD
 ```
 
 ### M3. `synchronized` vs `ReentrantLock` vs `ReadWriteLock` vs `StampedLock`?
-🎤 (~1 min) "`synchronized` is simple and JIT-optimised. Before Java 24 it **pinned virtual threads** while blocking inside it. `ReentrantLock` adds tryLock with timeouts, interruptible locking, fairness and multiple conditions, which helps avoid deadlocks via timeouts. `ReentrantReadWriteLock` lets many readers proceed, but writers can starve. `StampedLock` adds **optimistic reads** that are very fast for read-heavy data, but it's non-reentrant and easy to misuse. In the CRM engine the bigger win was **removing shared locks entirely**: single-writer threads and ring buffers."
+🎤 (~1 min) "Choosing a lock is like picking traffic control—from a deadbolt to a timed turnstile—while knowing a one-way bridge needs no signal at all. **`synchronized`** is simple and JIT-optimised, though before Java 24 blocking inside it pinned virtual threads. **`ReentrantLock`** adds `tryLock` with timeouts, interruptible locking, fairness, and multiple conditions, helping break deadlocks via timeouts. `ReentrantReadWriteLock` lets many readers proceed, though writers can starve. `StampedLock` adds fast **optimistic reads** for read-heavy data, but it's non-reentrant and easy to misuse. In our CRM engine, the bigger architectural win was **removing shared locks entirely** via single-writer threads and ring buffers."
 
 #### Visual Architecture / Flow
 
@@ -234,7 +234,7 @@ flowchart TD
 ```
 
 ### M4. How do you size thread pools?
-🎤 (~1.5 min) "It depends on the workload. **CPU-bound**: about the number of cores (plus one). **I/O-bound**: cores × (1 + wait time / compute time), and that's only a starting point. Then validate with a load test while watching latency, CPU and queue depth. Three rules from production. **Always use bounded queues** and an explicit rejection policy, because `Executors.newFixedThreadPool` uses an unbounded queue that hides overload until you run out of memory. **Separate pools per dependency** (bulkheads), so one slow downstream can't starve the rest. That's exactly the scheduler cascading-failure lesson. And **name your threads** so thread dumps are readable. With Java 21, for blocking I/O I often use **virtual threads** instead, and limit concurrency with a semaphore to protect the downstream."
+🎤 (~1.5 min) "An undersized thread pool stalls work; an unbounded one is a waiting room with no fire exit that eventually collapses the building. Sizing starts with the workload: cores plus one for CPU-bound tasks, and cores × (1 + wait time / compute time) for I/O-bound work—then validate under load watching latency, CPU, and queue depth. I enforce three production rules. First, **always use bounded queues** with an explicit rejection policy; `Executors.newFixedThreadPool` hides overload in an unbounded queue until OOM. Second, **isolate pools per dependency** as bulkheads so one slow downstream never causes the cascading failure we hit in our scheduler. Third, **name your threads** for readable dumps. In Java 21, I often swap blocking I/O pools for **virtual threads** and cap downstream concurrency with a semaphore."
 
 ```java
 ThreadPoolExecutor ingest = new ThreadPoolExecutor(
@@ -254,7 +254,7 @@ flowchart LR
 ```
 
 ### M5. `CompletableFuture`: composition, error handling, pitfalls?
-🎤 (~1 min) "`thenApply` maps, `thenCompose` flattens a dependent async call, `thenCombine` or `allOf` runs work in parallel, and `exceptionally` or `handle` recovers. Pitfalls. Async methods without an executor run on the **common ForkJoinPool**, which is bad for blocking I/O, so always pass an executor. Add `orTimeout` or `completeOnTimeout`, otherwise a hung call hangs forever. And exceptions get wrapped in `CompletionException`, so unwrap them."
+🎤 (~1 min) "`CompletableFuture` lets you orchestrate async calls like a kitchen brigade—until one missing timer stalls the entire pass. You transform results with `thenApply`, chain dependent async calls with `thenCompose`, run work in parallel with `thenCombine` or `allOf`, and recover with `exceptionally` or `handle`. Three pitfalls show up repeatedly. First, async methods without an executor run on the **common ForkJoinPool**, which starves on blocking I/O—always pass an explicit executor. Second, add `orTimeout` or `completeOnTimeout` so a hung downstream never hangs forever. Third, exceptions arrive wrapped in **`CompletionException`**, so unwrap them before handling domain errors."
 
 ```java
 var seats = CompletableFuture.supplyAsync(() -> inventory.available(trainId), io)
@@ -274,7 +274,7 @@ flowchart LR
 ```
 
 ### M6. Virtual threads: when to use them, and when not to?
-🎤 (~1.5 min) "Virtual threads (Java 21) are cheap, JVM-scheduled threads, so you can write **simple blocking code** and have thousands or millions of concurrent requests. The carrier thread is released while the virtual thread blocks on I/O. They're great for I/O-bound services: REST calls, JDBC, the thread-per-request model. In Spring Boot 3.2+ it's a single property, `spring.threads.virtual.enabled=true`. When not to use them, or to be careful: **CPU-bound work** gets no benefit. **Pinning**: before Java 24, blocking inside `synchronized` or native code pins the carrier, so prefer `ReentrantLock` on hot paths. **Don't pool them**; create one per task. **ThreadLocal-heavy code** multiplies memory, so consider `ScopedValue`. And **downstream limits still apply**: a million virtual threads will exhaust a 50-connection DB pool, so bound concurrency with semaphores or bulkheads. Virtual threads make blocking cheap; they don't make your database bigger."
+🎤 (~1.5 min) "Traditional platform threads are like hiring a waiter who stands frozen at the kitchen window waiting for soup; **virtual threads** in Java 21 let that waiter serve thousands of tables while the soup simmers. Scheduled cheaply by the JVM, they release the carrier thread while blocking on I/O—ideal for REST, JDBC, and thread-per-request services, enabled in Spring Boot 3.2+ via `spring.threads.virtual.enabled=true`. Still, respect four boundaries. CPU-bound work gets zero benefit. Watch **pinning**: before Java 24, blocking inside `synchronized` or native code pins the carrier, so prefer `ReentrantLock` on hot paths. **Never pool virtual threads**—create one per task—and replace heavy `ThreadLocal` code with `ScopedValue`. Finally, a million virtual threads will exhaust a 50-connection DB pool, so bound concurrency with semaphores or bulkheads: **virtual threads make blocking cheap, they don't make your database bigger**."
 
 #### Visual Architecture / Flow
 
@@ -286,7 +286,7 @@ flowchart LR
 ```
 
 ### M7. G1 vs ZGC vs Shenandoah vs Parallel: how do you choose?
-🎤 (~1 min) "**Parallel GC** is best for throughput in batch jobs where pauses don't matter. **G1** is the default and a balanced, region-based collector with a pause-time target, typically 200 ms. Good for most services. **ZGC** (generational since Java 21) and **Shenandoah** do concurrent compaction with **sub-millisecond pauses** regardless of heap size, ideal for latency-sensitive APIs with big heaps, at a small throughput and CPU cost. I choose by measuring: GC logs or JFR under realistic load, comparing P99 latency and CPU. For the scheduler and booking APIs, the P99 target justified trying ZGC. For Spark-style batch, Parallel or G1."
+🎤 (~1 min) "Garbage collectors trade highway speed for ride smoothness—some close lanes briefly to sweep, while others resurface the road beneath rolling traffic. **Parallel GC** delivers top throughput for batch jobs where pauses don't matter. **G1** is the balanced, region-based default with a typical 200 ms pause target, fitting most services. For latency-sensitive APIs with big heaps, **ZGC** (generational since Java 21) and Shenandoah perform concurrent compaction with **sub-millisecond pauses** regardless of heap size, at a small CPU and throughput cost. I choose by measuring GC logs or JFR under realistic load, comparing P99 latency against CPU. For our scheduler and booking APIs, P99 targets justified trying ZGC, while Spark-style batch runs belong on Parallel or G1."
 
 #### Visual Architecture / Flow
 
@@ -299,7 +299,7 @@ flowchart TD
 ```
 
 ### M8. How do you diagnose a memory leak in production?
-🎤 (~1.5 min) "Symptoms: old-gen usage climbs after every full GC, then `OutOfMemoryError` or GC thrashing. Steps. **One**, confirm with GC logs or JFR that the post-GC baseline keeps rising. **Two**, always run with `-XX:+HeapDumpOnOutOfMemoryError` and a dump path on a volume. Or take a live dump with `jcmd <pid> GC.heap_dump`, carefully, since it pauses the JVM. **Three**, analyse in Eclipse MAT: the dominator tree and leak suspects, then the path to GC roots for the biggest retainers. Common culprits I've seen: **unbounded caches** (`static Map` with no eviction; fix with Caffeine max size and TTL), **ThreadLocal in pooled threads** never cleared, listeners never deregistered, and huge result sets loaded fully. **Four**, fix it and add a **regression guard**: a cache size metric and alert."
+🎤 (~1.5 min) "A production memory leak is like a hotel losing checkout records—old-gen climbs after every full GC until `OutOfMemoryError` or GC thrashing hits. I diagnose it in four steps. First, confirm the rising post-GC baseline via GC logs or JFR. Second, always run with `-XX:+HeapDumpOnOutOfMemoryError` writing to a volume, or take a live dump carefully with `jcmd <pid> GC.heap_dump` knowing it pauses the JVM. Third, analyse in Eclipse MAT using the dominator tree, leak suspects, and paths to GC roots for the biggest retainers. Common culprits are **unbounded caches** like a `static Map` without eviction—fixed with Caffeine max size and TTL—uncleared **`ThreadLocal`** values in pooled threads, deregistered-never listeners, and huge result sets loaded whole. Fourth, fix it and add a **regression guard** with a cache-size metric and alert."
 
 #### Visual Architecture / Flow
 
@@ -311,7 +311,7 @@ flowchart TD
 ```
 
 ### M9. Immutability and defensive copying: why does an architect care?
-🎤 (~45 s) "Immutable objects are thread-safe by construction, safe to cache and share, and easier to reason about. Use `final` fields, no setters, `List.copyOf` for collections, and records. In event-driven systems, **events must be immutable facts**. A mutated event object after publishing is a subtle and nasty bug."
+🎤 (~45 s) "Think of an immutable object like a notarized receipt—once printed, nobody can quietly scribble a different number on it while it passes from desk to desk. Because state never changes, immutable objects are **thread-safe by construction**, effortless to cache and share, and far simpler to reason about. In Java, I enforce this with `final` fields, no setters, `List.copyOf` for defensive collection copies, and records. Nowhere does this matter more than event-driven systems: **events must be immutable facts**. Mutating an event after publishing is one of the nastiest bugs you will ever chase."
 
 #### Visual Architecture / Flow
 
@@ -322,7 +322,7 @@ flowchart LR
 ```
 
 ### M10. `equals`/`hashCode` for JPA entities?
-🎤 (~1 min) "Don't use all fields, which breaks with lazy proxies and collections, and don't use a DB-generated ID alone, because it's null before persist and the hash changes after save. That breaks `HashSet` membership. Options: a **business key** that's immutable and unique, like `bookingReference`. Or an application-assigned UUID at construction. Or the Vlad Mihalcea pattern: equals on non-null id, and a **constant `hashCode`** from the class."
+🎤 (~1 min) "Imagine checking your coat at a theater, getting a blank ticket, and having the number stamped only after you sit down—good luck finding your coat later. Using a database-generated ID alone does that to a `HashSet`: it starts null before persist, then its hash changes after save, breaking membership. Using all fields is worse, breaking on lazy proxies and collections. Pick one of three safe options: an immutable, unique **business key** like `bookingReference`; an application-assigned UUID at construction; or the Vlad Mihalcea pattern—equality on non-null ID paired with a **constant `hashCode`** from the class."
 
 #### Visual Architecture / Flow
 
@@ -334,7 +334,7 @@ flowchart LR
 ```
 
 ### M11. `ThreadLocal` pitfalls, especially with thread pools and tenant context?
-🎤 (~1 min) "Pool threads are reused, so a `ThreadLocal` that isn't cleared **leaks data to the next request**. In a multi-tenant system that's a cross-tenant data leak, not just a memory leak. Always clear it in `finally`, typically in a servlet filter or AOP aspect. Also, `ThreadLocal` doesn't propagate to async executors automatically. Use a `TaskDecorator`, or context propagation (Micrometer context-propagation). With virtual threads and Java 25, prefer `ScopedValue`, which is immutable and bounded to a scope."
+🎤 (~1 min) "Think of a thread pool like a fleet of rental cars: if the last driver leaves a briefcase in the trunk, the next customer drives off with someone else's secrets. Because pool threads are reused, an uncleared `ThreadLocal` **leaks data to the next request**—in a multi-tenant system, that is a cross-tenant data leak, not just a memory leak. Always clear it in a `finally` block inside a servlet filter or AOP aspect. Also, `ThreadLocal` won't propagate to async executors automatically, so use a `TaskDecorator` or Micrometer context-propagation. With virtual threads and Java 25, prefer **`ScopedValue`**—immutable and bounded to a scope."
 
 ```java
 try { TenantContext.set(tenantId); chain.doFilter(req, res); }
@@ -351,7 +351,7 @@ flowchart LR
 ```
 
 ### M12. Parallel streams: when are they a bad idea?
-🎤 (~45 s) "Avoid them in server code. They use the **shared common ForkJoinPool**, so one request's parallel stream competes with every other request. Bad also for blocking I/O inside the stream, for small data sets where overhead exceeds benefit, and for order-dependent or stateful lambdas. Fine for large CPU-bound batch computations with a custom pool, or better, use explicit executors."
+🎤 (~45 s) "Parallel streams in server code are like letting one shopper commandeer every checkout lane in the supermarket. Under the hood, they use the **shared common ForkJoinPool**, so one request's parallel stream competes directly with every other request on the box. They also backfire for blocking I/O inside the stream, small datasets where coordination overhead exceeds the gain, and order-dependent or stateful lambdas. Reserve them strictly for large, CPU-bound batch computations with a custom pool—or better yet, use explicit executors where concurrency is visible and bounded."
 
 #### Visual Architecture / Flow
 
@@ -363,7 +363,7 @@ flowchart LR
 ```
 
 ### M13. Generics: type erasure, wildcards (PECS)?
-🎤 (~45 s) "Generics are compile-time only and erased at runtime, which is why you can't do `new T[]` or `instanceof List<String>`. PECS: **Producer Extends, Consumer Super**. `copy(List<? super T> dst, List<? extends T> src)`. In framework code I pass a `Class<T>` or a `TypeReference` when the runtime type is needed, as Jackson does."
+🎤 (~45 s) "Think of Java generics like shipping labels checked at the warehouse door and peeled off before the truck departs. Generics are **compile-time only** and erased at runtime, which is why `new T[]` or `instanceof List<String>` will not work. When designing APIs, follow PECS: **Producer Extends, Consumer Super**—as in `copy(List<? super T> dst, List<? extends T> src)`. Whenever framework code genuinely needs the runtime type, pass a `Class<T>` or a `TypeReference`, just as Jackson does."
 
 #### Visual Architecture / Flow
 
@@ -374,7 +374,7 @@ flowchart LR
 ```
 
 ### M14. How do you make code testable and refactorable in a legacy Java codebase?
-🎤 (~1.5 min) "Start with **characterization tests**: tests that capture current behaviour, even if it's wrong, before changing anything. Find **seams**: extract interfaces around static calls, database access and time (`Clock`), so dependencies can be injected. Refactor in **small, behaviour-preserving steps** (extract method or class, introduce parameter object, replace conditional with polymorphism) with tests green after each step. Use **ArchUnit** to stop new violations, like 'controllers must not call repositories directly'. And track hotspots by change frequency × complexity, so effort goes where bugs actually happen. That's how I approach modernization at code level: strangler fig at the architecture level, characterization tests and seams at the code level."
+🎤 (~1.5 min) "You don't renovate a bridge during rush hour by tearing down the main pillars—you build scaffolding underneath first. In a legacy codebase, I start with **characterization tests** that lock down current behavior, bugs and all, before changing a line. Next, I carve out **seams**: extracting interfaces around static calls, database access, and time (`Clock`) so dependencies can be injected. Then I refactor in **small, behavior-preserving steps**—extracting methods or classes, introducing parameter objects, replacing conditionals with polymorphism—with tests green on every step. I add **ArchUnit** rules to stop new violations, like blocking controllers from calling repositories directly, and prioritize hotspots by change frequency times complexity. Strangler fig is how we modernize architecture; characterization tests and seams are how we modernize code."
 
 #### Visual Architecture / Flow
 
@@ -390,13 +390,7 @@ flowchart LR
 ## Advanced
 
 ### A1. Design a lock-free, high-throughput ingestion pipeline in Java (CRM case) ✅
-🎤 (~2 min) "The requirement was to ingest bursty interaction events (email, SMS, calls, chat) at up to around 7,000 per second on six servers, with no loss and audit-ready records.
-
-The design was **single-writer stages connected by bounded ring buffers**. Producer threads (the email and voice connectors) claim slots in a pre-allocated ring buffer. No locks, just a sequence counter with CAS, and pre-allocated entries so there's no garbage per event. A small number of **consumer stages** each own one job: parse and validate, enrich, then the **batch writer**. The writer accumulates records and flushes on **500 records or 50 milliseconds**, whichever comes first, using JDBC `addBatch`/`executeBatch` into partitioned tables, with **idempotent upserts** keyed by interaction ID. **Backpressure**: when the buffer is full, producers wait, or connectors slow their polling, so we never run out of memory.
-
-Why it was fast: no lock contention, sequential memory access, a few round trips per thousand records instead of one per record, and no per-event allocation. That was the 4× throughput gain.
-
-Today I'd add a durable log (Kafka) before the in-memory stage for crash safety, and use virtual threads for the connector I/O."
+🎤 (~2 min) "Picture an assembly line where every station has its own slot on a moving conveyor belt—nobody ever stops to fight over a shared toolbox. That is how we ingested bursty email, SMS, call, and chat events at up to 7,000 per second across six servers with zero loss and audit-ready records. We used **single-writer stages connected by bounded ring buffers**. Producer connectors claimed pre-allocated slots via a CAS sequence counter—zero locks and zero per-event garbage. Dedicated **consumer stages** handled parse-and-validate, enrich, and a **batch writer** that flushed every **500 records or 50 milliseconds**, whichever came first, using JDBC `addBatch` and `executeBatch` with **idempotent upserts** keyed by interaction ID into partitioned tables. When the buffer filled, **backpressure** made producers wait or slowed polling so we never hit OOM. Removing lock contention, random memory access, and per-record round trips yielded a 4× throughput gain. Today, I'd add Kafka upfront for crash safety and virtual threads for connector I/O."
 
 ```java
 /** Size-or-time micro-batcher: flush on 500 records or 50 ms, whichever first. */
@@ -460,9 +454,7 @@ flowchart LR
 ```
 
 ### A2. How do you detect and prevent deadlocks?
-🎤 (~1.5 min) "**Detect**: take a thread dump with `jstack` or `jcmd Thread.print`. The JVM reports 'Found one Java-level deadlock' with the cycle. Programmatically, `ThreadMXBean.findDeadlockedThreads()` can feed a health check. At the database level, PostgreSQL logs deadlocks and aborts one transaction.
-
-**Prevent**: **consistent lock ordering**. In the scheduler, bulk operations lock job rows in ascending ID order (`ORDER BY id FOR UPDATE`), so two bulk pauses can't deadlock each other. Use **tryLock with timeouts**. **Hold locks briefly**, with no I/O or remote calls while holding a lock. That was the key scheduler fix: narrowing the pessimistic lock to the state acquisition only. And prefer **lock-free designs** or `SKIP LOCKED` work queues where possible."
+🎤 (~1.5 min) "A deadlock is two polite drivers meeting on a one-lane bridge—neither backs up, so traffic freezes forever. To **detect** one, grab a thread dump with `jstack` or `jcmd Thread.print`; the JVM reports "Found one Java-level deadlock" with the cycle. Programmatically, `ThreadMXBean.findDeadlockedThreads()` can feed a health check, while PostgreSQL logs database deadlocks and aborts one transaction. To **prevent** them, enforce **consistent lock ordering**: in our scheduler, bulk operations locked job rows in ascending ID order (`ORDER BY id FOR UPDATE`) so two bulk pauses could never deadlock each other. Combine that with `tryLock` timeouts, **holding locks briefly** with zero I/O or remote calls inside—our key scheduler fix that narrowed the pessimistic lock to state acquisition only—and favor **lock-free designs** or `SKIP LOCKED` work queues."
 
 ```sql
 -- Workers claim jobs without blocking each other (no deadlock, no duplicate claim)
@@ -488,13 +480,7 @@ flowchart LR
 ```
 
 ### A3. Production: high CPU or latency spikes in a Java service. Walk me through your diagnosis ✅
-🎤 (~2 min) "I separate **'working too hard'** from **'waiting too long'**.
-
-High CPU: use `top -H` to find hot thread IDs, convert them to hex and match them in a thread dump, or better, use **async-profiler** or **JFR** for a flame graph. Typical culprits are regex backtracking, JSON serialization of large payloads, tight retry loops, and GC thrashing (check GC logs: is time going into GC?).
-
-High latency with moderate CPU means waiting: take **several thread dumps a few seconds apart** and look for threads stuck in the same place, such as `BLOCKED` on a monitor, waiting on `HikariPool.getConnection`, or socket reads with no timeout. Correlate with metrics: connection-pool active and pending counts, executor queue depth, downstream latency. Then go to the database with **EXPLAIN (ANALYZE, BUFFERS)** for the slow queries.
-
-That's the methodology on my resume, and it's how I found the scheduler issue: threads waiting on row locks held too long, not slow code. The fix was architectural (lock scope plus a cache), and I verified it with the same JMeter profile: P99 went from 680 to 210 milliseconds."
+🎤 (~2 min) "When production spikes, I separate **working too hard** from **waiting too long**. For high CPU, I use `top -H` to find hot thread IDs, convert them to hex to match a thread dump—or capture an **async-profiler** or **JFR** flame graph. Typical culprits are regex backtracking, serializing huge JSON payloads, tight retry loops, or GC thrashing visible in GC logs. For high latency with moderate CPU, threads are waiting: I take **several thread dumps a few seconds apart** to spot threads stuck `BLOCKED` on a monitor, waiting on `HikariPool.getConnection`, or hanging on socket reads without timeouts. I correlate connection-pool active and pending counts, executor queue depth, and downstream latency, then run **EXPLAIN (ANALYZE, BUFFERS)** on slow queries. That resume methodology exposed our scheduler bottleneck: threads waiting on row locks held too long, not slow code. Narrowing lock scope plus caching dropped P99 from 680 to 210 milliseconds under the same JMeter profile."
 
 #### Visual Architecture / Flow
 
@@ -506,7 +492,7 @@ flowchart LR
 ```
 
 ### A4. What is false sharing and how do you avoid it?
-🎤 (~1 min) "CPU caches work in 64-byte lines. If two threads write to **different variables on the same cache line**, the line ping-pongs between cores and performance collapses, even though there's no logical sharing. The Disruptor pads its sequence counters for this reason. In Java, use `@jdk.internal.vm.annotation.Contended` (needs a JVM flag), manual padding, or **`LongAdder`**, which stripes counters across cells, instead of one hot `AtomicLong`. It only matters in very hot paths, so profile first."
+🎤 (~1 min) "Imagine two writers jotting unrelated notes on opposite corners of the same sheet of paper—even without sharing ideas, they keep snatching the page from each other. CPU caches move in 64-byte lines; when two threads write to **different variables on the same cache line**, that line ping-pongs between cores and performance collapses. That is why the Disruptor pads its sequence counters. In Java, avoid it with `@jdk.internal.vm.annotation.Contended` (requiring a JVM flag), manual padding, or **`LongAdder`**, which stripes counters across cells instead of hammering one `AtomicLong`. It only matters in very hot paths, so profile first."
 
 #### Visual Architecture / Flow
 
@@ -520,7 +506,7 @@ flowchart LR
 ```
 
 ### A5. Structured concurrency and scoped values: why should an architect care?
-🎤 (~1 min) "Structured concurrency, finalized in recent JDKs, treats a group of subtasks as one unit. If one fails, the siblings are cancelled, and the scope never leaks threads. It's perfect for fan-out like 'get seats, fares and offers in parallel, fail fast'. `ScopedValue` replaces `ThreadLocal` for request context like tenant or trace, being immutable, cheap with virtual threads, and automatically bounded. Together they make cancellation and context propagation correct by construction, which is exactly where enterprise async code usually goes wrong."
+🎤 (~1 min) "Traditional async code is like dispatching three couriers and forgetting to call them back when the first one crashes—threads keep running, leaking work and context. **Structured concurrency**, finalized in recent JDKs, treats a group of subtasks as one unit: fan out to fetch seats, fares, and offers in parallel, fail fast if one fails, and cancel siblings automatically without leaking threads. Paired with **`ScopedValue`**—an immutable, cheap, auto-bounded replacement for `ThreadLocal` built for virtual threads—request context like tenant or trace stays scoped cleanly. Together, they make cancellation and context propagation **correct by construction**, right where enterprise async code usually breaks."
 
 #### Visual Architecture / Flow
 
@@ -532,7 +518,7 @@ flowchart LR
 ```
 
 ### A6. Running the JVM in containers on OpenShift/Kubernetes: what do you tune?
-🎤 (~1.5 min) "Modern JVMs are container-aware, but I still set these explicitly. **Heap as a percentage**, `-XX:MaxRAMPercentage=70–75`, leaving headroom for metaspace, thread stacks, direct buffers and the code cache. A container OOM-kill is invisible to Java's heap-dump hooks. Know that **CPU limits throttle**: the JVM sizes GC and ForkJoin threads from available CPUs, and tight CPU limits cause long pauses. I often set requests without strict CPU limits for latency-sensitive services, or set `-XX:ActiveProcessorCount`. **Fast startup**: CDS archives, Spring AOT, or a native image when cold start matters. **Graceful shutdown**: `server.shutdown=graceful` plus a preStop hook so in-flight requests finish. Readiness should reflect real dependencies; liveness should not, or you'll restart-loop during a database blip. And use **observability-friendly flags**: GC logging to stdout, JFR enabled, and a heap dump path on a mounted volume."
+🎤 (~1.5 min) "Running the JVM inside a container is like packing a race car into a tight shipping crate—if you ignore the walls, it throttles or gets evicted. Even on modern container-aware JVMs, I set **`-XX:MaxRAMPercentage=70–75`** so metaspace, thread stacks, direct buffers, and code cache have headroom, since a container OOM-kill is invisible to Java's heap-dump hooks. Tight **CPU limits throttle** too: the JVM sizes GC and ForkJoin threads from visible cores, causing long pauses, so I set requests without strict CPU limits for latency-sensitive services or pin `-XX:ActiveProcessorCount`. For **fast startup**, use CDS archives, Spring AOT, or a native image. Pair `server.shutdown=graceful` with a `preStop` hook for in-flight requests, tie readiness—never liveness—to real dependencies to avoid DB-blip restart loops, and configure GC logging to stdout, JFR enabled, and a mounted volume for heap dumps."
 
 #### Visual Architecture / Flow
 
@@ -545,7 +531,7 @@ flowchart TD
 ```
 
 ### A7. How do you implement backpressure in Java services?
-🎤 (~1 min) "Backpressure means the consumer controls the rate, so overload becomes slowdown rather than a crash. In-process: **bounded queues** with blocking or caller-runs policies, and semaphores around downstream calls. Reactive: the `Flow`/Reactive Streams `request(n)` protocol, as in Project Reactor. Across services: **Kafka consumer pull** is natural backpressure (lag grows instead of the service dying), **HTTP 429 with Retry-After**, rate limiters, and load shedding at the gateway. In the CRM engine, a full ring buffer slowed the connectors; in the scheduler, the Kafka channel absorbed spikes when downstream services slowed."
+🎤 (~1 min) "Backpressure is a metered ramp onto a busy highway—when traffic backs up ahead, you slow new entries instead of causing a crash. The consumer controls the rate so overload becomes slowdown, not failure. In-process, use **bounded queues** with blocking or caller-runs policies, semaphores around downstream calls, or Reactive Streams `Flow` `request(n)` signaling as in Project Reactor. Across services, **Kafka consumer pull** lets lag absorb bursts safely, paired with **HTTP 429 with `Retry-After`**, rate limiters, and gateway load shedding. In our CRM engine, a full ring buffer slowed connectors; in the scheduler, Kafka absorbed spikes whenever downstream services slowed."
 
 #### Visual Architecture / Flow
 
@@ -558,7 +544,7 @@ flowchart LR
 ```
 
 ### A8. Refactor a legacy 5,000-line God class. What's your hands-on approach?
-🎤 (~1.5 min) "First, **don't rewrite it**. **One, safety net**: characterization tests around its public behaviour, often recorded from real inputs and outputs. **Two, find responsibilities**: group methods by the fields they use and the reasons they change. Usually there are four to six hidden classes. **Three, extract in small steps**: extract method, then move methods to new classes behind the same façade, so callers don't change yet. **Four, introduce seams** for I/O and time so the new classes are unit-testable. **Five, flip callers gradually** and delete dead code, with the IDE's safe refactorings and tests green on every commit. **Six, lock it in** with ArchUnit rules so it can't regrow. I timebox it and tie it to feature work that touches that code. Refactoring for its own sake rarely survives prioritisation."
+🎤 (~1.5 min) "Facing a 5,000-line God class is like rewiring a live power substation—pull the wrong cable in a rewrite and the grid goes dark. First, **don't rewrite it**. Build a **safety net** of characterization tests around its public behavior, recorded from real inputs and outputs. Second, map responsibilities by grouping methods by the fields they touch and reasons they change—usually exposing four to six hidden classes. Third, extract methods and move them into new classes behind the **same façade** so callers stay untouched. Fourth, introduce seams for I/O and time so those classes are unit-testable. Fifth, flip callers gradually, delete dead code with IDE safe refactorings, and keep tests green on every commit. Sixth, lock boundaries with **ArchUnit**. Timebox it and tie it to feature work—pure refactoring rarely survives prioritization."
 
 #### Visual Architecture / Flow
 
@@ -570,7 +556,7 @@ flowchart LR
 ```
 
 ### A9. Design an in-memory rate limiter / token bucket in Java (thread-safe).
-🎤 (~1 min) "A token bucket holds up to N tokens and refills at R per second. Each request takes a token or is rejected. For a single JVM, an atomic or CAS-based implementation is enough. For a cluster, use Redis with a Lua script or Bucket4j, as I did for per-user rate limits in my RAG agent."
+🎤 (~1 min) "Think of a token bucket like a subway turnstile with a bowl that holds up to N tokens and refills at R tokens per second. Every request claims a token or gets rejected cleanly. Inside a single JVM, an atomic or CAS-based counter is all you need. Across a cluster, coordinate state in Redis using an atomic Lua script or Bucket4j—exactly how I enforced per-user rate limits in my RAG agent."
 
 ```java
 public final class TokenBucket {
@@ -601,7 +587,7 @@ Refill Tokens + Check >= 1"]
 ```
 
 ### A10. Java decisions you made that could have been better?
-🎤 (~1.5 min) "Three honest ones. **First, the in-memory buffer in the CRM engine.** Fast, but a crash before flush meant relying on source re-reads. A durable log would have been cleaner. **Second, the pessimistic locking in the scheduler.** We narrowed lock scope and got 680 → 210 ms, but a design built on `FOR UPDATE SKIP LOCKED` work claiming plus optimistic versioning for admin edits would have avoided most contention from the start. **Third, raw Java sockets for live train data.** They worked and scaled with caching and CDN, but we owned connection management, heartbeats and reconnection logic that managed WebSocket gateways or SSE give you for free. In each case the decision was reasonable for the constraints at the time, and I wrote ADRs. What I've changed since is adding a 'revisit when…' trigger to every ADR."
+🎤 (~1.5 min) "Good engineering isn't about batting a thousand—it's about spotting when yesterday's pragmatic trade-off has outlived its constraints. Three honest calls I'd improve: first, the **in-memory buffer in the CRM engine** was fast, but crashing before flush meant re-reading sources; a durable log would have been cleaner. Second, in the **scheduler**, narrowing pessimistic locks cut P99 from 680 to 210 ms, yet starting with `FOR UPDATE SKIP LOCKED` work claiming plus optimistic versioning for admin edits would have avoided most contention upfront. Third, **raw Java sockets for live train data** scaled behind caching and a CDN, but forced us to own heartbeats and reconnection logic that managed WebSocket gateways or SSE give for free. Every decision fit its constraints and had an ADR—now, I add a **"revisit when…"** trigger to every ADR."
 
 #### Visual Architecture / Flow
 

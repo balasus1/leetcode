@@ -203,7 +203,7 @@ sequenceDiagram
 ---
 
 ## 5. Design a Distributed Unique ID Generator (Twitter Snowflake)
-*Covered in detail with complete TypeScript code in [Module 05: Distributed Systems, Consensus & Transactions](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/05_distributed_systems_cap_pacelc_consensus_and_transactions.md).*
+The moment you scale writes across multiple nodes, a single database sequence becomes your worst bottleneck. Twitter Snowflake solves this by generating compact, roughly time-ordered unique IDs independently on every worker without cross-node coordination. As an architect, you pick this pattern to unlock lock-free horizontal write scale while keeping database index inserts fast, trading strict global ordering for availability. Walk through the full design and complete TypeScript code in [Module 05: Distributed Systems, Consensus & Transactions](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/05_distributed_systems_cap_pacelc_consensus_and_transactions.md).
 
 #### Visual Architecture / Flow
 
@@ -218,7 +218,7 @@ flowchart LR
 ---
 
 ## 6. Design a Distributed Rate Limiter
-*Covered in detail with complete Redis Lua scripts in [Module 03: Reliability, Fault Tolerance & Resilience Patterns](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/03_reliability_fault_tolerance_and_resilience_patterns.md).*
+One misbehaving client retry loop can take down an entire platform faster than a hardware failure. A Distributed Rate Limiter sits at your edge to enforce fair usage and protect downstream databases before traffic spikes cascade into outages. By executing atomic Redis Lua scripts, every API gateway evaluates and updates request quotas in a single round-trip without race conditions—trading a small dependency on Redis for rock-solid global enforcement. Explore the full implementation and complete Redis Lua scripts in [Module 03: Reliability, Fault Tolerance & Resilience Patterns](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/03_reliability_fault_tolerance_and_resilience_patterns.md).
 
 #### Visual Architecture / Flow
 
@@ -233,7 +233,7 @@ Refill Tokens + Check >= 1"]
 ---
 
 ## 7. Design a Global URL Shortener Service (TinyURL)
-*Covered in detail with complete base62 encoding and capacity planning in [Module 01: URL Shortener Service](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/01_url_shortener_service.md).*
+Here is how I frame a global URL shortener like TinyURL for leadership: it looks simple on the surface, yet it exercises the exact read-heavy caching and encoding discipline behind web-scale infrastructure. By pairing base62 encoding with disciplined capacity planning, an architect turns massive redirect bursts into fast cache lookups while keeping storage predictable, trading a bit of write-path complexity for effortless read scalability. Dive into the complete base62 encoding and capacity planning in [Module 01: URL Shortener Service](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/01_url_shortener_service.md).
 
 #### Visual Architecture / Flow
 

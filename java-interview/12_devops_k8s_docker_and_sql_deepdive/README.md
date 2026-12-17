@@ -150,6 +150,8 @@ ORDER BY avg_department_salary DESC;     -- 5. Sort final results
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
+    JVM --> Data["Transactional Core / Kafka"]
+    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
 ```
+

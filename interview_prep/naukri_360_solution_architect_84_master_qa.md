@@ -1133,9 +1133,11 @@ slower queries due to suboptimal partitioning or table layout choices.
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
+
 
 
 ---
@@ -2676,6 +2678,7 @@ flowchart LR
 ```
 
 
+
 ---
 
 ## <a id="q40-given-your-experience-with-microservices-and-event"></a>Q40: Given your experience with microservices and event-driven patterns, how would you design Big Data components for resilient, observable real-time analytics end-to-end?
@@ -3778,9 +3781,12 @@ distinguish "slow because servers are slow" from "slow because CDN caches are co
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
+    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
+    Shared["Shared React + UI Singleton"] --> Shell
+    Shared --> MFE
 ```
+
 
 
 ---
@@ -5550,9 +5556,11 @@ load testing.
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
+
 
 
 ---

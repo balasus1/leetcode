@@ -6029,10 +6029,16 @@ resource "aws_msk_cluster" "trading_event_bus" {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+flowchart TD
+    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
+    GW --> App["Service Interceptor
+SET LOCAL app.tenant_id = 't_123'"]
+    App --> Pool["HikariCP Connection (Reset on Return)"]
+    Pool --> DB[("PostgreSQL RLS Policy
+USING tenant_id = current_setting('app.tenant_id')")]
+    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
 ```
+
 
 ---
 

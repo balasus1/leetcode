@@ -5,7 +5,7 @@
 
 ## 1. Message Queues (RabbitMQ / SQS) vs Distributed Streaming (Kafka / Kinesis)
 
-Understanding when to choose a point-to-point **Message Queue** versus an append-only **Distributed Event Stream** is a core distinction tested in distributed system interviews.
+Teams frequently treat RabbitMQ and Kafka as interchangeable pipes, until the day they need to replay last Tuesday's production events and realize their queue already deleted them. Choosing between a point-to-point Message Queue like RabbitMQ or SQS and an append-only Distributed Event Stream like Kafka or Kinesis comes down to data lifecycle. Queues shine at asynchronous work distribution where messages vanish once acknowledged by a worker. Event streams persist ordered logs on disk, letting independent consumer groups read at their own pace and rewind history. You trade broker simplicity for multi-subscriber fan-out, replayability, and long-term auditability.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -53,7 +53,7 @@ flowchart LR
 
 ## 2. Apache Kafka Internals: Partitions, Offsets & Zero-Copy I/O
 
-Why is Apache Kafka capable of processing millions of records per second on commodity hardware?
+Most brokers choke at high throughput because they treat disk I/O like a bottleneck to hide from and copy every byte multiple times between kernel and user space. Apache Kafka flips that script to process millions of records per second on commodity hardware through three pillars: partitions, offsets, and zero-copy I/O. Topics split into append-only partitions for parallel writes, while lightweight consumer offsets avoid per-message broker tracking. Most critically, zero-copy I/O via the OS sendfile system call streams bytes directly from the page cache to the network socket, bypassing application memory entirely to keep CPU overhead near zero.
 
 ```
 +---------------------------------------------------------------------------------------------------+

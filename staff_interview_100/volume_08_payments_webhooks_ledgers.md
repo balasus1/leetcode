@@ -8,17 +8,7 @@
 **Interviewer:** *"When handling Stripe or Razorpay payment webhooks, networks drop and gateways retry webhooks up to 72 hours later. How do you design a payment webhook handler that handles out-of-order retries, defends against replay attacks, and ensures account balances are never credited twice?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "Payment webhooks must be treated with zero trust because they originate over the public internet and are subject to network retries, replay attacks, and clock drift.
->
-> We secure our webhook processing using three strict security and architectural layers:
->
-> 1. **Cryptographic Signature Verification**: We inspect the webhook header (e.g. `Stripe-Signature`). We extract the timestamp $t$ and signature $v1$. We compute an HMAC-SHA256 signature using the raw request body and our shared webhook secret. If the signature does not match, the request is rejected with 400 Bad Request.
-> 2. **Replay Attack Defense**: We compare the signature timestamp $t$ against server time. If $|t_{server} - t| > 300\text{ seconds}$ (5 minutes), we drop the request to prevent malicious actors from capturing and replaying old payment packets.
-> 3. **Transactional Idempotency**: Before mutating financial records, we check a `payment_transactions` table using a unique `idempotency_key` (the gateway's `event_id`):
->    - If the event exists with status `PROCESSED`, we immediately return HTTP 200 OK without re-running business logic.
->    - If it's new, we insert an entry with status `PROCESSING` and execute the balance update inside a single database transaction.
->
-> If an unexpected error occurs during credit allocation, the transaction rolls back, allowing subsequent gateway retries to succeed cleanly."
+> "The moment a payment webhook arrives over the public internet, you must treat it with zero trust—because network retries, replay attacks, and clock drift are guaranteed. We protect our webhook pipeline with three non-negotiable layers. First, cryptographic verification: we parse the timestamp `t` and signature `v1` from the `Stripe-Signature` header, compute an HMAC-SHA256 hash over the raw request body using our shared secret, and reject any mismatch with 400 Bad Request. Second, replay defense: we compare `t` against server time and drop any packet where the delta exceeds 300 seconds, or 5 minutes, blocking captured payment payloads from being replayed. Third, transactional idempotency: before touching balances, we look up the gateway's `event_id` as an `idempotency_key` in `payment_transactions`. If it is already `PROCESSED`, we return HTTP 200 OK immediately; otherwise we insert `PROCESSING` and update the balance inside a single database transaction so any unexpected error rolls back cleanly for future gateway retries."
 
 ### Working Java / Spring Boot Payment Webhook Controller
 ```java
@@ -96,21 +86,7 @@ flowchart LR
 **Interviewer:** *"Why is storing user money as a single mutable column (`balance INT`) in a `users` table a catastrophic anti-pattern in financial engineering? How do you design an immutable double-entry bookkeeping ledger in PostgreSQL?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "Storing user money as a single mutable number in a database—such as `UPDATE users SET balance = balance + 50 WHERE id = 101`—is a fatal flaw in financial systems. If a transaction crashes midway, an un-indexed query updates the wrong row, or a race condition occurs, you have no historical trail of *where* the money came from, *who* authorized it, or *why* the balance changed. You cannot pass a financial audit.
->
-> In professional financial engineering, we use **Double-Entry Bookkeeping**:
->
-> 1. **Money is Never Created or Destroyed**: Every financial transaction must consist of at least two entries: an equal **Debit** and **Credit**. The fundamental invariant is:
->    $$\sum \text{Debits} = \sum \text{Credits} \quad (\text{Net Balance Change} = 0)$$
-> 2. **Immutable Append-Only Records**: Once an entry is written to the ledger, it is **never updated or deleted**. If an error was made, a compensating reversal transaction is appended.
-> 3. **The Schema**:
->    - `accounts`: Represents system accounts (Cash, Accounts Receivable, User Wallets).
->    - `transactions`: Represents the business event (e.g. Order #9021).
->    - `journal_entries`: The individual debit and credit rows linked to an account and transaction.
->
-> A user's current balance is derived as the sum of their historical debits and credits:
-> `SELECT SUM(amount) FROM journal_entries WHERE account_id = :id;`
-> For high-speed lookups, we maintain snapshot checkpoints, but the immutable journal entries remain the sole source of financial truth."
+> "Most developers start a wallet system with one mutable column—`UPDATE users SET balance = balance + 50 WHERE id = 101`—and in reality, that single number cannot survive a financial audit. If a process crashes mid-flight or a race condition hits, you lose all history of where money came from, who authorized it, and why it moved. That is why financial engineering relies on Double-Entry Bookkeeping, where money is never created or destroyed: every event writes an equal Debit and Credit so the net balance change is always zero. Our schema separates `accounts` (Cash, Accounts Receivable, User Wallets), `transactions` (business events like Order #9021), and append-only `journal_entries`. Records are never updated or deleted; mistakes get a compensating reversal transaction. A user's balance is simply `SUM(amount)` across their `journal_entries` for that `account_id`, accelerated by snapshot checkpoints while immutable entries remain our sole source of truth."
 
 ### Working PostgreSQL Double-Entry Schema
 ```sql
@@ -166,21 +142,7 @@ flowchart LR
 **Interviewer:** *"A customer clicks 'Pay $100'. Their browser establishes an HTTP connection, the payment gateway charges their credit card, but the return network packet drops. The customer's browser shows a timeout, and they click 'Pay $100' again. How does an Idempotency Key architecture prevent them from being billed twice?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "This is the classic **Network Uncertainty Problem** in distributed payments. The client knows the request was sent, but cannot know whether the server executed the charge or crashed before returning the HTTP response.
->
-> We prevent double charges using **Client-Generated Idempotency Keys backed by Redis and PostgreSQL**:
->
-> 1. **Key Generation**: When the user opens the checkout modal, the frontend generates a unique UUIDv4 `Idempotency-Key` and attaches it to the HTTP POST header.
-> 2. **Atomic Locking in Redis**:
->    When the API Gateway receives the request, it executes:
->    `SET lock:idempotency:{key} 'PROCESSING' NX EX 120`
->    - If the key already exists and has status `PROCESSING`, another thread or retry is currently in flight. The gateway returns HTTP 409 Conflict ('Payment in progress').
-> 3. **Database Check & Execution**:
->    The server checks if a payment with this idempotency key has already committed in PostgreSQL.
->    - If it has already completed, the server immediately returns the **cached historical response** (HTTP 200 with receipt) without contacting the bank.
->    - If it's a new payment, it charges the gateway, writes the transaction to PostgreSQL, and updates the Redis idempotency key with status `COMPLETED` and the serialized response payload.
->
-> When the user clicks 'Pay' the second time, the system recognizes the idempotency key, skips the credit card charge, and returns the existing receipt, guaranteeing zero duplicate charges."
+> "Picture a customer tapping Pay twice on flaky mobile Wi-Fi: the client knows it sent the request, but cannot know whether the server charged the card or crashed before replying. To solve this Network Uncertainty Problem, we pair client-generated idempotency keys with Redis and PostgreSQL. When the checkout modal opens, the frontend generates a UUIDv4 `Idempotency-Key` in the HTTP POST header. At the API Gateway, Redis executes an atomic lock: `SET lock:idempotency:{key} 'PROCESSING' NX EX 120`. If another retry arrives while `PROCESSING` is active, the gateway immediately returns HTTP 409 Conflict ("Payment in progress"). Next, we check PostgreSQL: if that key already committed, we return the cached historical HTTP 200 receipt without touching the bank. If it is new, we charge the gateway, persist the transaction in PostgreSQL, and mark the Redis key `COMPLETED` with the serialized response—guaranteeing zero duplicate charges on any retry."
 
 #### Visual Architecture / Flow
 
@@ -200,19 +162,7 @@ ON CONFLICT DO NOTHING"}
 **Interviewer:** *"After completing 3D-Secure credit card verification, the customer's browser redirects back to `/checkout/success`. Concurrently, the payment gateway emits an asynchronous server-to-server webhook. Because mobile redirects are slow, the webhook arrives first; or conversely, the redirect arrives first. How do you reconcile these two asynchronous notification paths?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "In modern payment processing (like Stripe Checkout or 3D-Secure), the return flow consists of two independent paths:
-> 1. The **Synchronous User Redirect**: The customer's browser is redirected to `/checkout/success?session_id=cs_123`.
-> 2. The **Asynchronous Webhook**: The payment gateway fires an HTTP POST `checkout.session.completed` directly to your backend servers.
->
-> Because these two events traverse different network routes, either can arrive first.
->
-> We architect this using a **State Machine with Optimistic Polling**:
->
-> - **The Webhook is Authoritative**: The webhook is the cryptographic, server-to-server source of truth. When the webhook arrives, it transitions the database order status from `PENDING` to `PAID` and provisions the purchased tickets or entitlements.
-> - **The Frontend Never Trusts the URL Query Parameter**: The redirect URL (`/checkout/success?session_id=...`) is merely a visual navigation hint. An attacker could type that URL directly into their browser.
-> - **Client Hydration via Polling/WebSocket**: When the user lands on the success page, the frontend queries: `GET /api/orders/{sessionId}`.
->   - If the webhook has already arrived, the order is `PAID`, and the receipt displays immediately.
->   - If the webhook is still in flight (taking 1 to 2 seconds across the gateway), the order status is `PENDING`. The frontend displays a smooth 'Confirming your payment...' skeleton and polls every 1 second (up to 5 attempts) using TanStack Query, transitioning to confirmed the instant the webhook commits."
+> "Here is how I frame checkout race conditions for leadership: the browser redirect is just a navigation hint, never the source of truth. In Stripe Checkout or 3D-Secure, the customer's redirect to `/checkout/success?session_id=cs_123` and the server-to-server `checkout.session.completed` webhook travel separate network paths, so either can win the race. We handle this with a State Machine and Optimistic Polling. Only the cryptographic webhook is authoritative: it transitions the order from `PENDING` to `PAID` and provisions tickets or entitlements. Because an attacker can easily type the success URL directly, the frontend never trusts query parameters. Instead, it calls `GET /api/orders/{sessionId}`. If the webhook already landed, the receipt renders immediately; if the order is still `PENDING` during that 1 to 2 second gateway lag, TanStack Query renders a "Confirming your payment..." skeleton and polls every 1 second for up to 5 attempts until the webhook commits."
 
 #### Visual Architecture / Flow
 
@@ -234,21 +184,7 @@ flowchart LR
 **Interviewer:** *"On your resume at Digital Harbor / Detica, you built Watchlist and Scenario Manager modules for an anti-money laundering platform integrating Factiva screening. How do you detect transaction velocity spikes (e.g. 5 transactions under $9,999 within 30 minutes to avoid the $10,000 CTR reporting threshold) in real time?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "In anti-money laundering (AML), criminals frequently engage in **Structuring (Smurfing)**: breaking down a large cash deposit into multiple smaller transactions just below the $10,000 Currency Transaction Report (CTR) regulatory threshold (e.g. four $9,500 transfers within 30 minutes) to avoid detection.
->
-> At Detica, I designed real-time scenario rules engines to detect these behavioral patterns using **Stream Processing with Sliding Time Windows**:
->
-> 1. **Real-Time Sliding Window State in Redis**:
->    When a transaction occurs, the system does not run slow SQL aggregations across millions of historical rows. Instead, it appends the transaction amount and timestamp to a Redis Sorted Set keyed by customer:
->    `ZADD aml:velocity:{customerId} {timestamp} "{txId}:{amount}"`
-> 2. **Scenario Evaluation**:
->    A sliding window query runs in under 1 millisecond:
->    - Remove entries older than 30 minutes: `ZREMRANGEBYSCORE ... 0 (now - 1800000)`.
->    - Read remaining entries within the window: `ZRANGE aml:velocity:{customerId} 0 -1`.
-> 3. **Rule Trigger**:
->    The rule engine evaluates:
->    $$\text{Count}(tx) \ge 3 \quad \text{AND} \quad \text{All}(amount \ge 9000 \text{ AND } amount < 10000) \quad \text{AND} \quad \sum amount > 25000$$
->    If matched, an AML Suspicious Activity Report (SAR) case is automatically created in the Scenario Manager, the customer account is temporarily flagged for manual review, and the transaction is placed on hold."
+> "In anti-money laundering, criminals rarely deposit huge sums at once—instead, they practice Structuring, or Smurfing, splitting cash into transfers like four $9,500 deposits in 30 minutes to stay just below the $10,000 Currency Transaction Report threshold. At Detica, I built real-time scenario rules engines to catch that behavior using stream processing with sliding time windows. Rather than running slow SQL aggregations over millions of historical rows, every transaction appends its timestamp and `txId:amount` into a Redis Sorted Set keyed at `aml:velocity:{customerId}` via `ZADD`. In under 1 millisecond, `ZREMRANGEBYSCORE` trims entries older than 30 minutes—1,800,000 milliseconds—and `ZRANGE` fetches the active window. If our rule sees at least 3 transactions, all between $9,000 and $10,000, totaling over $25,000, the Scenario Manager automatically opens an AML Suspicious Activity Report case, flags the customer account for manual review, and holds the transaction."
 
 #### Visual Architecture / Flow
 
@@ -266,24 +202,7 @@ flowchart LR
 **Interviewer:** *"A customer places a $300 order consisting of 3 items ($100 each). They return item 1 (partial refund), item 2 is charged back by the credit card issuer as fraud, and item 3 is kept. How do you design an order and payment state machine that models partial refunds and chargeback disputes without balance corruption?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "Modeling orders with a single binary status (`PAID`, `REFUNDED`) breaks down when partial refunds, chargebacks, and returns occur. 
->
-> We decouple the order into an **Item-Level State Machine paired with a Multi-Entry Ledger**:
->
-> 1. **Order Item States**: Each line item maintains its own lifecycle status:
->    - Item 1: `RETURNED_REFUNDED`
->    - Item 2: `DISPUTED_CHARGEBACK`
->    - Item 3: `DELIVERED_SETTLED`
-> 2. **Financial Ledger Accounting**:
->    - When the $100 partial refund for Item 1 is issued: The gateway emits `charge.refunded`. The ledger creates a credit entry to the User Account ($100) and debits the Merchant Settlement Account ($100). The total order refunded amount is updated: `refunded_amount = 100.00`.
-> 3. **Chargeback Dispute Handling**:
->    When a chargeback dispute occurs for Item 2, the payment network forcefully claws back the $100 plus an additional $15 dispute fee.
->    The webhook emits `charge.dispute.created`.
->    - The system transitions Item 2 to `DISPUTED`.
->    - The ledger creates two entries: $100 debited from Merchant Escrow to Network, and a $15 Dispute Expense debited to the Merchant.
->    - An automated dispute case is created with an evidence upload deadline.
->
-> If the merchant wins the dispute, the $100 is credited back; if lost, it transitions to `CHARGEBACK_LOST`. The parent order status is derived dynamically: `PARTIALLY_REFUNDED_UNDER_DISPUTE`."
+> "The real bottleneck in order modeling is treating a multi-item purchase as a single binary status like `PAID` or `REFUNDED`—the moment partial refunds and chargebacks collide, that model breaks. We decouple the order into an Item-Level State Machine backed by a Multi-Entry Ledger, tracking each line item independently as `RETURNED_REFUNDED`, `DISPUTED_CHARGEBACK`, or `DELIVERED_SETTLED`. When a $100 partial refund arrives via `charge.refunded` for Item 1, our ledger credits the User Account $100, debits the Merchant Settlement Account $100, and updates `refunded_amount = 100.00`. When Item 2 triggers a `charge.dispute.created` webhook, the network claws back $100 plus a $15 dispute fee: Item 2 moves to `DISPUTED`, the ledger debits $100 from Merchant Escrow to the Network and $15 Dispute Expense to the Merchant, and opens an automated dispute case with an evidence deadline. Winning credits $100 back; losing marks `CHARGEBACK_LOST`, while the parent order dynamically derives `PARTIALLY_REFUNDED_UNDER_DISPUTE`."
 
 #### Visual Architecture / Flow
 
@@ -304,17 +223,7 @@ flowchart LR
 **Interviewer:** *"Why does using Two-Phase Commit (2PC / XA Transactions) across microservices in a banking application create catastrophic latency and thread exhaustion during network partitions, and how does the Saga pattern solve this?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "Two-Phase Commit (2PC) was designed to provide atomic distributed transactions across multiple database nodes by having a central Coordinator execute a **Prepare Phase** followed by a **Commit Phase**.
->
-> Why is 2PC an anti-pattern for modern microservices?
-> Because 2PC is a **blocking protocol**.
-> During Phase 1 (Prepare), every participating database cohort executes local SQL statements and **acquires exclusive database locks on affected account rows**. The cohorts must hold these exclusive locks until the Coordinator broadcasts Phase 2 (Commit).
->
-> If a network partition occurs, or if the Coordinator crashes between Phase 1 and Phase 2, the cohorts are left in a state of limbo: they cannot unilaterally commit or abort.
->
-> While waiting, **those row locks remain held**. Any other customer attempting to transfer funds or query balances on those accounts blocks. Within seconds, database connection pools across all microservices saturate, threads back up, and the entire banking platform crashes in a domino cascade.
->
-> The **Saga Pattern** solves this by abandoning distributed locks. Each microservice executes its local transaction immediately, commits, and releases its database locks in under 5ms. If a downstream step fails, the Saga emits compensating events that execute reverse business logic (e.g. issuing a refund), exchanging immediate consistency for **eventual consistency** and 100x higher availability."
+> "Two-Phase Commit sounds reassuring in a textbook—in modern microservices, it is a distributed locking trap. 2PC relies on a central Coordinator running a Prepare Phase and a Commit Phase across database cohorts, which makes it a blocking protocol. During Prepare, every participating database runs local SQL and acquires exclusive row locks on those accounts, holding them hostage until the Coordinator broadcasts Commit. If a network partition hits or the Coordinator crashes in between, cohorts sit in limbo: they cannot commit or abort, and those row locks stay locked. Every other customer trying to transfer funds or check balances on those accounts immediately blocks, saturating connection pools and cascading into a platform-wide outage. The Saga Pattern eliminates distributed locks altogether. Each service commits its local transaction and releases locks in under 5 milliseconds; if a downstream step fails, compensating events reverse the action—for example, issuing a refund—trading immediate consistency for eventual consistency and 100x higher availability."
 
 #### Visual Architecture / Flow
 
@@ -341,27 +250,16 @@ sequenceDiagram
 **Interviewer:** *"Thread 1 transfers $50 from Account A to Account B. Thread 2 transfers $30 from Account B to Account A simultaneously. Both execute `SELECT ... FOR UPDATE`. The database detects a deadlock and aborts one transaction. How do you prevent deadlocks in financial transfers?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "This is the textbook **Cross-Resource Deadlock** in concurrent database transactions.
->
-> - Thread 1 executes `SELECT balance FROM accounts WHERE id = 'A' FOR UPDATE` (acquires exclusive lock on Account A).
-> - Thread 2 concurrently executes `SELECT balance FROM accounts WHERE id = 'B' FOR UPDATE` (acquires exclusive lock on Account B).
-> - Next, Thread 1 attempts to lock Account B, but blocks waiting for Thread 2.
-> - Simultaneously, Thread 2 attempts to lock Account A, but blocks waiting for Thread 1.
-> - Neither thread can proceed. The PostgreSQL deadlock detector wakes up after `deadlock_timeout` (typically 1 second) and forcibly terminates one transaction with an SQL error: `deadlock detected`.
->
-> We prevent deadlocks completely by enforcing an invariant: **Global Lock Ordering by Primary Key**:
->
-> Regardless of which account is the sender and which is the receiver, application code **always acquires locks in ascending alphanumeric order of Account IDs**:
->
-> ```java
-> String firstLock = accountA.compareTo(accountB) < 0 ? accountA : accountB;
-> String secondLock = accountA.compareTo(accountB) < 0 ? accountB : accountA;
->
-> lockAccount(firstLock);
-> lockAccount(secondLock);
-> ```
->
-> Because both Thread 1 and Thread 2 always attempt to lock Account A first before attempting to lock Account B, Thread 2 blocks on the very first statement before acquiring any locks. Circular wait is mathematically impossible, eliminating deadlocks entirely."
+> "Two concurrent transfers moving money in opposite directions between the same two accounts will deadlock your database in one second. Thread 1 runs `SELECT balance FROM accounts WHERE id = 'A' FOR UPDATE` to lock Account A, while Thread 2 locks Account B. Next, Thread 1 waits on Account B and Thread 2 waits on Account A until PostgreSQL's deadlock detector wakes after `deadlock_timeout`—typically 1 second—and kills one transaction with `deadlock detected`. Rather than retrying failures, we eliminate circular wait entirely with one invariant: Global Lock Ordering by Primary Key. Regardless of who is sender or receiver, application code compares `accountA.compareTo(accountB)` and always locks the ascending alphanumeric Account ID first, then the second. Because both threads request Account A before Account B, Thread 2 blocks cleanly on its very first statement before holding any lock, making deadlocks mathematically impossible."
+
+```java
+String firstLock = accountA.compareTo(accountB) < 0 ? accountA : accountB;
+String secondLock = accountA.compareTo(accountB) < 0 ? accountB : accountA;
+
+lockAccount(firstLock);
+lockAccount(secondLock);
+```
+
 
 ### Working Java Lock-Ordering Transfer Service
 ```java
@@ -413,30 +311,20 @@ flowchart LR
 **Interviewer:** *"Every night at 02:00 UTC, your financial platform runs an automated reconciliation job comparing internal database transaction ledgers against Stripe/bank settlement CSV reports. How do you design an audit reconciliation job that isolates discrepancies down to the cent across millions of transactions?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "In financial platforms processing millions of transactions, discrepancies inevitably occur: bank network drops can cause a charge to settle on Stripe that never confirmed in your database, or currency conversion rounding can introduce 1-cent drift.
->
-> We design our **Automated Financial Reconciliation Engine** using a three-way matching pipeline:
->
-> 1. **Data Ingestion**: At 02:00 UTC, the scheduler downloads the bank settlement report (Stripe Balance Transaction CSV / MT940 bank statement) for the prior day via SFTP/API and loads it into a temporary staging table: `external_settlement_staging`.
-> 2. **Three-Way Join Reconciliation**:
->    A SQL batch job performs a Full Outer Join between internal `journal_entries` and `external_settlement_staging` matched on `payment_gateway_ref`:
->    ```sql
->    SELECT 
->      COALESCE(i.tx_id, e.external_id) AS tx_ref,
->      i.amount AS internal_amt,
->      e.amount AS external_amt,
->      (COALESCE(i.amount, 0) - COALESCE(e.amount, 0)) AS variance
->    FROM internal_entries i
->    FULL OUTER JOIN external_settlement_staging e 
->      ON i.gateway_ref = e.external_id
->    WHERE i.amount != e.amount OR i.tx_id IS NULL OR e.external_id IS NULL;
->    ```
-> 3. **Discrepancy Categorization**:
->    - *Type 1 (Missing in Internal)*: Bank collected money, but database shows pending. Automatically re-queries gateway and updates ledger.
->    - *Type 2 (Missing in Bank)*: Internal ledger shows success, but bank has no record. Flags immediate fraud/failure alert.
->    - *Type 3 (Variance != 0)*: Rounding or fee discrepancy. Route to Finance Reconciliation Dashboard.
->
-> An audit summary report is signed cryptographically and emitted to compliance archives."
+> "When you process millions of transactions, discrepancies are inevitable—a dropped bank callback leaves a charge settled on Stripe while your database shows pending, or currency rounding introduces 1-cent drift. We catch every gap automatically with a three-way Daily Financial Reconciliation Engine. At 02:00 UTC, a scheduler pulls the prior day's settlement report—either a Stripe Balance Transaction CSV or an MT940 bank statement—via SFTP or API into `external_settlement_staging`. Next, a SQL batch job executes a Full Outer Join between internal `journal_entries` and `external_settlement_staging` on `payment_gateway_ref` to surface missing records or non-zero `variance`. Missing internal entries trigger an automatic gateway re-query to update the ledger; entries missing at the bank raise an immediate fraud or failure alert; and fee or rounding variances route to the Finance Reconciliation Dashboard. Finally, a cryptographically signed audit summary is archived for compliance."
+
+   ```sql
+   SELECT
+     COALESCE(i.tx_id, e.external_id) AS tx_ref,
+     i.amount AS internal_amt,
+     e.amount AS external_amt,
+     (COALESCE(i.amount, 0) - COALESCE(e.amount, 0)) AS variance
+   FROM internal_entries i
+   FULL OUTER JOIN external_settlement_staging e
+     ON i.gateway_ref = e.external_id
+   WHERE i.amount != e.amount OR i.tx_id IS NULL OR e.external_id IS NULL;
+   ```
+
 
 #### Visual Architecture / Flow
 
@@ -455,21 +343,7 @@ Swap current <-> workInProgress + DOM"]
 **Interviewer:** *"A viral flash-sale wallet service processes 10,000 balance deductions per second. Compare Optimistic Concurrency Control (OCC via `@Version`) against Pessimistic Locking (`SELECT FOR UPDATE`). At what contention threshold does OCC degrade, and how do you achieve peak throughput?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "Choosing between Optimistic Concurrency Control (OCC) and Pessimistic Locking depends entirely on the **contention density** of your write workload:
->
-> 1. **Optimistic Concurrency Control (OCC)**:
->    Transactions read the row without acquiring locks and write back using:
->    `UPDATE wallets SET balance = :newBal, version = version + 1 WHERE id = :id AND version = :oldVersion;`
->    - *When it excels*: Under low-contention workloads (e.g. 10,000 requests spread across 10,000 *different* user wallets), OCC has zero lock overhead, zero lock wait time, and maximum throughput.
->    - *The Failure Mode*: Under high-contention hotspots (e.g. 5,000 users attempting to deduct from a *single shared merchant wallet*), OCC collapses: 1 transaction succeeds and 4,999 abort with `OptimisticLockException`. Retrying 4,999 transactions causes exponential retry storms that melt the CPU.
->
-> 2. **Pessimistic Locking (`SELECT FOR UPDATE`)**:
->    Acquires an exclusive database lock immediately upon read.
->    - *When it excels*: Under high contention, pessimistic locking queues requests deterministically without wasted CPU retry aborts.
->    - *The Failure Mode*: Under high traffic, long queue lengths cause connection pool exhaustion and thread starvation.
->
-> **The Architect's Solution for 10,000 updates/sec**:
-> For ultra-high-contention wallets, we use neither raw OCC nor pessimistic database locks. We move wallet deductions into an **in-memory Redis queue executing atomic Lua scripts** (`redis.call('decrby', key, amt)`), and stream balance changes asynchronously to PostgreSQL in batched background intervals."
+> "Choosing between Optimistic Concurrency Control and Pessimistic Locking comes down to one variable: write contention density. OCC reads without locking and updates with a version check, `WHERE id = :id AND version = :oldVersion`. Across 10,000 different user wallets, OCC has zero lock overhead and maximum throughput. Yet on a hot shared merchant wallet hit by 5,000 concurrent deductions, 1 transaction succeeds while 4,999 abort with `OptimisticLockException`, sparking exponential retry storms that melt CPU. Pessimistic locking via `SELECT FOR UPDATE` avoids wasted CPU aborts by queuing deterministically, but under heavy traffic those queues exhaust connection pools and starve threads. So to handle 10,000 updates per second on ultra-high-contention wallets, we bypass raw database locking altogether: we execute atomic `decrby` Lua scripts inside an in-memory Redis queue and stream net balance changes asynchronously to PostgreSQL in batched background intervals."
 
 #### Visual Architecture / Flow
 

@@ -27,14 +27,7 @@ This master guide covers **Questions 16 through 30** with deep-dive internal mec
 ### Q16. How does @Transactional work internally?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"Spring's `@Transactional` is an AOP-driven declarative transaction management mechanism implemented via dynamic proxies.
->
-> When Spring bootstraps a bean annotated with `@Transactional`, it wraps the target bean in a dynamic proxy (using CGLIB or JDK Dynamic Proxy). When a caller invokes a transactional method:
-> 1. The proxy intercepts the call and routes it to `TransactionInterceptor`.
-> 2. `TransactionInterceptor` consults the `PlatformTransactionManager` (e.g., `DataSourceTransactionManager`, `JpaTransactionManager`) via `TransactionAspectSupport`.
-> 3. The transaction manager obtains a database connection from the `DataSource`, sets `autoCommit = false`, and binds this connection to the current thread using `TransactionSynchronizationManager` via a `ThreadLocal` map.
-> 4. The target business method executes on that thread, sharing the bound DB connection.
-> 5. If execution completes normally, the transaction manager calls `connection.commit()`. If an unhandled `RuntimeException` or `Error` escapes, it calls `connection.rollback()`. Finally, it unbinds the connection and resets `autoCommit`."*
+> Underneath a single `@Transactional` annotation lies an AOP-driven dynamic proxy engine that keeps database plumbing out of business logic. When Spring bootstraps a `@Transactional` bean, it wraps it in either a CGLIB or JDK Dynamic Proxy. When a caller invokes that method, the proxy intercepts the call and routes it to `TransactionInterceptor`, which delegates to a `PlatformTransactionManager`—such as `DataSourceTransactionManager` or `JpaTransactionManager`—via `TransactionAspectSupport`. The manager borrows a connection from the `DataSource`, sets `autoCommit = false`, and binds it to the active thread inside `TransactionSynchronizationManager` using a `ThreadLocal` map. Your business method then executes on that thread, automatically sharing that bound connection. If it finishes cleanly, Spring calls `connection.commit()`; if an unhandled `RuntimeException` or `Error` escapes, it triggers `connection.rollback()`, then unbinds the connection and restores `autoCommit`.
 
 #### 🏗️ Internal Interception Sequence Diagram
 ```mermaid
@@ -73,13 +66,7 @@ sequenceDiagram
 ### Q17. Why does @Transactional sometimes not work?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"There are five classic reasons why `@Transactional` fails silently in production:
->
-> 1. **Self-Invocation (Internal Method Calls)**: Calling a `@Transactional` method from another method within the same class bypasses the Spring proxy, invoking the target instance directly with zero transaction interception.
-> 2. **Non-Public Method Visibility**: Spring AOP proxies only intercept `public` methods by default. Putting `@Transactional` on `private`, `protected`, or package-private methods is ignored.
-> 3. **Swallowed Exceptions (Catch-and-Suppress)**: If code catches a `RuntimeException` inside a `try-catch` block and does not re-throw it, the proxy sees normal completion and issues a `commit()`.
-> 4. **Checked Exceptions without `rollbackFor`**: Throwing a checked `Exception` (e.g. `IOException`, `SQLException`) will **NOT** trigger rollback by default unless explicitly configured via `@Transactional(rollbackFor = Exception.class)`.
-> 5. **Incorrect Proxy Mode / Bean Not Managed**: Calling the method on an instance created via `new OrderService()` instead of an injected Spring Bean."*
+> Every engineering team eventually hits a phantom commit where `@Transactional` looks right in code review yet silently fails in production. There are five classic culprits. First is self-invocation: calling a `@Transactional` method from inside the same class bypasses the Spring proxy completely. Second is visibility: Spring AOP proxies only intercept `public` methods by default, so `private`, `protected`, or package-private methods are ignored. Third is swallowed exceptions: if a `try-catch` block catches a `RuntimeException` without re-throwing it, the proxy assumes normal completion and issues a `commit()`. Fourth is checked exceptions like `IOException` or `SQLException`, which do not roll back unless you explicitly configure `@Transactional(rollbackFor = Exception.class)`. Fifth is calling an unmanaged instance created with `new OrderService()` instead of a Spring-injected bean. Avoiding these five traps prevents silent data corruption.
 
 #### 💻 Anti-Pattern vs Solution
 ```java
@@ -124,11 +111,7 @@ flowchart LR
 ### Q18. What exceptions trigger transaction rollback?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"By default, Spring follows the EJB convention: transactions are rolled back **ONLY** for **Unchecked Exceptions** (subclasses of `java.lang.RuntimeException`) and `java.lang.Error`.
->
-> **Checked Exceptions** (subclasses of `java.lang.Exception` excluding `RuntimeException`, such as `SQLException`, `IOException`, or custom business checked exceptions) **do NOT trigger a rollback**; Spring commits the transaction!
->
-> To ensure checked exceptions trigger a rollback, you must explicitly declare `@Transactional(rollbackFor = Exception.class)` or specify individual exception classes. Conversely, you can use `noRollbackFor` to prevent rollback for benign domain exceptions."*
+> One of Spring's sharpest surprises is that not every exception aborts a database transaction. Following an EJB convention, Spring rolls back by default only for unchecked exceptions—subclasses of `java.lang.RuntimeException`—and `java.lang.Error`. Checked exceptions, like `SQLException`, `IOException`, or custom business exceptions extending `java.lang.Exception`, do not trigger a rollback; Spring actually commits the partial work! As an architect, I enforce explicit `@Transactional(rollbackFor = Exception.class)` on critical boundaries so checked failures roll back safely, while using `noRollbackFor` selectively for benign domain exceptions that should still persist state.
 
 #### ⚖️ Rollback Rule Matrix
 | Exception Type | Example | Default Rollback Behavior? | How to Override |
@@ -151,11 +134,7 @@ flowchart LR
 ### Q19. What is the difference between REQUIRED and REQUIRES_NEW?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"**`PROPAGATION_REQUIRED`** (Spring's default) joins the current transaction if one exists; if none exists, it creates a new one. Both outer and inner methods execute within the **same physical database transaction**. If the inner method throws an exception, the entire transaction is marked `RollbackOnly`, meaning the outer method cannot commit even if it catches the exception.
->
-> **`PROPAGATION_REQUIRES_NEW`** always suspends the active outer transaction and creates an **independent, separate physical database transaction** with its own new DB connection. The inner transaction commits or rolls back independently of the outer transaction. Once the inner transaction completes, the outer transaction resumes.
->
-> **Critical Scenario**: We use `REQUIRES_NEW` for audit logging or notification dispatch where the audit record must be committed even if the primary business transaction fails and rolls back."*
+> The architectural line between `PROPAGATION_REQUIRED` and `PROPAGATION_REQUIRES_NEW` comes down to blast-radius isolation. `REQUIRED`, Spring's default, joins an active transaction or starts one if none exists, so outer and inner methods share one physical database transaction. The hidden catch is that if the inner method throws an exception, the entire transaction is marked `RollbackOnly`, meaning the outer method cannot commit even if it catches the error. `REQUIRES_NEW`, by contrast, suspends the outer transaction and leases a second database connection to run an independent physical transaction. Once it commits or rolls back, the outer transaction resumes. We pick `REQUIRES_NEW` intentionally for scenarios like audit logging or notification dispatch, where the audit trail must commit even if the primary business transaction fails and rolls back.
 
 #### 🏗️ REQUIRED vs REQUIRES_NEW Execution Flow
 ```mermaid
@@ -177,15 +156,7 @@ flowchart TD
 ### Q20. Explain all transaction propagation types.
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"Spring defines 7 transaction propagation behaviors in `org.springframework.transaction.annotation.Propagation`:
->
-> 1. **`REQUIRED`** *(Default)*: Uses active transaction, or creates a new one.
-> 2. **`REQUIRES_NEW`**: Suspends active transaction and starts a completely new, independent physical transaction.
-> 3. **`SUPPORTS`**: Executes within an active transaction if present; otherwise runs non-transactionally without starting one.
-> 4. **`NOT_SUPPORTED`**: Suspends active transaction if present and executes non-transactionally.
-> 5. **`MANDATORY`**: Requires an active transaction; throws `IllegalTransactionStateException` if none exists.
-> 6. **`NEVER`**: Executes non-transactionally; throws `IllegalTransactionStateException` if an active transaction exists.
-> 7. **`NESTED`**: Executes within a nested transaction using **JDBC Savepoints** if an active transaction exists; allows partial rollback to savepoint without failing the outer transaction."*
+> Spring's `org.springframework.transaction.annotation.Propagation` enum gives architects seven explicit contracts for how a method interacts with an active transaction. `REQUIRED`, the default, joins an existing transaction or creates a new one. `REQUIRES_NEW` suspends any active transaction and starts a completely independent physical transaction. `SUPPORTS` executes within an active transaction if present, or runs non-transactionally otherwise, whereas `NOT_SUPPORTED` actively suspends the current transaction to execute without one. For strict guardrails, `MANDATORY` demands an active transaction and throws `IllegalTransactionStateException` if none exists, while `NEVER` enforces the opposite—throwing `IllegalTransactionStateException` if an active transaction already exists. Finally, `NESTED` uses JDBC Savepoints inside an existing transaction so an inner failure can roll back partially to the savepoint without failing the outer transaction. Choosing the right mode makes transactional boundaries self-documenting.
 
 #### ⚖️ Propagation Decision Table
 | Propagation | Existing Tx Present? | No Existing Tx? | Use Case |
@@ -213,11 +184,7 @@ flowchart LR
 ### Q21. What is transaction isolation?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"Transaction Isolation is the **'I' in ACID** properties. It defines the degree to which the modifications made by one concurrent database transaction are visible to and isolated from other concurrent transactions.
->
-> In multi-user concurrent systems, unconstrained read/write operations lead to concurrency anomalies: **Dirty Reads**, **Non-Repeatable Reads**, and **Phantom Reads**.
->
-> Higher isolation levels prevent these anomalies by taking stronger row, table, or predicate locks (or using Multi-Version Concurrency Control - MVCC), but at the trade-off of decreased concurrent throughput and increased risk of lock contention and deadlocks."*
+> Transaction Isolation—the 'I' in ACID—is really a dial between strict data correctness and concurrent throughput. It defines how visible one transaction's in-flight modifications are to other concurrent database transactions. Without proper isolation, multi-user systems suffer concurrency anomalies: Dirty Reads, Non-Repeatable Reads, and Phantom Reads. Databases prevent these anomalies using stronger row, table, or predicate locks, or Multi-Version Concurrency Control (MVCC). The architectural trade-off is clear: dialing isolation higher protects data integrity, but directly reduces concurrent throughput and increases lock contention and deadlock risk.
 
 #### Visual Architecture / Flow
 
@@ -234,12 +201,7 @@ flowchart LR
 ### Q22. Explain all isolation levels.
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"The SQL standard and Spring support 4 standard isolation levels:
->
-> 1. **`READ_UNCOMMITTED`**: Lowest isolation. A transaction can read uncommitted data written by other concurrent transactions. Suffers from Dirty Reads, Non-Repeatable Reads, and Phantom Reads.
-> 2. **`READ_COMMITTED`** *(Default in PostgreSQL, Oracle, SQL Server)*: A transaction can only read data committed before the query started. Eliminates Dirty Reads, but Non-Repeatable Reads and Phantom Reads can occur.
-> 3. **`REPEATABLE_READ`** *(Default in MySQL InnoDB)*: Guarantees that any row read once will return the exact same values on subsequent reads within the same transaction. Eliminates Dirty Reads and Non-Repeatable Reads. MySQL InnoDB also prevents Phantom Reads using Next-Key locking.
-> 4. **`SERIALIZABLE`**: Highest isolation. Completely isolates transactions as if executed sequentially via range/predicate locking. Eliminates all anomalies but severely degrades throughput."*
+> The SQL standard and Spring define four isolation levels, each trading raw throughput for tighter protection against concurrency anomalies. At the bottom is `READ_UNCOMMITTED`, which allows reading uncommitted writes from other transactions, exposing you to Dirty Reads, Non-Repeatable Reads, and Phantom Reads. Stepping up, `READ_COMMITTED`—the default in PostgreSQL, Oracle, and SQL Server—only reads data committed before each query starts, eliminating Dirty Reads while still allowing Non-Repeatable and Phantom Reads. `REPEATABLE_READ`, the default in MySQL InnoDB, guarantees that re-reading a row within the same transaction always yields identical values; MySQL InnoDB also prevents Phantom Reads here using Next-Key locking. At the top sits `SERIALIZABLE`, which uses range and predicate locking so transactions execute as if serialized sequentially—eliminating every anomaly at the cost of severely degraded throughput.
 
 #### ⚖️ Isolation Level Anomaly Matrix
 | Isolation Level | Dirty Read | Non-Repeatable Read | Phantom Read | Performance |
@@ -266,16 +228,7 @@ flowchart LR
 ### Q23. What causes dirty reads?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"A **Dirty Read** occurs when Transaction A modifies a row but has not yet committed, and Transaction B reads that uncommitted modified row. If Transaction A subsequently encounters an error and **rolls back**, the data read by Transaction B is invalid and never truly existed in the database.
->
-> **Example**:
-> - User has $100 balance.
-> - Tx 1 updates balance to $500 (uncommitted).
-> - Tx 2 reads balance as $500 and approves a $400 withdrawal.
-> - Tx 1 rolls back balance to $100.
-> - Result: Overdraft and financial inconsistency.
->
-> **Remedy**: Configure minimum isolation level **`READ_COMMITTED`**."*
+> A Dirty Read happens when one transaction acts on another transaction's uncommitted gossip before it is confirmed. Imagine a user starts with a 100-dollar balance. Transaction 1 updates it to 500 dollars without committing yet. Transaction 2 reads that 500-dollar balance and approves a 400-dollar withdrawal. Seconds later, Transaction 1 hits an error and rolls back to 100 dollars—leaving the system with an overdraft and financial inconsistency based on money that never truly existed. The remedy is straightforward: never run below `READ_COMMITTED` isolation, ensuring transactions only ever see committed state.
 
 #### Visual Architecture / Flow
 
@@ -292,13 +245,7 @@ flowchart LR
 ### Q24. What causes phantom reads?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"A **Phantom Read** occurs in range queries: Transaction A queries a set of rows matching a `WHERE` condition (e.g. `SELECT * FROM orders WHERE total > 100`) returning 5 rows. Simultaneously, Transaction B **inserts and commits a new row** satisfying the condition (`total = 150`). When Transaction A executes the identical range query again, it gets 6 rows. The newly appeared row is a 'phantom'.
->
-> **Difference from Non-Repeatable Read**:
-> - *Non-Repeatable Read*: An existing single row's **data is modified/deleted**.
-> - *Phantom Read*: New rows are **inserted** into a queried range.
->
-> **Remedy**: Use **`SERIALIZABLE`** or DB-specific **Next-Key Gap Locking**."*
+> Engineers often confuse Phantom Reads with Non-Repeatable Reads, yet they represent distinct concurrency anomalies. A Non-Repeatable Read happens when an existing single row's data is modified or deleted between two reads. A Phantom Read happens in range queries: Transaction A runs `SELECT * FROM orders WHERE total > 100` and gets five rows. Meanwhile, Transaction B inserts and commits a new row with `total = 150`. When Transaction A executes the identical query again, six rows appear—that newly inserted row is the phantom. To eliminate phantoms, you step up to `SERIALIZABLE` isolation or leverage database-specific Next-Key Gap Locking.
 
 #### Visual Architecture / Flow
 
@@ -315,16 +262,7 @@ flowchart LR
 ### Q25. Why should API calls be avoided inside transactions?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"Executing external synchronous HTTP/REST/gRPC API calls inside a `@Transactional` boundary is one of the most destructive anti-patterns in backend engineering.
->
-> **The Root Cause**:
-> When a method begins with `@Transactional`, it leases a physical database connection from the HikariCP pool and holds open table/row locks.
-> If the external API takes **2 to 5 seconds** (or times out at 30s) due to network jitter:
-> 1. The database connection is held completely idle, blocked on network I/O.
-> 2. With 50 concurrent requests, the entire HikariCP connection pool (default 10–30) becomes 100% exhausted.
-> 3. Every other incoming request blocks on `HikariPool-1 - Connection is not available, request timed out after 30000ms`, triggering a cascading catastrophic outage across the entire microservice.
->
-> **Solution**: Follow the **Split-Transaction / Outbox Pattern**: execute external I/O outside transaction boundaries, or publish async events to Kafka."*
+> Nothing takes down a microservice faster than mixing slow external network calls with precious database connections. Putting synchronous HTTP, REST, or gRPC calls inside `@Transactional` is one of backend engineering's most destructive anti-patterns. The moment a `@Transactional` method starts, it leases a physical connection from your HikariCP pool—typically only 10 to 30 connections—and holds row or table locks open. If that external API stalls for 2 to 5 seconds, or hits a 30-second timeout under network jitter, the database connection sits completely idle blocked on network I/O. Just 50 concurrent requests will exhaust the pool 100%, starving every incoming request until everything fails with `HikariPool-1 - Connection is not available, request timed out after 30000ms`. The architectural fix is the Split-Transaction or Outbox Pattern: keep external I/O strictly outside transaction boundaries, or publish asynchronous events to Kafka.
 
 #### 🏗️ Connection Pool Starvation Architecture
 ```mermaid
@@ -351,13 +289,7 @@ sequenceDiagram
 ### Q26. What happens during nested transactions?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"In Spring, `Propagation.NESTED` creates a **Nested Transaction** using underlying **JDBC Savepoints** if an existing physical transaction is active.
->
-> Key Mechanics:
-> 1. It runs within the **same physical database connection and transaction** as the outer transaction (unlike `REQUIRES_NEW` which leases a 2nd connection).
-> 2. Before executing the nested method, Spring sets a JDBC Savepoint: `connection.setSavepoint("savepoint_name")`.
-> 3. If the nested method throws an exception, Spring catches it and rolls back **only to the savepoint** (`connection.rollback(savepoint)`), leaving the outer transaction valid and able to continue and commit.
-> 4. If the outer transaction rolls back, all nested transactions are rolled back with it."*
+> Picture a video game checkpoint: if you fail a side quest, you reload that checkpoint without losing the main campaign. That is how Spring's `Propagation.NESTED` works using JDBC Savepoints. Unlike `REQUIRES_NEW`, which leases a second database connection, `NESTED` runs inside the exact same physical database connection and outer transaction. Before entering the inner method, Spring marks a checkpoint via `connection.setSavepoint("savepoint_name")`. If the nested method throws an exception, Spring calls `connection.rollback(savepoint)`, rolling back only the inner changes so the outer transaction remains healthy and can still commit. However, if the outer transaction rolls back, all nested transactions roll back with it.
 
 #### Visual Architecture / Flow
 
@@ -373,15 +305,7 @@ flowchart LR
 ### Q27. What is transaction synchronization?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"Transaction Synchronization is the mechanism in Spring managed by `TransactionSynchronizationManager` that allows application components and callbacks to register hooks with the active transaction lifecycle.
->
-> Common lifecycle hooks via `TransactionSynchronization`:
-> - `beforeCommit(boolean readOnly)`
-> - `afterCommit()`
-> - `afterCompletion(int status)` (e.g. `STATUS_COMMITTED`, `STATUS_ROLLED_BACK`)
->
-> **Critical Real-World Use Case**:
-> When publishing a Kafka message or clearing a Redis cache following a DB write, doing so directly in the method can emit an event for data that hasn't committed yet. We use `TransactionSynchronizationManager.registerSynchronization()` or `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` to guarantee the event is published **only after the DB commit succeeds**."*
+> The most subtle race condition in distributed systems happens when you publish a Kafka message or evict a Redis cache before your database transaction actually commits—leaving consumers reading uncommitted state. Spring prevents this through Transaction Synchronization, managed by `TransactionSynchronizationManager`, which lets components register lifecycle hooks like `beforeCommit`, `afterCommit`, and `afterCompletion` (reporting `STATUS_COMMITTED` or `STATUS_ROLLED_BACK`). Rather than firing downstream side effects inline, we register callbacks via `TransactionSynchronizationManager.registerSynchronization()` or annotate listeners with `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`. That guarantees external notifications only fire once the database commit has definitively succeeded.
 
 #### 💻 Code Example: After-Commit Kafka Dispatch
 ```java
@@ -414,13 +338,7 @@ flowchart LR
 ### Q28. How do you debug transaction issues?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"My systematic strategy for debugging transaction issues in production:
->
-> 1. **Enable Spring Transaction Logging**: Set `logging.level.org.springframework.transaction.interceptor=TRACE` and `logging.level.org.springframework.jdbc.datasource=DEBUG` to inspect exact transaction creation, propagation joins, suspensions, and commit/rollback events.
-> 2. **Monitor HikariCP Metrics**: Inspect `HikariPool-1` active, idle, and waiting threads via Micrometer/Prometheus.
-> 3. **Inspect ThreadLocal State Programmatically**:
->    `TransactionSynchronizationManager.isActualTransactionActive()` and `TransactionSynchronizationManager.getCurrentTransactionName()`.
-> 4. **Database Lock & Long-Running Transaction Query**: Query `pg_stat_activity` (PostgreSQL) or `SHOW PROCESSLIST` / `sys.innodb_lock_waits` (MySQL) to find idle-in-transaction connections holding table locks."*
+> When transaction bugs hit production, guessing from source code is too slow—I trace the lifecycle across Spring, the connection pool, and the database engine. First, I enable `logging.level.org.springframework.transaction.interceptor=TRACE` and `logging.level.org.springframework.jdbc.datasource=DEBUG` to observe exact transaction creation, propagation joins, suspensions, and commit or rollback events. Second, I inspect `HikariPool-1` active, idle, and waiting threads via Micrometer and Prometheus for pool exhaustion. Third, I check `ThreadLocal` state programmatically with `TransactionSynchronizationManager.isActualTransactionActive()` and `TransactionSynchronizationManager.getCurrentTransactionName()`. Fourth, I query the database itself—checking `pg_stat_activity` in PostgreSQL, or `SHOW PROCESSLIST` and `sys.innodb_lock_waits` in MySQL—to catch idle-in-transaction connections holding table locks.
 
 #### Visual Architecture / Flow
 
@@ -437,18 +355,7 @@ flowchart LR
 ### Q29. What is the self-invocation problem?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"The self-invocation problem occurs when a method inside a Spring bean calls another method within the same bean (e.g., `this.helperMethod()`).
->
-> Because Spring transaction management relies on **AOP Dynamic Proxies**, interception logic only executes when an external caller invokes the method through the **Proxy object reference**.
->
-> When `this.methodB()` is called internally:
-> 1. The invocation uses the raw `this` pointer (target instance), completely bypassing the Spring proxy.
-> 2. `@Transactional`, `@Async`, and `@Cacheable` annotations on `methodB()` are **completely ignored**.
->
-> **Three Solutions**:
-> 1. **Refactor into a separate Service Bean** (Cleanest architectural fix).
-> 2. **Self-injection**: Inject `OrderService` into itself with `@Lazy`.
-> 3. **`AopContext.currentProxy()`**: Enable `exposeProxy = true` on `@EnableAspectJAutoProxy` and invoke `((OrderService) AopContext.currentProxy()).methodB()`."*
+> Here is a trap that catches even senior Java developers: calling `this` completely bypasses Spring AOP proxies. Spring can only enforce `@Transactional`, `@Async`, or `@Cacheable` when an external caller enters through the generated proxy wrapper. When a method inside a bean calls `this.helperMethod()` or `this.methodB()` directly on the raw target instance, interception never fires and those annotations are completely ignored. You have three solutions. The cleanest architectural fix is refactoring `methodB()` into a separate service bean so calls naturally cross the proxy boundary. Alternatively, you can self-inject `OrderService` using `@Lazy`, or enable `exposeProxy = true` on `@EnableAspectJAutoProxy` and invoke `((OrderService) AopContext.currentProxy()).methodB()`.
 
 #### 🏗️ Self-Invocation Bypass Diagram
 ```mermaid
@@ -470,14 +377,7 @@ flowchart TD
 ### Q30. How does Spring use proxies for transaction management?
 
 #### 🎯 1-Minute Verbal Pitch for Interviews
-> *"Spring AOP employs two proxying mechanisms to enforce transactional boundaries:
->
-> 1. **JDK Dynamic Proxies** (`java.lang.reflect.Proxy`): Used when the target class implements one or more interfaces. It creates an in-memory proxy class implementing the same interfaces and routing calls via an `InvocationHandler`.
-> 2. **CGLIB Proxies** (Code Generation Library via ByteBuddy): Used when the target class does not implement an interface, or by default in **Spring Boot 2.x and 3.x** (`spring.aop.proxy-target-class=true`). CGLIB dynamically subclasses the target class at runtime and overrides methods via method interceptors.
->
-> **Key Limitations**:
-> - CGLIB cannot proxy `final` classes or override `final` methods.
-> - Private methods cannot be intercepted by either proxy mechanism."*
+> Spring relies on two runtime proxy mechanisms to wrap transactional boundaries, and knowing how they differ explains their limits. When a target class implements interfaces, Spring can use JDK Dynamic Proxies via `java.lang.reflect.Proxy`, generating an in-memory interface implementation that routes calls through an `InvocationHandler`. Otherwise—and by default across Spring Boot 2.x and 3.x via `spring.aop.proxy-target-class=true`—Spring uses CGLIB via ByteBuddy to dynamically subclass the target class at runtime and override methods via interceptors. That inheritance mechanism explains the hard rules: CGLIB cannot proxy `final` classes or override `final` methods, and neither proxy mechanism can ever intercept `private` methods.
 
 #### Visual Architecture / Flow
 

@@ -1088,9 +1088,13 @@ LIMIT 20;
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
+(Salted Keys + Broadcast Small Tables)"]
+    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
+    Silver --> Gold["Gold Aggregated Marts"]
+    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
 ```
+
 
 ---
 

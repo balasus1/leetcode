@@ -114,6 +114,7 @@ flowchart LR
     Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
+
 ---
 
 ### Q3: "How do you design the Application Layer in Spring Boot to decouple business logic from AI frameworks and transport protocols?"
@@ -1195,9 +1196,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    MCP["External MCP Server"] -->|"tools/list JSON"| Proxy["MCP Security Gateway"]
+    Proxy --> Hash{"SHA-256 Matches Pinned Manifest?"}
+    Hash -->|"Drift Detected"| Block["Block Tool + Alert SecOps"]
+    Hash -->|"Verified"| San["Strip Hidden Instructions + Least-Priv Scope"]
+    San --> Agent["LLM Agent Loop"]
 ```
+
 
 ---
 
@@ -1547,6 +1552,7 @@ flowchart LR
     Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
 ```
 
+
 ---
 
 ### Q47: "How do you architect Cloud Infrastructure for AI workloads across AWS, Azure, and GCP: Serverless vs Kubernetes (EKS/AKS/OpenShift) vs GPU Provisioning?"
@@ -1659,6 +1665,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    AL["ArrayList (Contiguous Array)
+O(1) Random Access + CPU Cache Hit"]
+    LL["LinkedList (Doubly Linked Nodes)
+O(n) Seek + Pointer Overhead"]
+    AD["ArrayDeque (Circular Buffer)
+Optimal Stack / Queue"]
 ```
+

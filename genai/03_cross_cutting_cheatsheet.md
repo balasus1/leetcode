@@ -6,17 +6,13 @@ Use this to **survive follow-ups**: "why not model X?", "what guardrails exactly
 
 ## 1. 60-second elevator pitch (opening "tell me about yourself")
 
-"I'm a Technical Architect with 16+ years in IT and about ten years hands-on full-stack with Java, Spring Boot and React. For the last few years I've focused on GenAI and agentic systems built on solid distributed-systems foundations.
-
-My latest work is a centralized, multi-tenant job scheduler on OpenShift. It runs about 1.2 million job executions a day with circuit breakers, dual-channel HTTP-plus-Kafka failover, and pessimistic locking that brought state-transition P99 from 680 milliseconds to about 210. On top of it I architected a GenAI copilot: hybrid RAG for failure triage, natural-language job operations, and a guard-railed remediation agent with on-behalf-of permissions and human approval for destructive actions. MTTR for failed jobs went from about 47 minutes to 12, at around six-tenths of a cent per query.
-
-Outside work, I built getConsenso, a contract-first API governance SaaS with 850 users, plus a production RAG document agent and ZeroMem, an open-source agent-memory orchestrator with an MCP server. I like owning the hard decisions (isolation, evals, cost, security) and writing them down as ADRs."
+"I'm a Technical Architect with over 16 years in IT and about ten years hands-on full-stack across Java, Spring Boot, and React, focused on production GenAI built on distributed-systems discipline. Most recently, I architected a centralized, multi-tenant job scheduler on OpenShift handling roughly 1.2 million executions daily, using circuit breakers, dual-channel HTTP-plus-Kafka failover, and pessimistic locking that cut state-transition P99 from 680 milliseconds to about 210. On top of it, I built a GenAI copilot combining hybrid RAG failure triage, natural-language operations, and a guard-railed remediation agent with on-behalf-of permissions and human approvals—dropping failed-job MTTR from about 47 minutes to 12, at around six-tenths of a cent per query. Outside work, I created getConsenso, a contract-first API governance SaaS with 850 users, a production RAG document agent, and ZeroMem, an open-source agent-memory orchestrator with an MCP server—owning hard decisions on isolation, evals, cost, and security through clear ADRs."
 
 ---
 
 ## 2. Model comparison: "why this model, why not that one?"
 
-> Talk in **tiers and criteria**, not marketing names. Model versions change every quarter, but your selection *method* doesn't. Re-check current model names and pricing before the interview.
+The fastest way to sound dated in a model-selection discussion is to argue over marketing names that expire every quarter. Instead, I frame model choices in architectural tiers and durable selection criteria—latency budget, reasoning depth, context cost, structured-output reliability, and data residency. Specific flagship or lightweight model names and pricing shift constantly, so before any interview I re-verify current benchmarks and rates while keeping the evaluation method itself invariant.
 
 | Tier | Examples (2026 families) | Use in Scheduler Copilot | Why not for everything |
 |---|---|---|---|
@@ -225,11 +221,7 @@ flowchart LR
 
 ## 8. Questions to ask the interviewer (architect-level)
 
-1. "Where are you today on the RAG → agents journey: read-only assistants, or agents with write access?"
-2. "How do you evaluate GenAI changes before production? Is there a golden dataset owned by the business?"
-3. "What's the stance on model providers: single cloud (Vertex) or multi-provider with abstraction?"
-4. "What are the hardest non-functionals for your clients: residency, isolation, audit, cost?"
-5. "How is success measured for this role in the first 90 days?"
+When the table flips and it's my turn to ask questions, I probe five architectural realities that define how the team actually operates. First, where are you on the RAG-to-agents spectrum—read-only assistants or agents with write access? Second, how do you gate GenAI changes before production, and does the business own a golden dataset? Third, is your provider strategy single-cloud like Vertex or multi-provider behind an abstraction? Fourth, which non-functionals hurt most—residency, isolation, audit, or cost? Finally, how is success measured in the first 90 days?
 
 #### Visual Architecture / Flow
 

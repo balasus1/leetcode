@@ -24,17 +24,7 @@
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Routing, prompts and rollouts are configuration with a release process, never hard-coded strings."
-
-"I treat these as three related control planes.
-
-**Model routing** is a policy, not an if-statement scattered around the code. In our Scheduler Copilot, each request carries signals: intent, retrieval confidence, job criticality tags, tenant tier, and a latency or cost budget. A router maps those signals to a model tier. About 70% of traffic, the simple 'explain this error / find the runbook' questions, goes to a small fast model. Multi-hop analysis, remediation planning, payment-tagged jobs and low-confidence retrievals go to a frontier model. The routing table lives in config, so we can change it without a deploy, and every decision is logged as a span attribute so we can audit cost by route.
-
-**Prompt versioning** means prompts are code. They live in Git as templates with semantic versions, for example `triage@7.2.0`, and each carries metadata: target model family, input variables, output schema and owner. They're **immutable once released**. A change creates a new version. Every response records the prompt version and model, so any answer can be traced back to the exact prompt that produced it.
-
-**Safe rollout** is progressive. A new prompt or model first runs in **shadow**: it gets the same traffic, but its answers are only scored, never shown. If offline and shadow evals pass, it goes to a **5% canary** via a feature flag, sticky per user so nobody flip-flops, then 25%, then 100%. At each step we compare online metrics against control: thumbs-down rate, citation rate, schema failures, latency and cost. If any guardrail metric breaches, the flag **auto-reverts**. That takes seconds, because rollback is a flag flip, not a deploy.
-
-A recent example: moving triage from prompt 6 to 7 raised faithfulness by 3 points in offline eval. But the canary showed a 12% latency increase on one tenant with very long logs. We added a log-truncation step before going to 100%. The canary caught what the averages hid."
+Hard-coding model names and prompt strings inside application code turns every tuning tweak into a risky production release—instead, I run routing, prompts, and rollouts as three separate control planes. Model routing lives in config policy: ~70 percent of simple error and runbook queries go to a small fast model based on intent, retrieval confidence, job criticality, tenant tier, and budget, while multi-hop, remediation, low-confidence, and payment-tagged jobs route to frontier models, logging every route span for cost auditing. Prompt versioning treats templates like `triage@7.2.0` as immutable Git artifacts tagged with target model family, variables, schema, and owner, traced on every response. Rollouts run progressive: shadow scoring first, then sticky 5 percent, 25 percent, and 100 percent feature-flag canaries tracking thumbs-down, citation, schema failure, latency, and cost—with seconds-fast flag rollback. When prompt 7 lifted offline faithfulness 3 points, our canary caught a 12 percent latency spike on a high-log tenant, letting us add log truncation before full launch.
 
 ### ⭐ STAR
 | | |
@@ -363,17 +353,7 @@ sequenceDiagram
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Two layers of signals, system health and AI quality, on one trace, with alerts on SLO burn, not noise."
-
-"I instrument AI services across two layers.
-
-**System signals** are the classic golden signals: latency percentiles, traffic, errors, saturation. For AI specifically that includes queue depth, provider rate-limit headroom and circuit-breaker state.
-
-**AI signals** are what make it an AI observability practice. Per request I capture the model and route chosen, prompt version, input and output tokens, cost, retrieval top-1 score and hit count, rerank scores, schema-validation result, citation coverage, guardrail actions (blocked, redacted), refusal and no-answer flags, and user feedback. I follow the OpenTelemetry GenAI semantic conventions, attributes like `gen_ai.request.model` and `gen_ai.usage.input_tokens`, so the data is portable across Grafana, Cloud Trace or Datadog. One trace spans the gateway, guardrails, retrieval, the LLM call and tool calls, all correlated with the scheduler's own job traces.
-
-For **alerting**, I define SLOs and alert on **error-budget burn rate** rather than raw thresholds. For example: 99% of triage requests answered under 3 seconds, 97% schema-valid, and quality SLOs like 'citation coverage ≥ 95%'. A fast burn pages someone. A slow burn creates a ticket. That cut our alert noise by about 70% compared with the threshold alerts we started with.
-
-For **incident response**, every alert links to a runbook and a pre-filtered dashboard. AI incidents have their own playbook with fast levers: flip a prompt flag back, force the router to the fallback model, switch to 'search-only mode' which skips generation and shows top runbook sections, or disable a tool. And we eat our own cooking: the copilot triages its own alerts too. Post-incident, the failing traces get added to the regression eval set, so every incident makes the test suite stronger."
+Most engineering teams monitor AI like a standard web API—and get blindsided when the service is fast, green, and quietly hallucinating. I put two signal layers onto one trace. System health tracks latency percentiles, traffic, errors, saturation, queue depth, provider rate-limit headroom, and circuit-breaker state. AI quality captures model, route, prompt version, input and output tokens, cost, retrieval top-1 score and hit count, rerank scores, schema validation, citation coverage, guardrail blocks or redactions, refusal and no-answer flags, and user feedback. OpenTelemetry GenAI conventions like gen_ai.request.model and gen_ai.usage.input_tokens keep telemetry portable across Grafana, Cloud Trace, and Datadog, tying gateway, guardrails, retrieval, LLM, tools, and scheduler traces together. I alert on SLO error-budget burn—99% of triage under 3 seconds, 97% schema-valid, 95%+ citation coverage—paging fast burn and ticketing slow burn, cutting alert noise about 70%. Pre-filtered dashboards and runbooks give fast levers: revert a prompt flag, force a fallback model, disable a tool, or use search-only mode for top runbook sections. The copilot triages its own alerts, and failing traces join our regression eval set.
 
 ### ⭐ STAR
 | | |
@@ -464,19 +444,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "I choose frameworks by the shape of the problem, not by popularity, and I write down why in an ADR with an exit plan."
-
-"My preference depends on the workload.
-
-For **stateful, multi-step agent workflows** in Python, I prefer **LangGraph**. It makes the workflow an explicit graph with typed state, conditional edges, checkpointing, and interrupts for human-in-the-loop. Those map directly onto what enterprises need: determinism, resumability and approvals. I use it for our multi-agent remediation prototype and evaluation tooling.
-
-For **production services inside our Java estate**, which is where the scheduler and most enterprise integrations live, I use **LangChain4j** on Spring Boot. It gives us AI services with typed structured outputs, RAG building blocks like retrieval augmentors and reranking aggregators, tool calling, and a common `ChatModel` interface across Bedrock, Vertex and OpenAI-compatible endpoints. Crucially, it lets us keep Spring Security, Resilience4j, Spring AOP and our existing CI and observability. For the core regulated agent we even wrote the state machine in plain Java and use LangChain4j only for the LLM interactions, because the orchestration is our IP and we wanted zero framework magic there.
-
-I'm cautious with **high-level 'agent executor' abstractions** like classic LangChain agents. They hide the loop, make it hard to bound steps, and change between versions.
-
-**How I justify decisions:** an ADR for each significant choice. Context, the options considered, decision criteria with weights, the decision, consequences, and an **exit strategy**. The criteria I use are: control over state and flow, testability, observability hooks, fit with our language and platform, provider portability, community maturity, and licence. And I time-box a spike, building the same small slice, for example 'triage with citations', in two candidates and measuring lines of code, latency and eval scores.
-
-The framework is always behind our own interfaces, so if it stagnates we replace the adapter, not the system."
+Frameworks should serve the shape of your problem, never a popularity contest—and every choice needs an exit plan. For stateful, multi-step Python workflows like our multi-agent remediation prototype and eval tooling, I choose LangGraph. Its explicit graph, typed state, conditional edges, checkpointing, and human-in-the-loop interrupts deliver enterprise determinism, resumability, and approvals. Inside our Java estate, where the scheduler lives, I use LangChain4j on Spring Boot for typed structured outputs, RAG retrieval augmentors and reranking aggregators, tool calling, and a common ChatModel interface across Bedrock, Vertex, and OpenAI-compatible endpoints—while keeping Spring Security, Resilience4j, Spring AOP, CI, and observability. For our core regulated agent, we wrote the state machine in plain Java and used LangChain4j strictly for LLM calls, keeping orchestration IP free of framework magic. I avoid classic LangChain agent executors because they hide loops, resist step bounds, and churn across versions. Every decision sits in a weighted ADR covering state control, testability, observability, platform fit, portability, maturity, licence, and an exit strategy, validated by a time-boxed spike—like triage with citations—measuring code size, latency, and evals behind our own interfaces.
 
 ### 💻 ADR excerpt (what you'd actually show)
 
@@ -658,26 +626,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "This was a retry storm. Our own resilience code made a provider hiccup worse. It's a classic integration failure with an AI twist."
-
-"It was quarter-end. The LLM provider started returning 429 throttling errors for our region. That's a partial outage, not a full one.
-
-**Symptoms:** copilot P95 went from 2.4 seconds to over 20, the error rate climbed to 30%. The scary part was that **scheduler API latency started rising too**, and the scheduler is tier-0.
-
-**Debugging.** I split it into 'AI pipeline failure' versus 'integration failure', as I always do. Traces showed retrieval and guardrails were fast. All the time was in the LLM span, with multiple child spans per request. That was retries. The metrics showed it clearly: our **outbound request rate to the provider was 3.4 times** the inbound user rate. Three retry layers were stacked. The SDK retried, Resilience4j retried, and the UI retried on timeout. Each 429 multiplied load on an already-throttled provider.
-
-The scheduler impact came from **thread-pool starvation**. In that early version, copilot calls and some scheduler admin endpoints shared a Tomcat pool. Threads were stuck in backoff sleeps.
-
-**Immediate fix, in about 25 minutes:** flipped the copilot to 'search-only' degraded mode, which shows top runbook sections without generation, and reduced retries to one. The scheduler recovered within minutes.
-
-**Structural fixes:**
-1. **One retry layer only.** SDK retries disabled, Resilience4j owns it, and we honour `Retry-After`.
-2. A **retry budget**: retries can't exceed 10% of requests over a window.
-3. A **thread-pool bulkhead** and separate deployment for the copilot, so it can never starve the scheduler.
-4. A **client-side token-bucket rate limiter** set just under our provider quota, with per-tenant fair-share, so one noisy tenant can't consume everyone's quota.
-5. A **cross-provider fallback** to a secondary model family when the circuit opens.
-
-At the next quarter-end we had a similar provider throttle. Users saw slightly slower answers from the fallback model, and the scheduler wasn't affected at all."
+The most dangerous outages aren't caused by the provider failing—they happen when your own resilience code amplifies a partial hiccup into a storm. At quarter-end, our regional LLM provider started returning 429 throttling errors. Copilot P95 spiked from 2.4 seconds to over 20, errors hit 30%, and tier-0 scheduler API latency rose too. Separating AI pipeline from integration, traces showed retrieval and guardrails were fast while the LLM span held multiple retry child spans. Outbound provider calls ran at 3.4 times our inbound user rate because SDK, Resilience4j, and UI retries stacked. Worse, shared Tomcat pools with scheduler admin endpoints caused thread-pool starvation during backoff sleeps. Within 25 minutes, we switched to search-only degraded mode—showing top runbook sections without generation—and cut retries to one, recovering the scheduler in minutes. Structurally, we enforced one Resilience4j retry layer honouring Retry-After, a 10% retry budget, a separate copilot deployment with a thread-pool bulkhead, a client-side token-bucket limiter with per-tenant fair-share, and cross-provider fallback. At the next quarter-end throttle, fallback answers ran slightly slower with zero scheduler impact.
 
 ### ⭐ STAR
 | | |
@@ -759,21 +708,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "I separate what's deterministic from what's probabilistic, test the first like normal code, and test the second statistically."
-
-"I use a **GenAI test pyramid**.
-
-At the base, **deterministic unit tests**, which are most of the suite. Prompt rendering, the router's decision logic, the tenant filter injection, chunking, citation validation, policy rules and JSON parsing don't need an LLM at all, so they're fast and exact. We hold an 80% line-coverage threshold, which I enforced as a merge gate in my OpenHands work.
-
-Next, **contract tests**. Prompt templates are snapshot-tested, so any change is visible in code review. LLM responses are validated against the output JSON schema. Tool schemas and OpenAPI specs are checked for backward compatibility.
-
-Then **component tests with a fake model**. Instead of mocking deep internals, I inject a scripted `ChatModel` that returns recorded responses, including the nasty ones: malformed JSON, a hallucinated chunk ID, a timeout, a 429. That lets me test the repair-retry, fallback and degraded paths deterministically.
-
-Above that, **evaluation tests** against a real model: the golden set with thresholds, the red-team set and the tenant-canary set. These are statistical gates, not assertions on exact strings.
-
-On the **frontend**, which is React and TypeScript, the tricky part is streaming. We test the SSE-streaming chat component with Jest and React Testing Library, using MSW to stream token chunks, including mid-stream errors and cancellations. We test that citations render as clickable evidence links, that the 'insufficient evidence' state renders correctly, and that approval buttons for agent actions are disabled until the dry-run preview has loaded. Playwright end-to-end tests cover the approval flow, and we run accessibility checks with axe.
-
-Code review has a GenAI checklist too: untrusted content delimited in prompts? Output validated? Tenant context present? Tokens bounded?"
+Here is how I frame GenAI quality for engineering leaders: split what is deterministic from what is probabilistic, then test each with the right rigor. At the base of our GenAI test pyramid sit fast unit tests for prompt rendering, router logic, tenant filter injection, chunking, citation validation, policy rules, and JSON parsing, gated at 80% line coverage as in my OpenHands work. Next are contract tests: snapshot-tested prompt templates, output JSON schema validation, and backward-compatible OpenAPI and tool schemas. Above that, component tests inject a scripted fake ChatModel returning recorded failures—malformed JSON, hallucinated chunk IDs, timeouts, and 429s—to test repair-retries, fallbacks, and degraded paths deterministically. At the top, statistical evals run against real models using golden, red-team, and tenant-canary sets. On our React and TypeScript frontend, Jest, React Testing Library, and MSW stream SSE chunks—including mid-stream errors and cancellations—verifying clickable citations, insufficient-evidence states, and disabled approval buttons until dry-run previews load, backed by Playwright end-to-end and axe accessibility checks, plus a code-review checklist for delimited input, validated output, tenant context, and bounded tokens.
 
 ### ⭐ STAR
 | | |
@@ -889,23 +824,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Retrieval is a first-class dependency with its own SLOs: 250 ms at P95 for retrieval, under 2.5 seconds end-to-end."
-
-"I set **explicit SLIs for retrieval itself**: P95 retrieval latency under 250 ms, recall@10 above 0.85 measured offline, and a hit rate meaning the share of queries with at least one chunk above the confidence threshold. Retrieval gets its own dashboard and its own alerts, separate from generation.
-
-For **low latency**, the main levers were:
-1. **ANN index tuning.** HNSW with `m=16`, `ef_construction=256`, and `ef_search=128` at query time. That gave about 97% recall versus exact search at single-digit milliseconds. We measured the recall/latency curve rather than guessing.
-2. **Filtered ANN with pre-filtering** on tenant and classification, so we never over-fetch and post-filter.
-3. **Parallel hybrid retrieval.** BM25 and vector queries run concurrently on virtual threads. Total latency is the max of the two, not the sum.
-4. **Right-sized embeddings.** 1024 dimensions rather than 1536, which shrank memory and kept the hot index in RAM, at a cost of about half a point of recall.
-5. **Caching at three levels.** Query-embedding cache, exact-answer cache and tenant-scoped semantic cache.
-6. **Streaming generation**, so time-to-first-token is about 700 ms even when the full answer takes two seconds.
-
-For **reliability**, the retriever has a timeout budget. If the reranker is slow or down, we skip it and fall back to RRF order, which costs a little quality but keeps us available. If the vector store is down, BM25 alone still serves. The index is replicated across AZs, and re-indexing is blue-green behind an alias.
-
-For **observability**, every stage emits a span with its scores and counts. We also track a 'retrieval-confidence' distribution per tenant, which is how we caught the embedding-version mismatch I can talk about.
-
-Ingestion is event-driven via Kafka, so the index stays fresh within two minutes of a runbook edit."
+Most teams treat retrieval as a quick vector lookup—in production, it has to be engineered as a first-class dependency with its own SLOs. Separate from generation, I enforce retrieval SLIs: P95 under 250 milliseconds within a 2.5-second end-to-end budget, offline recall@10 above 0.85, and a confidence hit rate. For low latency, we tuned HNSW with m=16, ef_construction=256, and ef_search=128 via a measured recall-latency curve, hitting about 97% recall in single-digit milliseconds. We pre-filter on tenant and classification, run BM25 and vector search concurrently on virtual threads so latency equals the max not the sum, and use 1024-dimension embeddings instead of 1536 to keep the hot index in RAM for roughly half a point of recall. Three caches—query-embedding, exact-answer, and tenant-scoped semantic—plus streaming deliver about 700 milliseconds time-to-first-token on a two-second answer. For reliability, a timeout budget skips slow rerankers for RRF order, BM25 serves alone if vectors fail, indexes replicate across AZs, and blue-green aliases handle re-indexing. Per-stage spans and per-tenant confidence metrics—which caught an embedding-version mismatch—pair with Kafka ingestion keeping updates fresh within two minutes.
 
 ### ⭐ STAR
 | | |
@@ -1007,23 +926,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Every dependency boundary gets the same five guards (timeout, retry, circuit breaker, bulkhead, fallback), and caching is the guard that also saves money."
-
-"I've used these patterns for years. In the scheduler I added circuit breakers with **dual-channel HTTP-plus-Kafka failover** so critical services stayed available. I applied the same discipline to the AI layer, where the dependencies are the LLM provider, the embedding service, the vector store, the reranker and the tools.
-
-**Timeouts first.** No call without a deadline, and the deadlines derive from the end-to-end budget. LLM calls get a 6-second cap *after* the first token. Streaming makes 'slow' different from 'dead'.
-
-**Retries** only for transient, idempotent operations, with exponential backoff and jitter, a single retry owner, a retry budget, and respect for `Retry-After`. I learned that the hard way in a retry-storm incident.
-
-**Circuit breakers** per provider and per model, keyed on failure rate *and* slow-call rate. When open, we route to a **fallback chain**: a secondary model family, then a smaller model, then **search-only mode**. The user always gets something useful.
-
-**Bulkheads** separate interactive traffic from batch, like the nightly digest, so batch can't starve interactive users. The copilot as a whole is bulkheaded away from the tier-0 scheduler.
-
-**Rate limiting** at two levels: a global token bucket just under the provider quota, and per-tenant and per-user limits for fairness, which I also built into my RAG document Q&A agent.
-
-**Caching**, using the same L1/L2 approach I used in our distributed systems. L1 is in-process Caffeine for embeddings and prompt templates. L2 is Redis for exact answers and the tenant-scoped semantic cache. Plus provider-side prompt caching for the static prefix. Caches are keyed by prompt version and index version, so a re-index or prompt change invalidates them naturally.
-
-Together these took copilot availability to 99.95% over the last two quarters, despite three provider incidents, and caching alone cut 31% of LLM calls."
+Picture an airport power grid: every external dependency—LLM provider, embedding service, vector store, reranker, and tools—needs five guards, plus caching. Extending our scheduler's circuit breakers and dual-channel HTTP-plus-Kafka failover, we enforce end-to-end derived timeouts, capping streaming LLM calls at 6 seconds after the first token so slow differs from dead. Retries cover only transient idempotent calls using exponential backoff, jitter, a single retry owner, a retry budget, and Retry-After headers. Circuit breakers monitor failure and slow-call rates per provider and model, stepping through a fallback chain: secondary model family, smaller model, then search-only mode. Bulkheads separate interactive traffic from nightly batch digests and isolate the copilot from the tier-0 scheduler. Two-level rate limiting pairs a global token bucket under provider quota with per-tenant and per-user fairness, matching my RAG document Q&A agent. Finally, L1 Caffeine caches embeddings and templates, L2 Redis serves exact and tenant-scoped semantic answers, and provider prompt caching reuses static prefixes, keyed by prompt and index versions—delivering 99.95% availability across three provider incidents while cutting 31% of LLM calls.
 
 ### ⭐ STAR
 | | |
@@ -1113,17 +1016,7 @@ stateDiagram-v2
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Three layers (offline evals, regression gates, production traces), connected in a loop so every production failure becomes a future test."
-
-"**Layer one: offline evaluation datasets.** I built our golden set from real history, not made-up questions. For each resolved incident, the alert text became the question, and the RCA plus the runbook section the engineer actually used became the reference answer and expected evidence. We have about 600 items, stratified by tenant tier, failure class and difficulty. That includes **negative cases** where the right behaviour is to refuse or say 'insufficient evidence', and adversarial cases for prompt injection. SMEs reviewed every item.
-
-**Metrics are layered.** Retrieval: recall@k and MRR against the expected evidence. Generation: faithfulness, meaning every claim is supported by retrieved context; answer relevance; and correctness against the reference. Contract: schema validity and citation resolution. Faithfulness and relevance use **LLM-as-judge**, but I calibrated the judge against 150 human-graded items and got a Cohen's kappa of about 0.78. We recalibrate quarterly, because an uncalibrated judge is just another opinion.
-
-**Layer two: regression suites.** Everything is pinned: prompt version, model version, retriever config, dataset hash, temperature zero. Each PR is compared against the main-branch baseline, **per slice**. An improvement on the average that hides a drop on payment jobs fails the gate. Borderline items run three times and we gate on the mean.
-
-**Layer three: trace diagnostics in production.** Every request has a full trace: retrieved chunk IDs with scores, prompt version, model, tokens, validation results. We run the judge on a 2% sample plus 100% of thumbs-down responses. A weekly review clusters failures into buckets: retrieval miss, wrong chunk ranked first, unfaithful generation, schema failure. **That classification tells us what to fix.** Retrieval misses go to the chunking or index team. Unfaithful answers go to prompt work.
-
-Finally, failing traces are triaged and **added to the golden set**. Our dataset grew from 300 to 600 items that way, and they're the hardest, most realistic cases we have."
+An AI system without an evaluation loop is flying blind—every production failure should automatically harden tomorrow's release gate. I connect three layers: offline evals, regression suites, and production traces. First, our SME-reviewed golden set of roughly 600 items was built from resolved incidents—alert text as question, RCA and runbook section as reference and evidence—stratified by tenant tier, failure class, and difficulty, including refusal and prompt-injection cases. Retrieval uses recall@k and MRR; contracts check schemas and citations; generation scores faithfulness, relevance, and correctness—with an LLM-as-judge calibrated against 150 human items at Cohen's kappa around 0.78 quarterly. Second, regression gates pin prompt, model, retriever, dataset hash, and temperature zero, gating PRs per slice against main so averages never mask payment-job drops, running borderline items three times on the mean. Third, production traces run the judge on 2% of traffic plus 100% of thumbs-down. Weekly clustering isolates retrieval misses, ranking errors, unfaithful answers, and schema failures—growing our golden set from 300 to 600 real cases.
 
 ### ⭐ STAR
 | | |
@@ -1224,23 +1117,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Isolation stops data crossing tenants; audit proves it didn't. And with per-tenant keys I can make a tenant's data unrecoverable on demand."
-
-"On **isolation**, I enforce tenant scope at every layer and never trust application logic alone. The JWT tenant claim is bound by an AOP aspect. Postgres has row-level security. The vector retriever injects a mandatory tenant pre-filter. Caches and conversation memory are tenant-prefixed. Regulated tenants get dedicated indexes, and our bank-grade tenant gets its own account with its own KMS key. A cross-tenant canary suite runs on every release.
-
-For **safety**, input guardrails catch prompt injection and PII, and every retrieved chunk is treated as untrusted data. Output guardrails check schema, citations, PII and identifiers that belong to another tenant. Agent tools go through a policy engine with the user's own permissions.
-
-On **audit logging**, which this question emphasizes, I learned a lot building tenant-aware audit logging for GDPR in getConsenso. Every AI interaction produces a structured audit event: tenant ID, user or API key ID, action, model, prompt version, retrieved document IDs, tool calls with policy decisions, token counts, cost and trace ID.
-
-Three design decisions matter most.
-
-**One, don't log raw content by default.** Prompts and responses are stored as a hash plus an encrypted blob under the tenant's key, with tight access control. That's the principle behind my ZeroMem project, where only hashes are retained for audit. You can prove what was said without the audit log becoming a PII honeypot.
-
-**Two, tamper evidence.** Each audit record includes the hash of the previous record, which forms a hash chain per tenant. Records are written to S3 with Object Lock in compliance mode. Any deletion or edit breaks the chain and is detectable.
-
-**Three, right-to-erasure via crypto-shredding.** Because content is encrypted with a per-tenant (or per-subject) data key, deleting the key renders that data unrecoverable everywhere, including backups, while the hash-chained audit skeleton stays valid.
-
-This design passed a banking client's security review and a GDPR assessment without findings."
+Here is the rule I give regulated clients: isolation stops data from crossing tenants, and cryptographic audit proves it never happened. We enforce tenant scope at every layer rather than trusting app logic alone: an AOP aspect binds JWT tenant claims, Postgres enforces row-level security, the vector retriever injects mandatory tenant pre-filters, caches and memory are tenant-prefixed, regulated tenants get dedicated indexes, and our bank-grade tenant uses a dedicated account and KMS key, tested each release by a cross-tenant canary suite. Input guardrails block prompt injection and PII, retrieved chunks stay untrusted, output guardrails block cross-tenant IDs, and tools enforce user permissions via a policy engine. Informed by GDPR audit work in getConsenso, every call logs tenant, user or API key, action, model, prompt version, retrieved document IDs, tool policy decisions, tokens, cost, and trace ID. Crucially, we avoid raw-content logs—storing hashes plus tenant-encrypted blobs, echoing ZeroMem's hash-only retention. Per-tenant hash chains in S3 Object Lock compliance mode guarantee tamper evidence, while deleting a tenant's key achieves GDPR crypto-shredding across backups—passing a banking security review and GDPR assessment with zero findings.
 
 ### ⭐ STAR
 | | |

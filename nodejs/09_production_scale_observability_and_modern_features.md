@@ -57,9 +57,10 @@ channel.subscribe((message) => {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
+
 
 ---
 
@@ -91,9 +92,12 @@ logger.info({ orderId: 1045, userId: 'u_992' }, 'Order processed successfully');
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
+    Next --> Micro["2. Promise Microtask Queue"]
+    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
+    Phases -->|"Drain Microtasks After Each Phase"| Next
 ```
+
 
 ---
 
@@ -445,9 +449,11 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
+
 
 ### Q199: How do you build a Native TypeScript application with Node.js v22.6+ Type Stripping (`--experimental-strip-types`)?
 **Answer:**
@@ -584,9 +590,12 @@ performance.measure('doWorkDuration', 'A', 'B');
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Post["New Post"] --> Check{"Followers < 10K?"}
+    Check -->|"Yes: Fan-out-on-Write"| Async["Push to Follower Redis Lists"]
+    Check -->|"Celebrity: Fan-out-on-Read"| DB[("Author Timeline DB")]
+    Read["Read Feed"] --> Merge["Merge Redis List + Celebrity Posts"]
 ```
+
 
 ---
 

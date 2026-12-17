@@ -294,7 +294,7 @@ resource "aws_bedrock_guardrail_version" "v" {
 
 ## 5. AWS talking points for all 24 questions
 
-> One AWS-specific sentence per question, to add to the spoken answer when the panel is AWS-focused.
+When an interview panel leans heavily toward AWS, clarity comes from anchoring abstract patterns directly to concrete AWS services without rambling. Across all 24 core architecture questions, the trick is keeping one crisp AWS-specific sentence ready to append to each spoken answer—mapping your provider-neutral design directly onto Bedrock, OpenSearch, KMS, IRSA, or CloudWatch so both platform architects and cloud specialists hear exact operational fit.
 
 ### LTM set
 | Q | AWS services to name | Sentence to add |
@@ -334,17 +334,7 @@ resource "aws_bedrock_guardrail_version" "v" {
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Use AWS-managed services for the operational heavy lifting, and keep your domain code behind ports, so AWS is a great home but never a cage."
-
-"Our Scheduler Copilot runs on AWS end-to-end, and I'll walk through it by layer.
-
-**Compute** is ROSA, OpenShift on AWS, because the scheduler was already on OpenShift. Pods get AWS permissions through IRSA, so there are no access keys anywhere. **Models** come through **Amazon Bedrock's Converse API** over a VPC interface endpoint. That gives us Claude, Llama, Nova and Mistral behind one API, IAM-scoped, with no public egress and no training on our data. **Guardrails** come from Bedrock Guardrails (prompt-attack filter, PII masking, denied topics, contextual grounding check), versioned in Terraform and approved by our governance board. **Retrieval** is OpenSearch Serverless for hybrid BM25-plus-vector, with Aurora PostgreSQL and pgvector for smaller, RLS-protected collections. **Events** are on MSK, **agent state** on DynamoDB, **caching** on ElastiCache. **Durable agent workflows** run on Temporal workers on EKS. **Security** is KMS per-tenant keys, Secrets Manager, CloudTrail with Bedrock data events, and S3 Object Lock for audit. **Observability** is ADOT into X-Ray, CloudWatch and Amazon Managed Prometheus, with dashboards in Managed Grafana.
-
-For **portability** I keep three seams. First, a **GenAI port** in our own code: generate, embed, moderate. The Bedrock adapter is one implementation and a self-hosted vLLM adapter is another. Second, **retrieval behind our own retriever interface**, so OpenSearch could become pgvector without touching business logic. Third, **OpenTelemetry and Terraform**, which are cloud-neutral by design.
-
-Two honest caveats. Bedrock already gives us *model* portability inside AWS, since switching from Claude to Llama is a model-ID change plus an eval run. But **prompts are model-family specific**, so the prompt registry is keyed by family. And **embeddings aren't portable**: changing embedding model means re-embedding, which is why every vector stores its model ID and re-indexing is blue-green.
-
-We also use the abstraction for resilience. The fallback chain goes primary Claude-class, then a Llama-class model on Bedrock, then search-only mode, with each step behind its own circuit breaker."
+Here is my rule for cloud-native GenAI: use AWS-managed services for the operational heavy lifting, and keep domain code behind ports so AWS stays a great home, never a cage. Our Scheduler Copilot runs on ROSA—OpenShift on AWS—using IRSA so pods hold zero access keys. We call Claude, Llama, Nova, and Mistral via Amazon Bedrock's Converse API over a VPC interface endpoint—IAM-scoped, no public egress, no training on our data—paired with governance-approved Bedrock Guardrails in Terraform for prompt attacks, PII masking, denied topics, and contextual grounding. OpenSearch Serverless handles hybrid BM25-plus-vector search, Aurora PostgreSQL with pgvector serves smaller RLS collections, MSK carries events, DynamoDB holds agent state, ElastiCache caches responses, and Temporal on EKS runs durable workflows. Per-tenant KMS keys, Secrets Manager, CloudTrail Bedrock data events, S3 Object Lock, and ADOT feeding X-Ray, CloudWatch, and Managed Prometheus and Grafana cover security and observability. Three seams preserve portability: our GenAI port swapping Bedrock for vLLM, our retriever interface, and OpenTelemetry plus Terraform—remembering prompts are model-family keyed and embeddings need blue-green re-indexing, while circuit breakers step from Claude-class to Llama-class to search-only.
 
 ### ⭐ STAR
 | | |

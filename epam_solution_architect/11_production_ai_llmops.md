@@ -15,7 +15,7 @@
 ## Basic
 
 ### B1. Traditional ML vs LLMs: when do you use which?
-🎤 "**Traditional ML** (gradient boosting, time-series models) for structured or tabular prediction: forecasting, classification, anomaly detection. It's cheaper, explainable and easy to evaluate. **LLMs** for unstructured language tasks: summarization, extraction, Q&A over documents, classification of free text, and agents that use tools. Many solutions combine them, for example a forecasting model predicts an SLA breach and an LLM explains it in plain English."
+🎤 "Using an LLM to forecast a spreadsheet number is like hiring a novelist to balance your checkbook—expensive and the wrong tool for the job. **Traditional ML**, like gradient boosting and time-series models, owns structured and tabular prediction: forecasting, classification, and anomaly detection, because it's cheaper, explainable, and straightforward to evaluate. **LLMs** shine on unstructured language: summarization, extraction, document Q&A, free-text classification, and tool-using agents. In production, the winning architecture often pairs both—a forecasting model flags an upcoming SLA breach, and an LLM translates that alert into plain English."
 
 #### Visual Architecture / Flow
 
@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 ### B2. What is RAG and why use it?
-🎤 "Retrieval-Augmented Generation: retrieve relevant passages from your own data (via vector and keyword search), put them in the prompt, and have the model answer **grounded in that context, with citations**. It gives current, private knowledge without retraining, reduces hallucinations, and allows access control at retrieval time. My RAG Document Q&A agent does this for PDFs."
+🎤 "Think of **Retrieval-Augmented Generation** as giving an LLM an open-book exam instead of forcing it to memorize a library. Rather than retraining the model, RAG searches your own data using vector and keyword search, drops the relevant passages right into the prompt, and instructs the model to answer **grounded in that context with citations**. Architects choose RAG because it injects fresh, private knowledge on the fly, sharply reduces hallucinations, and enforces **retrieval-time access control**—exactly how my RAG Document Q&A agent handles PDFs securely."
 
 #### Visual Architecture / Flow
 
@@ -41,7 +41,7 @@ flowchart LR
 ```
 
 ### B3. What are embeddings and vector databases?
-🎤 "An embedding is a numeric vector representing meaning; similar texts have nearby vectors. A vector store (pgvector, OpenSearch k-NN, Pinecone, Vertex Vector Search) indexes them for approximate nearest-neighbour search (HNSW, IVF). In practice I combine vector search with BM25 keyword search (hybrid), because exact identifiers like error codes don't embed well."
+🎤 "Imagine a massive library where books aren't shelved alphabetically, but by **meaning**—so two pages about the same concept sit side by side regardless of exact wording. An **embedding** turns text into a numeric vector on that semantic map, and a vector database like pgvector, OpenSearch k-NN, Pinecone, or Vertex Vector Search indexes those vectors for fast approximate nearest-neighbor search using HNSW or IVF. Here's the real-world catch: exact identifiers like error codes embed poorly, so in practice I always run **hybrid search** combining vector similarity with BM25 keywords."
 
 #### Visual Architecture / Flow
 
@@ -54,7 +54,7 @@ flowchart LR
 ```
 
 ### B4. What causes hallucinations, and how do you reduce them?
-🎤 "The model generates plausible text without grounding. Mitigations: RAG with good retrieval, instructions to answer only from context and say 'insufficient evidence', a structured output with **citations validated in code**, lower temperature, reranking for relevant context, an evaluation of faithfulness in CI, and human review for high-stakes outputs."
+🎤 "An LLM doesn't lie out of malice—it's a probabilistic next-word engine designed to sound plausible even when it's guessing in the dark. To curb **hallucinations**, we layer defenses: strong RAG retrieval with reranking so relevant facts win, prompts that force the model to answer only from context or reply "insufficient evidence," lower temperature, and structured outputs with **citations validated in code**. In production, we back that up with automated **faithfulness evaluations in CI** and keep human review in the loop for high-stakes decisions."
 
 #### Visual Architecture / Flow
 
@@ -68,7 +68,7 @@ flowchart LR
 ```
 
 ### B5. Prompt engineering vs fine-tuning vs RAG?
-🎤 "**Prompting**: cheapest, first resort. **RAG**: adds knowledge that changes, with citations and access control. **Fine-tuning**: changes behaviour, style or format, or makes a smaller model good at a narrow task. It doesn't reliably add facts, and needs data, training pipelines and re-training. Order: prompt → RAG → fine-tune only when evals show a gap the others can't close."
+🎤 "Think of adapting an LLM like training a new hire: **prompting** is clear instructions, **RAG** is handing them the company handbook, and **fine-tuning** is months of specialized coaching. Prompt engineering is the cheapest first resort. RAG supplies dynamic, private knowledge with citations and access control. Fine-tuning reshapes behavior, style, or format—or specializes a smaller model for a narrow task—but it's poor for injecting facts and demands data, training pipelines, and retraining. My rule: start with prompts, add RAG for knowledge, and fine-tune only when **evals prove a gap**."
 
 #### Visual Architecture / Flow
 
@@ -81,7 +81,7 @@ flowchart LR
 ```
 
 ### B6. What is an AI agent?
-🎤 "An LLM that, in a loop, decides which **tools** to call (APIs, searches, code), observes results and continues until the task is done. In production you bound it: typed tools, permissions, step and token budgets, explicit state, human approval for risky actions, and full tracing."
+🎤 "A standard LLM call is a single Q&A; an **AI agent** is a problem-solver in a loop. It reasons, chooses **tools** to invoke—APIs, searches, or code—observes the output, and iterates until the goal is complete. That autonomy is powerful and dangerous, so in production I never leave an agent unbounded. I constrain it with typed tools, strict permissions, step and token budgets, explicit state, human approval gates on risky actions, and full end-to-end tracing."
 
 #### Visual Architecture / Flow
 
@@ -93,7 +93,7 @@ flowchart LR
 ```
 
 ### B7. What's MCP?
-🎤 "The **Model Context Protocol**: an open standard for exposing tools, resources and prompts to AI agents through a common client-server protocol, so tools are written once and used by any MCP-capable agent. I shipped an MCP server for **ZeroMem**, my open-source agent-memory orchestrator, so agents can store and recall memories in the user's own Postgres, with only hashes retained for audit."
+🎤 "Before USB-C, every gadget dragged along its own proprietary cable; **MCP**, the Model Context Protocol, is the USB-C for AI agents. It's an open client-server standard for exposing **tools, resources, and prompts**, meaning you write an integration once and any MCP-capable agent can plug in. I actually shipped an MCP server for **ZeroMem**, my open-source agent-memory orchestrator, allowing agents to store and recall memories directly inside the user's own Postgres while retaining only cryptographic hashes for audit."
 
 #### Visual Architecture / Flow
 
@@ -107,7 +107,7 @@ flowchart LR
 ```
 
 ### B8. MLOps vs LLMOps?
-🎤 "**MLOps**: data versioning, feature pipelines, training, experiment tracking, model registry, deployment, drift monitoring, retraining. **LLMOps** adds prompt and model versioning, retrieval pipeline management (chunking, embeddings, indexes), **evaluation with golden sets and LLM-as-judge**, guardrails, token cost and latency management, provider routing and fallbacks, and tracing of multi-step chains and agents. The shared core is reproducibility, automated quality gates, safe rollout and monitoring."
+🎤 "Both **MLOps and LLMOps** exist to keep AI reliable in production, sharing a core of reproducibility, automated quality gates, safe rollouts, and monitoring—but their moving parts differ sharply. Classic MLOps revolves around data versioning, feature pipelines, training runs, experiment tracking, model registries, drift monitoring, and retraining. **LLMOps** layers on prompt and model versioning, retrieval pipeline tuning across chunking, embeddings, and indexes, plus **golden-set and LLM-as-judge evaluations**. Because LLMs are non-deterministic and priced per token, you also manage guardrails, token budgets, latency, multi-provider routing with fallbacks, and deep tracing across agent chains."
 
 #### Visual Architecture / Flow
 
@@ -123,7 +123,7 @@ flowchart LR
 ## Medium
 
 ### M1. What makes an AI system production-grade rather than a POC? ✅
-🎤 (~2 min) "Eight things, most of which I built into my RAG agent and the scheduler copilot design. **One, contracts**: typed outputs (JSON schemas) validated in code, so downstream systems don't parse free text. **Two, evaluation**: a golden dataset and automated gates (retrieval recall, faithfulness, schema validity, safety tests) on every prompt, model or retriever change. **Three, observability**: per-step traces (retrieval scores, tokens, cost, latency, guardrail actions), and quality SLIs, not just uptime. **Four, resilience**: timeouts, retries only for transient errors, circuit breakers, rate limiting (my RAG agent has per-user limits and throttling), fallbacks and degraded modes. **Five, security**: PII redaction before embedding, tenant-scoped retrieval, private endpoints, prompt-injection defences, least-privilege tools. **Six, cost control**: model routing, caching, context budgets. **Seven, safe delivery**: versioned prompts, canary rollout with automatic rollback. **Eight, governance**: an approved-model list, a use-case inventory, audit, a kill switch. A POC has a prompt and a demo. Production has all of the above."
+🎤 (~2 min) "Anyone can wire up an impressive AI demo on a Friday afternoon, just like anyone can drive a go-kart around a parking lot—putting passengers on a commercial airline is an entirely different engineering discipline. Across my RAG agent and scheduler copilot design, **eight pillars** separate production from a POC. First, **contracts**: typed JSON schemas validated in code so downstream systems never parse fragile prose. Second, **evaluation**: golden datasets and automated gates for retrieval recall, faithfulness, schema validity, and safety on every prompt, model, or retriever change. Third, **observability**: per-step traces tracking retrieval scores, tokens, cost, latency, guardrails, and quality SLIs beyond raw uptime. Fourth, **resilience**: timeouts, transient-only retries, circuit breakers, fallbacks, degraded modes, and per-user rate limiting and throttling like in my RAG agent. Fifth, **security**: pre-embedding PII redaction, tenant-scoped retrieval, private endpoints, prompt-injection defenses, and least-privilege tools. Add cost control via routing, caching, and context budgets, canary prompt rollouts with auto-rollback, and governance with approved models, use-case inventories, audits, and a kill switch."
 
 #### Visual Architecture / Flow
 
@@ -162,7 +162,7 @@ flowchart LR
 ```
 
 ### M3. Key inference optimizations?
-🎤 (~1 min) "**Continuous batching** (vLLM, TGI) to keep GPUs busy; **KV-cache management** (PagedAttention); **quantization** (INT8/INT4, AWQ, GPTQ) to cut memory and cost with small quality loss, validated by evals; **speculative decoding**; **prompt caching** of static prefixes (provider-side); **streaming** for time-to-first-token; right-sizing context (fewer, better chunks); **model routing** (small model for easy queries). Autoscale on queue depth or tokens per second rather than CPU, and keep warm capacity because GPU cold starts are slow."
+🎤 (~1 min) "Think of a GPU like an expensive commercial airliner: every second it sits half-empty waiting on one passenger, you burn margin. To keep inference fast and affordable, I stack four levers. First, **continuous batching** with `vLLM` or `TGI`, paired with `PagedAttention` for **KV-cache management**, lets the GPU serve multiple requests concurrently instead of idling. Second, **quantization**—such as `INT8`, `INT4`, `AWQ`, or `GPTQ`—cuts memory and cost with minimal quality loss, always validated by evals. Third, speculative decoding, provider-side prompt caching for static prefixes, and streaming shrink time-to-first-token. Finally, **model routing** sends simple queries to small models while trimming context to fewer, better chunks. The key architectural rule is autoscaling on queue depth or tokens per second rather than CPU, while keeping warm capacity because GPU cold starts are slow."
 
 #### Visual Architecture / Flow
 
@@ -176,7 +176,7 @@ flowchart LR
 ```
 
 ### M4. Describe your production RAG agent architecture ✅
-🎤 (~2 min) "It answers questions over uploaded PDFs. **Ingestion is event-driven**: an upload stores the file in object storage and emits an event. Workers extract text, chunk it structure-aware with overlap, embed it and upsert into the vector store with metadata (document ID, owner, page). Each step is **retryable and idempotent** (content-hash IDs), with failures to a dead-letter queue. **Query**: authenticate the user, apply **per-user rate limiting** and throttling, retrieve with metadata filters so users only see their own documents, rerank, then generate with an instruction to cite pages and to say when evidence is insufficient. **Step-level observability**: every stage emits timings, token counts and retrieval scores, so I can see whether a bad answer came from retrieval or generation. **Resilience**: timeouts and retries with backoff on the LLM provider, and degradation to showing the top passages if generation fails. It's containerized and deployed as a demo. At architecture level, I scaled the same patterns up for the scheduler copilot: hybrid search, golden-set evals in CI, a model router, and tenant isolation."
+🎤 (~2 min) "Imagine a legal research desk where every file is indexed the moment it arrives, and each clerk sees only the binders they are cleared to open. That is how I built my containerized PDF RAG agent. **Ingestion is event-driven**: uploading a PDF lands it in object storage and emits an event. Workers extract text, run structure-aware chunking with overlap, embed it, and upsert into the vector store with document ID, owner, and page metadata. Every stage is **retryable and idempotent** using content-hash IDs, routing failures to a dead-letter queue. On query, we authenticate the user, enforce **per-user rate limiting** and throttling, filter retrieval by metadata, rerank, and generate answers instructed to cite pages or admit insufficient evidence. **Step-level observability** records timings, token counts, and retrieval scores so we pinpoint retrieval versus generation failures, backed by provider timeouts, backoff retries, and fallback to top passages. At architecture scale for the scheduler copilot, I added hybrid search, golden-set CI evals, a model router, and tenant isolation."
 
 #### Visual Architecture / Flow
 
@@ -189,9 +189,7 @@ flowchart LR
 ```
 
 ### M5. How do you evaluate an LLM application?
-🎤 (~1.5 min) "Separate **retrieval** and **generation** metrics. Retrieval: recall@k and MRR against labelled evidence. Generation: faithfulness (claims supported by context), answer relevance, correctness against references, plus schema validity and citation correctness. Build a **golden set from real data** (historical tickets or incidents with SME-approved answers), including negative cases where the right answer is a refusal. Use **LLM-as-judge**, but calibrate it against human labels and use a different model family than the generator. Gate CI on absolute floors **and** per-slice regressions. In production, sample traces for judging, collect user feedback, and feed failures back into the golden set."
-
-> Full treatment: [genai/02_cognizant_genai_architect.md §C11](../genai/02_cognizant_genai_architect.md).
+🎤 (~1.5 min) "Evaluating an LLM solely on its final sentence is like grading a student's essay without checking whether they opened the right textbook. That is why I separate **retrieval and generation metrics**. For retrieval, I measure `recall@k` and `MRR` against labelled evidence. For generation, I score faithfulness—are claims supported by the context—alongside answer relevance, reference correctness, schema validity, and citation accuracy. The foundation is a **golden set from real data**, built from historical tickets or incidents with SME-approved answers, including negative cases where refusing is the right response. I scale scoring with an **LLM-as-judge** from a different model family than the generator, calibrated against human labels. In CI, I gate releases on both **absolute floors and per-slice regressions**. Once live, I sample production traces for ongoing judging, capture user feedback, and feed failures straight back into the golden set."
 
 #### Visual Architecture / Flow
 
@@ -204,7 +202,7 @@ flowchart LR
 ```
 
 ### M6. CI/CD for AI: what quality gates?
-🎤 (~1 min) "Ordered cheapest first: build, unit tests and scans → prompt-template snapshot and schema tests → offline eval on the golden set (thresholds and regression deltas) → safety and red-team suite (prompt injection, PII extraction, tool escalation) plus a cross-tenant leak test → cost and latency budgets → canary deployment with online metrics and automatic rollback via feature flags. Prompts and models are versioned artifacts, just like code."
+🎤 (~1 min) "Shipping an AI change without staged gates is like deploying code that never compiled—except failures burn tokens and risk data leaks. I treat prompts and models as **versioned artifacts**, just like code, and run CI gates ordered cheapest first. We start with build, unit tests, and security scans, followed by **prompt-template snapshot and schema tests**. Next comes offline evaluation on the golden set, enforcing both absolute thresholds and regression deltas. Before any rollout, a **safety and red-team suite** probes for prompt injection, PII extraction, tool escalation, and cross-tenant leaks, paired with strict **cost and latency budgets**. Finally, changes ship through a canary deployment watched by online metrics, with automatic rollback wired to feature flags. The trade-off is slightly slower merges, in exchange for zero silent quality drops or surprise production bills."
 
 #### Visual Architecture / Flow
 
@@ -216,7 +214,7 @@ flowchart LR
 ```
 
 ### M7. Integrating AI into a Java/Spring estate?
-🎤 (~1 min) "**LangChain4j** or **Spring AI**: both give a common chat and embedding model interface across providers (Bedrock, Azure OpenAI, Vertex, Ollama), structured output to Java records, tool calling, and RAG building blocks. They integrate naturally with Spring Security, Resilience4j, Micrometer and AOP. I keep provider SDKs behind our own port, use AOP for tenant binding, audit and metrics around AI calls, and treat the AI service like any other dependency with timeouts and breakers. For Python-first agent orchestration (LangGraph), I run it as a separate service behind a contract."
+🎤 (~1 min) "You would never rewrite a mature Java banking core in Python just to call an LLM—you integrate AI the same way you integrate any critical external gateway. In a Spring estate, I use **LangChain4j or Spring AI**, which provide a unified chat and embedding interface across `Bedrock`, `Azure OpenAI`, `Vertex`, and `Ollama`, plus structured outputs to Java records, tool calling, and RAG building blocks. Crucially, they plug straight into `Spring Security`, `Resilience4j`, `Micrometer`, and `AOP`. I wrap provider SDKs behind our own **domain port**, and use **AOP aspects** for tenant binding, auditing, and metrics around every AI call, treating the service with standard timeouts and circuit breakers. When we need Python-first **agent orchestration** like `LangGraph`, I run it as a separate service behind an explicit contract rather than tangling runtimes."
 
 ```java
 interface TriageAssistant {
@@ -240,7 +238,7 @@ flowchart LR
 ```
 
 ### M8. Securing enterprise AI integrations?
-🎤 (~1 min) "Private connectivity to models (PrivateLink / Private Service Connect); contracts with no training on our data and no retention; **PII redaction or tokenization** before prompts and embeddings; tenant isolation in retrieval, caches and logs; **guardrails** for input (prompt injection, topic) and output (PII, toxicity, schema, grounding); agents using **delegated user permissions** with a policy engine and human approval for destructive actions; audit with hashed or encrypted prompts; an approved-model inventory enforced by IAM. I implemented these as a governance **sidecar** pattern, detailed in [genai/05](../genai/05_sidecar_pattern_ai_governance.md)."
+🎤 (~1 min) "Securing enterprise AI is like running an international airport border: nothing enters or leaves without passing inspection and showing valid credentials. First, traffic stays on private connectivity via `PrivateLink` or `Private Service Connect`, backed by zero-retention, no-training contracts and an IAM-enforced inventory of approved models. Before prompts or embeddings leave our boundary, we apply **PII redaction or tokenization** and enforce strict tenant isolation across retrieval, caches, and logs. Both inputs and outputs pass through **guardrails**—catching prompt injection and off-topic requests on the way in, and PII, toxicity, schema breaks, and grounding on the way out. Agents operate only on **delegated user permissions** through a policy engine, requiring human approval for destructive actions, with hashed or encrypted prompt audits. I package this cleanly using a **governance sidecar** pattern."
 
 #### Visual Architecture / Flow
 
@@ -254,7 +252,7 @@ flowchart LR
 ```
 
 ### M9. Cost management for LLM workloads?
-🎤 (~1 min) "Measure cost per request and per tenant first. Then: route easy traffic to small models, use exact and semantic caching (tenant- and version-scoped), provider prompt caching for static prefixes, trim context (6 good chunks instead of 20), cap output tokens with structured outputs, use batch inference for offline jobs (roughly half the price on Bedrock), and set budgets with alerts per tenant and use case. Treat cost as an SLO alongside latency."
+🎤 (~1 min) "Without FinOps discipline, an LLM feature is an open tab where every verbose prompt quietly erodes your margin. My rule is simple: **treat cost as an SLO** alongside latency, starting with measuring cost per request and per tenant. Once you see where spend goes, you stack practical optimizations. **Model routing** sends routine traffic to small models, while tenant- and version-scoped exact and semantic caching—plus provider prompt caching for static prefixes—avoid paying twice for the same tokens. On every call, I **trim retrieved context** to 6 strong chunks instead of 20 and cap output tokens using structured outputs. For offline workloads, **batch inference** cuts `Bedrock` costs roughly in half. Finally, per-tenant budgets and alerts ensure no single team or runaway loop surprises finance."
 
 #### Visual Architecture / Flow
 
@@ -267,7 +265,7 @@ flowchart LR
 ```
 
 ### M10. MLOps for a classic model (forecasting) in production?
-🎤 (~1 min) "Versioned data and features with the same transformation code for training and serving; **rolling-origin backtesting** for time series; promotion gates (beat the champion by X%, no regression on critical slices like month-end); a model registry with aliases (champion, challenger); shadow then canary deployment; drift monitoring (PSI on features, accuracy once ground truth arrives); rollback by alias flip; scheduled retraining. Details in [genai/01 Q6](../genai/01_ltm_gcp_genai_agentic_architect.md)."
+🎤 (~1 min) "A forecasting model in production is like fresh milk—the moment real-world patterns shift, yesterday's accuracy begins to spoil. To keep classic ML reliable, I start with **versioned data and features** using the exact same transformation code for both training and serving, preventing training-serving skew. For time series, I validate with **rolling-origin backtesting** and enforce strict promotion gates: a new model must beat the champion by X% with zero regression on critical slices like month-end. Models live in a **model registry with aliases**—`champion` and `challenger`—rolling out through shadow then canary deployments. In production, we watch **feature drift via PSI** and track accuracy as ground truth arrives, backed by scheduled retraining and instant rollback through a simple alias flip."
 
 #### Visual Architecture / Flow
 
@@ -283,7 +281,7 @@ flowchart LR
 ## Advanced
 
 ### A1. Design an enterprise RAG platform serving many teams and tenants
-🎤 (~2 min) "**Ingestion plane**: connectors (S3, SharePoint, Confluence, databases via CDC) → classification and PII redaction → structure-aware chunking → embedding → hybrid index, all event-driven on Kafka with idempotent, content-hash-based incremental updates and DLQs. Each chunk carries tenant, source, ACL and classification metadata and the embedding model ID. **Query plane**: gateway with authentication (OIDC), tenant and ACL-filtered hybrid retrieval, reranking, a model router, guardrails, structured output with citations, and streaming. **LLMOps plane**: a prompt registry, a golden-set eval service, CI gates, canary rollouts, and a tracing and quality dashboard. **Governance**: a use-case registry, approved models, audit, cost showback. **Isolation**: pooled indexes with mandatory filters for most tenants, dedicated indexes or accounts for regulated ones. **Platform contract**: teams consume `/rag/query` and `/rag/ingest` APIs, or an SDK, rather than building their own. Scale: separate scaling of ingestion workers (on Kafka lag) from query pods (on RPS), with GPUs only where self-hosted models are used."
+🎤 (~2 min) "Letting every product team build its own RAG pipeline is like letting every department wire its own power grid—you get outages, data leaks, and triple the bill. I separate an enterprise RAG platform into four planes. The **ingestion plane** runs event-driven on `Kafka` from `S3`, `SharePoint`, `Confluence`, and CDC connectors through PII redaction, structure-aware chunking, and hybrid indexing—using content-hash incremental updates, DLQs, and tenant, source, ACL, classification, and embedding-model metadata. The **query plane** adds an `OIDC` gateway, tenant- and ACL-filtered hybrid retrieval, reranking, a model router, guardrails, cited structured outputs, and streaming. The **LLMOps plane** provides a prompt registry, golden-set CI evals, canaries, and tracing, while **governance** enforces approved models, audits, use-case registries, and cost showback. Most tenants share pooled filtered indexes while regulated ones get dedicated indexes or accounts, all consuming `/rag/query` and `/rag/ingest` APIs or an SDK—scaling ingestion on Kafka lag, query pods on RPS, and GPUs only for self-hosted models."
 
 #### Visual Architecture / Flow
 
@@ -296,7 +294,7 @@ flowchart LR
 ```
 
 ### A2. Scaling self-hosted LLM inference on Kubernetes
-🎤 (~1.5 min) "Use **vLLM** (or TGI/Triton) deployments on GPU node pools, with Karpenter provisioning GPU instances, node taints so only inference pods land there, and the model weights pre-loaded from a cache (container image layers or a shared volume) to cut cold start. **Autoscale on queue depth or in-flight requests and token throughput** (KEDA on custom metrics), not CPU. Keep minimum replicas warm. A routing layer handles multiple models and LoRA adapters, applies per-tenant rate limits, and does request batching. Quantize to fit models on smaller GPUs where evals allow. Monitor time-to-first-token, tokens per second, GPU utilization and memory, queue wait. Do capacity planning by tokens per second per GPU from load tests. Use KServe for serverless scale-to-zero on low-traffic models."
+🎤 (~1.5 min) "Autoscaling LLM GPUs on CPU is like judging a restaurant kitchen's backlog by watching the cashier's keyboard—the real bottleneck is the queue at the stove. On Kubernetes, I deploy **vLLM, TGI, or Triton** onto dedicated GPU node pools provisioned by `Karpenter` with node taints so only inference pods land there. To avoid slow cold starts, we keep **warm minimum replicas** and pre-load weights via container image layers or shared volumes. The core scaling decision is **autoscaling on queue depth, in-flight requests, and token throughput** through `KEDA` custom metrics, never CPU. A routing layer multiplexes models and `LoRA` adapters, applies per-tenant rate limits, and batches requests, while quantization fits models onto smaller GPUs when evals hold. We size capacity in tokens per second per GPU from load tests, monitor time-to-first-token, GPU memory, and queue wait, and use `KServe` for **serverless scale-to-zero** on low-traffic models."
 
 #### Visual Architecture / Flow
 
@@ -309,7 +307,7 @@ flowchart LR
 ```
 
 ### A3. Agentic AI in production: how do you keep it safe? ✅
-🎤 (~1.5 min) "Model the agent as an **explicit state machine** (or a durable workflow, such as Temporal or LangGraph with checkpoints), not an open-ended loop. Use **typed tools with risk tiers**; only the tools for the current state are exposed. Agents act **on behalf of the user** (token exchange), so they can't exceed the user's permissions, and a **policy engine** decides every tool call, not the model. **Human approval** for destructive actions, bound to the exact plan hash. **Budgets** (steps, tokens, replans) and loop detection. **Idempotency keys** on every mutation. Full traces and audit. Red-team tests for prompt injection in CI. That's the design of the scheduler remediation agent in the genai pack, with about 38% of failures auto-remediated as the design target and zero unauthorized actions."
+🎤 (~1.5 min) "Giving an autonomous agent open-ended tools in production is like handing a new intern the root password and hoping for the best. Instead, I model the agent as an **explicit state machine**—using a durable workflow like `Temporal` or checkpointed `LangGraph`—never an unbounded loop. Every tool is typed and assigned a risk tier, exposing only tools valid for the current state. Crucially, agents act **on behalf of the user** via token exchange so they never exceed user permissions, and a deterministic **policy engine** approves every tool call rather than trusting the model. Destructive actions require **human approval** bound to the exact plan hash, backed by step, token, and replan budgets, loop detection, idempotency keys on mutations, full audit traces, and CI red-team prompt-injection tests. In our scheduler remediation agent design, this targeted roughly 38% auto-remediation with zero unauthorized actions."
 
 #### Visual Architecture / Flow
 
@@ -324,7 +322,7 @@ flowchart LR
 ```
 
 ### A4. How do you move an organization from AI POCs to production?
-🎤 (~1.5 min) "Most POCs die because of missing foundations, not models. I'd set up: **one, a platform** (shared AI gateway or sidecar for security, routing and observability; shared RAG ingestion; an eval service), so each team doesn't rebuild them. **Two, a governance path**: a use-case intake with risk tiering, and data, security and legal checklists that are fast for low-risk cases. **Three, evaluation as the definition of done**: no golden set, no production. **Four, start with read-only, high-value use cases**, then move to agents with human-in-the-loop, then bounded autonomy. **Five, measure business outcomes** (MTTR, handling time, deflection), not just usage. **Six, enable teams** with reference implementations and starters. That's how the copilot plan was phased: triage (read-only), then natural-language operations with confirmation, then guarded remediation."
+🎤 (~1.5 min) "Ninety percent of AI demos stall before production—not because the model isn't smart enough, but because nobody built the runway underneath it. To cross that chasm, I establish six foundations. First, **a shared AI platform**—a common gateway or sidecar for security, routing, and observability, plus shared RAG ingestion and evals—so teams stop reinventing plumbing. Second, a **tiered governance path** with fast data, security, and legal checklists for low-risk cases. Third, **evaluation as the definition of done**: no golden set, no production. Fourth, a **phased autonomy curve** starting with read-only, high-value use cases, moving to human-in-the-loop operations, and only then bounded remediation—exactly how we phased our copilot from read-only triage to confirmed actions and guarded remediation. Fifth, measure business outcomes like `MTTR`, handling time, and deflection rather than raw usage, and sixth, enable teams with reference starters."
 
 #### Visual Architecture / Flow
 
@@ -336,7 +334,7 @@ flowchart LR
 ```
 
 ### A5. AI decisions that could be better ✅
-🎤 (~1 min) "In my RAG agent, I started with fixed-size chunking and vector-only search. Answers about exact identifiers were weak until I added structure-aware chunking and hybrid BM25 search. Early evaluation was a handful of manual test questions; a proper golden set from day one would have caught regressions earlier. And I logged full prompts initially for debugging, which isn't acceptable with real user data; now it's hashed and encrypted content with sampled, access-controlled traces."
+🎤 (~1 min) "Every early AI build teaches humbling lessons the moment real queries hit it, and my RAG agent was no exception. First, I started with **fixed-size chunking and vector-only search**, which struggled whenever users asked about exact identifiers; moving to structure-aware chunking and hybrid `BM25` search fixed that precision gap immediately. Second, my early testing relied on a handful of manual questions—building a **proper golden set from day one** would have caught regressions much sooner. Third, I initially logged **full prompts for debugging**, which is unacceptable once real user data arrives. Today, those logs store hashed and encrypted content with tightly sampled, access-controlled traces—giving engineers debugging visibility without exposing sensitive data."
 
 #### Visual Architecture / Flow
 
@@ -349,7 +347,7 @@ flowchart LR
 ```
 
 ### A6. What's your view on AI-assisted software delivery (your OpenHands work)? ✅
-🎤 (~1 min) "I orchestrated self-hosted AI engineering agents from functional requirements to tested code, deployed on Vercel, Railway and a VPS. The key was **spec-driven skills**: agents first produced API contracts, data models and acceptance criteria, and only then generated code. **Security gates** (dependency scanning, input-validation checks) and **quality gates** (Jest and JUnit 5 coverage thresholds) ran before merge. The lesson: AI accelerates delivery only inside a strong engineering system: contracts, tests, gates and human review of design decisions. That's the same governance mindset I'd bring to EPAM client delivery."
+🎤 (~1 min) "AI coding agents without engineering guardrails don't ship software faster—they just generate technical debt at superhuman speed. In my `OpenHands` work, I orchestrated self-hosted AI engineering agents from functional requirements all the way to tested deployments across `Vercel`, `Railway`, and a VPS. What actually made it work was **spec-driven skills**: agents had to produce API contracts, data models, and acceptance criteria before writing a single line of implementation code. Every change then passed **automated security gates**—dependency scanning and input-validation checks—and **quality gates** enforcing `Jest` and `JUnit 5` coverage thresholds prior to merge. The real takeaway is that AI accelerates delivery only inside a **disciplined engineering system** of clear contracts, automated tests, and human architectural review—the exact governance mindset I bring to `EPAM` client delivery."
 
 #### Visual Architecture / Flow
 

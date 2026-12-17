@@ -34,17 +34,11 @@
 
 ## D0. The 60-second decision map (say this first if asked "how would you handle distributed transactions?")
 
-🎤 "I start by asking what kind of consistency the business actually needs.
+🎤 "Before picking a pattern, I ask one question: **what consistency does the business actually need?** Think of it as an escalation ladder—never climb higher than required.
 
-If all the data lives in **one database**, I use a **local ACID transaction**. No distributed transaction is needed.
+If all data lives in **one database**, use a **local ACID transaction**. If it spans **one database plus a message broker**—the most common microservices case—use the **transactional outbox**, writing the event in the same local transaction and publishing via a **poller** or **CDC with Debezium**. That delivers the guarantee people want from '2PC with Kafka,' without XA.
 
-If it spans **one database plus a message broker**, which is the most common case, I use the **transactional outbox**. The event is written in the same local transaction and published by a **poller** or by **CDC with Debezium**. That gives you the guarantee people want from '2PC with Kafka', without XA.
-
-If it spans **several services**, I use a **Saga**. **Choreography** for short, stable flows across teams, **orchestration** for long or complex flows, flows with timers or human steps, or flows that need visibility. My preferred orchestrator is **Temporal**, because the workflow code *is* the Saga, with durable timers and retries built in.
-
-If the business step is a **reservation**, I model it as **TCC** (try, confirm, cancel), because that's exactly what a seat hold is.
-
-**2PC/XA** only within a single trusted boundary, at low throughput, where every resource supports XA. In practice, almost never in microservices."
+Across **several services**, use a **Saga**: **choreography** for short, stable flows across teams, and **orchestration** for long or complex flows needing timers, human steps, or visibility—where **Temporal** excels because your workflow code *is* the Saga with durable retries and timers. For explicit reservations like seat holds, model **TCC**: try, confirm, cancel. Reserve **2PC/XA** strictly for single trusted boundaries at low throughput where every resource supports XA—almost never in microservices."
 
 ```mermaid
 flowchart TD
@@ -71,13 +65,11 @@ flowchart TD
 | **R** | **0** double-bookings, **99.99%** inventory accuracy, checkout P99 **4.2 s → 240 ms** |
 
 ### 🎤 Spoken answer (~2 min)
-"In the ticketing platform, a booking touches four services: Inventory, Payment, Booking and Invoicing. Each owns its own database, so there's no single transaction to rely on. I implemented a **choreographed Saga** on Kafka, where each service does its local transaction and announces it with an event.
+"Think of four relay runners passing a baton—except nobody shares a clock. In our ticketing platform, **Booking, Inventory, Payment, and Invoicing** each owned their own database, so I built a **choreographed Saga on Kafka**.
 
-The flow: the Booking service creates a PENDING booking. Inventory claims the seat atomically in Redis with a seven-minute TTL and publishes **SeatHeld**. Payment consumes it, charges the card with the booking ID as the idempotency key, and publishes **PaymentSucceeded** or **PaymentFailed**. Booking confirms or fails accordingly. On failure, Inventory runs the **compensation**: release the seat.
+Booking creates a PENDING record. Inventory claims the seat atomically in Redis with a **seven-minute TTL** and emits **SeatHeld**. Payment charges the card using the booking ID as idempotency key, emitting **PaymentSucceeded** or **PaymentFailed**. Booking confirms or fails, and on failure Inventory compensates by releasing the seat.
 
-Three implementation details made it reliable. **First, no dual writes.** Every service writes its state change and its outgoing event into an **outbox table in the same local transaction**. A relay publishes to Kafka, so an event can never be lost or invented. **Second, every consumer is idempotent.** Kafka is at-least-once, so each consumer records the event ID in a processed-events table in the same transaction as its side effect, and duplicates are ignored. **Third, ambiguity is a state.** If the bank times out, we don't guess. The payment goes to UNKNOWN and a reconciliation job asks the gateway before we either confirm or compensate.
-
-Topics are keyed by booking ID, so all events for one booking are processed in order. The result was zero double-bookings and checkout P99 down from 4.2 seconds to 240 milliseconds."
+Three details made it rock-solid. First, **no dual writes**: each service writes its state and outgoing event to an **outbox table** in the same local transaction for a Kafka relay. Second, **idempotent consumers** record every event ID in a processed-events table alongside their side effect, handling Kafka's at-least-once delivery. Third, **ambiguity is a state**: bank timeouts move to UNKNOWN until a reconciliation job confirms truth. Topics are keyed by booking ID for ordering—delivering zero double-bookings and cutting checkout P99 from **4.2 seconds to 240 milliseconds**."
 
 ### 🛠 Implementation steps
 1. **Model states**: `Booking: PENDING → CONFIRMED | FAILED | EXPIRED | PAYMENT_UNKNOWN`.
@@ -204,17 +196,11 @@ sequenceDiagram
 | **R** | Prototype removed the sweeper and reconciliation cron (now workflow timers), flow logic went from **5 services to 1 workflow class**, and hold expiry became testable in milliseconds with time-skipping tests |
 
 ### 🎤 Spoken answer (~2 min)
-"Once the booking flow grew refunds, partial cancellations and payment reconciliation, choreography became hard to follow. The logic was spread across five services and two background jobs. So I recommended moving that flow to an **orchestrated Saga on Temporal**.
+"Choreography works cleanly until refunds, partial cancellations, and payment reconciliation scatter your flow across five services and two background jobs. That is when you trade the relay race for an air-traffic controller: an **orchestrated Saga on Temporal**.
 
-In Temporal, the Saga is just Java code. A `BookingWorkflow` calls **activities**: hold seat, create payment, confirm booking, issue invoice. Each activity is a normal Spring bean that calls the existing service API. Temporal **persists every step**, so if a worker crashes halfway, another worker resumes exactly where it stopped. It never restarts from scratch and never repeats a completed step.
+In Temporal, `BookingWorkflow` is plain Java code calling Spring bean **activities**—hold seat, create payment, confirm booking, issue invoice. Temporal **persists every step**, so if a worker crashes mid-flight, another resumes cleanly without repeating completed steps. Even better, the **seven-minute seat hold** replaces Redis sweepers with `Workflow.await(7 minutes, () -> paymentResult != null)`, waiting on a payment callback **signal** backed by a durable timer that survives restarts and deployments. With Temporal's `Saga` helper, we register each compensation—release seat, refund—and `saga.compensate()` unwinds them in reverse on failure.
 
-The really elegant part is the **seven-minute hold**. Instead of a Redis TTL plus a sweeper job, the workflow simply waits: `Workflow.await(7 minutes, () -> paymentResult != null)`. The payment gateway's callback arrives as a **signal**. If the signal arrives, we confirm. If the timer fires first, we run the compensation and release the seat. That durable timer survives restarts and deployments.
-
-Compensations are registered as we go with Temporal's `Saga` helper: hold seat, register 'release seat'; charge, register 'refund'. On any failure, `saga.compensate()` runs them in reverse order.
-
-Two rules keep it correct. Workflow code must be **deterministic**, so all I/O lives in activities. And activities must be **idempotent**. I pass the workflow ID as the idempotency key to the payment gateway, so a retried activity can never double-charge.
-
-The result is one readable class that *is* the business process, with retries, timeouts, compensation and visibility built in."
+Two rules keep it safe: workflow code must be **deterministic** with all I/O in activities, and activities must be **idempotent** using the workflow ID as the payment gateway key. The result is one readable class with built-in retries, timeouts, compensation, and visibility."
 
 ### 🛠 Implementation steps
 1. **Run Temporal**: Temporal Cloud, or self-hosted on OpenShift/EKS (Helm chart) with PostgreSQL persistence and Elasticsearch/OpenSearch for visibility.
@@ -413,15 +399,11 @@ sequenceDiagram
 | **R** | Rejected XA for booking (locks held across prepare/commit collapsed throughput in the spike; external gateway couldn't participate). Chose Saga + outbox. Documented where XA *is* acceptable |
 
 ### 🎤 Spoken answer (~2 min)
-"Technically, 2PC in Spring Boot means **JTA with XA resources**. Each participant (two PostgreSQL databases, or a database and a JMS broker) exposes an XA interface. A **transaction manager** such as **Atomikos** or **Narayana** coordinates them. Spring's `JtaTransactionManager` plugs in, so an ordinary `@Transactional` method spans both resources.
+"Two-phase commit is like a wedding where every guest freezes at the altar until the officiant confirms everyone said 'I do'—strict, yet brutal for throughput. In Spring Boot, 2PC means **JTA with XA resources**—say two PostgreSQL databases, or a database and JMS broker—coordinated by **Atomikos** or **Narayana** via `JtaTransactionManager`, letting `@Transactional` span both. In phase one, participants prepare and **keep their locks**; in phase two, the coordinator's **transaction log** drives commit or crash recovery.
 
-The protocol: in **phase one**, the coordinator asks each resource to **prepare**. Each writes its changes durably, **keeps its locks**, and votes yes. In **phase two**, if everyone voted yes, it tells them to commit. The coordinator keeps a **transaction log**, so after a crash it can recover in-doubt transactions.
+I evaluated and rejected it for booking for three reasons: holding **locks across network round trips** destroys scale at 3,500 requests per second; a crashed coordinator leaves participants blocked 'in doubt'; and **Kafka plus the payment gateway don't support XA**.
 
-I've evaluated it for booking and rejected it, for three reasons. **Locks are held across network round trips** between prepare and commit, which is exactly the contention we were removing at 3,500 requests a second. **The coordinator blocks**: if it dies after prepare, participants sit 'in doubt', holding locks until it recovers. And the real boundary includes a **payment gateway and Kafka, which don't support XA**, so 2PC couldn't even cover the actual problem.
-
-When would I still use it? A **single trusted boundary, modest throughput, all resources XA-capable**. For example, a legacy app writing to one Oracle or Postgres database and one IBM MQ or Artemis queue, where correctness matters more than scale. Even there, the outbox pattern usually gives the same guarantee with fewer moving parts.
-
-So my answer is: I know how to build it, and I know when it's the wrong tool."
+I only use 2PC inside a **single trusted boundary** at modest throughput where every resource is XA-capable—such as a legacy app writing to Oracle or Postgres and IBM MQ or Artemis—though even there, the outbox pattern is usually simpler."
 
 ### 🛠 Implementation steps (if you must)
 1. Add a JTA transaction manager: **Atomikos** (`com.atomikos:transactions-spring-boot3-starter`) or **Narayana** (`dev.snowdrop:narayana-spring-boot-starter`). Spring Boot 3 no longer ships its own JTA starters.
@@ -516,13 +498,9 @@ sequenceDiagram
 | **R** | **0** lost or ghost events after rollout; event publishing decoupled from request latency |
 
 ### 🎤 Spoken answer (~1.5 min)
-"This is the **dual-write problem**. Your method saves to Postgres and sends to Kafka. Kafka doesn't take part in XA, so there's no real two-phase commit between them. Whichever order you choose, a crash in between leaves them inconsistent. Commit the DB, then crash before sending: the event is lost. Send first, then the DB rolls back: you've published a **ghost event** for something that never happened.
+"Saving to Postgres and firing a Kafka message in one method is the classic **dual-write trap**—like mailing party invitations before booking the venue. Since Kafka doesn't participate in XA, a crash between them guarantees inconsistency: commit the DB first and crash, the event is lost; publish first and roll back, you've broadcast a **ghost event** for something that never happened. Workarounds like `@TransactionalEventListener(AFTER_COMMIT)` or chained Kafka and JDBC transaction managers are **best-effort one-phase commits**—they narrow the window, never close it.
 
-People try workarounds: sending in `@TransactionalEventListener(AFTER_COMMIT)`, or chaining a Kafka and a JDBC transaction manager. Those are **best-effort one-phase commits**. They narrow the window but don't close it.
-
-The fix is the **transactional outbox**. In the **same local transaction** as the business change, insert the event into an `outbox` table. Now it's one database, one ACID transaction: both happen or neither does. A separate relay reads the outbox and publishes to Kafka, either a **polling publisher** or **CDC with Debezium**, which tails the database's write-ahead log. Delivery is at-least-once, so consumers are idempotent with an inbox table.
-
-So the answer to 'can we replace local 2PC with an outbox plus CDC or a poller?' is yes. That's the recommended approach, and it's simpler and more reliable than XA."
+The fix is the **transactional outbox**. In the **same local ACID transaction** as your business change, insert the event into an `outbox` table—both happen or neither does. A separate relay—either a **polling publisher** or **CDC with Debezium** tailing the write-ahead log—publishes to Kafka at-least-once, while consumers stay idempotent using an inbox table. It replaces 'local 2PC' cleanly, more simply and reliably than XA."
 
 ### 💻 Code: the before and after
 
@@ -566,15 +544,11 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 | **R** | Reliable publishing within ~200–500 ms; zero new infrastructure; easy to operate |
 
 ### 🎤 Spoken answer (~1.5 min)
-"The polling publisher is the simplest outbox relay, and often the right first step.
+"Before adding heavy change-data-capture plumbing, a **polling publisher** is the simplest outbox relay—like an automated mailroom clearing an outbox tray every 200 milliseconds.
 
-The outbox table holds the event ID, aggregate type and ID, event type, payload, created time, and a published flag or timestamp. A scheduled component, every 200 milliseconds or so, **selects a batch of unpublished rows with `FOR UPDATE SKIP LOCKED`**, sends them to Kafka **keyed by aggregate ID**, **waits for the broker acks**, and marks them published in the same transaction. If the publish fails, the transaction rolls back and the rows are retried next cycle. Because a crash can happen after Kafka acknowledged but before we mark the row, we get **at-least-once** delivery, which is why consumers are idempotent.
+The `outbox` table stores event ID, aggregate type and ID, event type, payload, created time, and a published marker. A scheduled job selects unpublished rows using `FOR UPDATE SKIP LOCKED`, sends them to Kafka **keyed by aggregate ID**, **waits for broker acks**, and marks them published in one transaction. Failures roll back and retry; crashing after the broker ack produces **at-least-once delivery**, which idempotent consumers handle safely.
 
-The subtle part is **ordering**. If several pods poll in parallel with SKIP LOCKED, two events for the same booking could be published by different pods out of order. So either run a **single active poller** (ShedLock or leader election), or **partition the pollers**: each pod owns `hash(aggregate_id) % N`.
-
-Operationally: a partial index on unpublished rows keeps the query fast, a cleanup job deletes published rows after a few days, and I alert on **outbox age**, the oldest unpublished event, as the health signal.
-
-The trade-off is polling latency and extra database load. At high volume I move to CDC."
+The subtle trap is **ordering**: multiple pods polling with SKIP LOCKED can publish events for the same booking out of order. Fix that with a **single active poller** via ShedLock or leader election, or partition pollers by `hash(aggregate_id) % N`. Add a partial index on unpublished rows, prune published rows after a few days, and alert on **outbox age**. The trade-off is polling latency and database load—at high volume, move to CDC."
 
 ### 🛠 Implementation steps
 1. Create the `outbox` table + partial index on unpublished rows.
@@ -670,17 +644,11 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 | **R** | Publishing latency from **hundreds of ms to tens of ms**, no polling queries on the primary, one standard pattern for every service |
 
 ### 🎤 Spoken answer (~2 min)
-"With CDC, nobody polls. **Debezium reads PostgreSQL's write-ahead log** through logical replication. Every committed insert into the outbox table becomes a change event, in commit order, and Debezium publishes it to Kafka.
+"Instead of repeatedly polling the database, imagine reading a stenographer’s live tape as every transaction commits. **Debezium reads PostgreSQL’s write-ahead log** via logical replication, publishing committed outbox inserts to Kafka in strict commit order within tens of milliseconds.
 
-Implementation: enable `wal_level=logical` on Postgres, create a replication user and a publication for the outbox table, then deploy Debezium on **Kafka Connect**. That's Strimzi on OpenShift, or MSK Connect on AWS. The key piece is Debezium's **Outbox Event Router** transform. It turns a raw row change into a clean domain event: it routes to a topic by aggregate type, uses the aggregate ID as the Kafka key so ordering per booking is preserved, puts the event type and ID into headers, and uses the payload column as the message body.
+Enable `wal_level=logical` on Postgres, create a replication user and outbox publication, and run Debezium on **Kafka Connect**—Strimzi on OpenShift or MSK Connect on AWS. Its **Outbox Event Router** transform turns raw rows into domain events: routing topics by aggregate type, keying by aggregate ID for booking order, moving event type and ID to headers, and keeping payload as the body. Trick: insert and delete the row in one transaction—the table stays empty, yet the WAL still fires.
 
-A nice trick: the service can **insert the outbox row and delete it in the same transaction**. The table stays empty, so no cleanup job, yet the insert is still in the WAL, so Debezium still publishes it.
-
-The benefits are **low latency** (tens of milliseconds), **no polling load**, **strict commit ordering**, and the **application stays simple**: it just inserts a row.
-
-The operational cost is real, and I always call it out. You run Kafka Connect. You must monitor the **replication slot**, because if the connector stops, Postgres retains WAL and the disk can fill. You handle connector restarts and snapshots, and database failover needs the slot recreated or failover slots. Delivery is still at-least-once, so consumers stay idempotent.
-
-My recommendation: start with the poller for a few services. Once you have many services or high volume, standardize on Debezium."
+You avoid polling load and keep apps simple, at an operational cost: running Kafka Connect, handling restarts, snapshots, and failover slots, and watching the **replication slot** so retained WAL won’t fill disk. Delivery stays at-least-once, so consumers stay idempotent. Start with a poller; standardize on Debezium at scale."
 
 ### 🛠 Implementation steps
 1. PostgreSQL: `wal_level=logical`, `max_replication_slots`, `max_wal_senders`. On RDS/Aurora set `rds.logical_replication=1`.
@@ -779,13 +747,13 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 ## D7. "Poller or CDC: which do you recommend, and when?"
 
 ### 🎤 Spoken answer (~1.5 min)
-"Both give the same guarantee, atomic state plus event with at-least-once delivery. The difference is operational.
+"Think of a poller versus CDC like hiring a local courier versus building a citywide conveyor belt—both guarantee delivery, so you choose based on traffic and ops appetite. Both deliver **atomic state plus event** with at-least-once semantics.
 
-I recommend the **polling publisher** when there are **few services**, **moderate volume** (hundreds of events per second), **sub-second latency is fine**, or the team has **no Kafka Connect platform**. It's just Spring code and a table. Easy to understand, test and debug.
+Pick the **polling publisher** for a few services at moderate volume—hundreds of events per second—where sub-second latency works and you lack a Kafka Connect platform. It’s plain Spring code and a database table: trivial to test and debug.
 
-I recommend **Debezium CDC** when there are **many services** that should share one standard, **high volume** where polling queries would load the primary, **low latency** matters, or you also need CDC for other purposes like syncing search indexes or strangling a legacy database. Then the platform cost of Kafka Connect is shared.
+Choose **Debezium CDC** when many services need one standard, high volume would hammer the primary database, milliseconds matter, or you also need CDC to sync search indexes or strangle a legacy database—amortizing Kafka Connect’s operational cost.
 
-For the **ticketing platform** at 3,500 bookings a second, I'd choose CDC. For the **scheduler** at the time, a poller per service was fine. As we standardized across teams, CDC became the platform default. And either way, I hide it behind the same contract: services write to the outbox, and how it reaches Kafka is a platform concern. That makes switching from poller to CDC a configuration change, not a code change."
+On our ticketing platform at 3,500 bookings per second, CDC wins. On our scheduler, a per-service poller worked early on until cross-team standardization made CDC the default. Either way, **hide it behind an outbox contract**: services just write rows, making a poller-to-CDC migration a config change, not a code change."
 
 | Criterion | Polling publisher | Debezium CDC |
 |---|---|---|
@@ -813,15 +781,11 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 ## D8. "What is TCC, and how does it relate to seat booking?" 🟡 (innovative framing)
 
 ### 🎤 Spoken answer (~1.5 min)
-"TCC stands for **Try, Confirm, Cancel**. It's a reservation-based variant of a Saga, and I like it because seat booking already *is* TCC.
+"When you check into a hotel, they don’t charge your card for mini-bar damage upfront—they place a temporary hold, settle at checkout, or release it. That’s **Try, Confirm, Cancel**, or TCC, a reservation-based Saga that fits seat booking like a glove.
 
-**Try** reserves resources without committing them: place the seat hold, authorize (not capture) the card. **Confirm** finalizes: book the seat, capture the payment. **Cancel** releases the reservation: free the seat, void the authorization.
+In Try, we reserve without committing: hold the seat and authorize—never capture—the card. Confirm finalizes: book the seat and capture payment. Cancel releases both: free the seat and void the authorization. Unlike a standard Saga—where early steps commit visibly and compensation triggers messy refunds—TCC keeps cancellations **cheap and invisible** to the customer, leaving zero statement refund.
 
-Why is it better than a plain Saga here? With a normal Saga, the first step really commits, and compensation must undo something already visible. With TCC, nothing is final until confirm, so **cancel is cheap and invisible to the customer**. No refund appears on a statement, because the card was only authorized.
-
-Implementation rules: every participant exposes try, confirm and cancel; all three must be **idempotent**; reservations have **timeouts**, so a forgotten try auto-cancels, which is our seven-minute hold; and a cancel that arrives *before* the try (out of order) must be recorded, so the late try is rejected. That's the 'anti-hanging' rule.
-
-In Temporal, TCC maps beautifully: try activities, a durable timer, then confirm or cancel. Open-source frameworks like **Apache Seata** also offer a TCC mode for Spring Cloud."
+Four rules keep it bulletproof: every participant exposes try, confirm, and cancel; all three are idempotent; holds carry timeouts—our seven-minute hold—to auto-cancel; and out-of-order cancels get recorded to reject late tries, the anti-hanging rule. In Temporal, TCC maps cleanly to try activities, a durable timer, and confirm or cancel—or use **Apache Seata** in Spring Cloud."
 
 ```java
 public interface SeatTcc {                 // each participant exposes all three, all idempotent
@@ -868,17 +832,11 @@ sequenceDiagram
 | **R** | POC replaced roughly a third of the custom orchestration code (checkpoint tables, retry loops, chain state) with framework features; got a clear go/no-go per job type; recommendation accepted with explicit exit criteria |
 
 ### 🎤 Spoken answer (~2 min)
-"Yes, it's feasible, and for our scheduler I recommended it, in phases.
+"Think of Quartz as a reliable alarm clock—it wakes you up at 1:30 a.m. across the cluster, then walks away. For chained steps, retries, checkpoints, and REST-to-Kafka failover, we had to build our own plumbing with tables and locks. **Temporal is a durable execution engine** that also schedules.
 
-First, the key insight: **Quartz is a trigger engine; Temporal is a durable execution engine that also has scheduling.** Quartz is excellent at 'fire this at 1:30 every night, exactly once across the cluster'. Everything *after* the trigger (chained steps, retries, checkpoints, pausing mid-chain, waiting on a downstream service) we built ourselves with tables, locks and the REST-to-Kafka failover.
+Its **Temporal Schedules** handle cron and intervals with overlap policies—skip, buffer one, allow all—replacing `DisallowConcurrentExecution`, plus catch-up windows for misfires, pause, trigger-now, and true backfill. Meanwhile, each job runs as a **workflow**: steps become retriable activities, chains become clean code or child workflows, mid-run pauses use signals, status uses queries, and durable timers wait two hours to retry, with full audit history and crash recovery.
 
-Temporal covers both. **Temporal Schedules** handle cron and intervals, with **overlap policies** (skip, buffer one, allow all), which replaces Quartz's `DisallowConcurrentExecution`. A **catch-up window** replaces misfire policies. Plus pause, unpause, trigger-now and **backfill**, which Quartz doesn't really have. And the job itself becomes a **workflow**: each step is an activity with retries and timeouts, chained jobs are just sequential code or child workflows, pause and resume mid-chain are **signals**, and status is a **query**. Crash recovery is automatic, because every completed step is persisted in the workflow history.
-
-The advantages: far less custom code, exactly-once *step* progress, built-in visibility, durable timers for 'wait two hours then retry', and a full audit history per run.
-
-The costs I'd be honest about: running a Temporal cluster (or paying for Temporal Cloud), the team learning determinism and **workflow versioning**, and cron syntax differences, since Quartz has a seconds field.
-
-So the recommendation was: keep Quartz for simple cron triggers at first, move **chained and long-running jobs to Temporal** first where the value is highest, then migrate simple schedules, and retire Quartz once we reach parity."
+You trade away custom glue code for **exactly-once step progress** and built-in visibility, at the cost of Temporal cluster or Cloud ops, determinism and workflow versioning discipline, and Quartz’s seconds-field cron differences. Migrate in phases: move chained and long-running jobs first, simple schedules later, then retire Quartz."
 
 ### 🔁 Quartz → Temporal concept mapping
 
@@ -1027,21 +985,11 @@ FOR UPDATE SKIP LOCKED")]
 | **R** | Plan with explicit exit criteria per phase; rollback = flip ownership flag back to Quartz |
 
 ### 🎤 Spoken answer (~2 min)
-"I'd treat it as a strangler migration with one golden rule: **at any moment, exactly one engine owns a given job**. That prevents both missed and duplicate runs.
+"Swapping a live scheduler is like changing engines mid-flight—never let two engines run the same propeller, or neither. Our strangler migration follows one golden rule: **exactly one engine owns a job** at any moment.
 
-**Step one, an abstraction.** Introduce a `SchedulerPort` interface (register, pause, resume, trigger, status) with a Quartz adapter. The API, the React console and the audit don't change.
+First, put a `SchedulerPort` interface—register, pause, resume, trigger, status—over a Quartz adapter so the API, React console, and audit stay untouched. Second, stand up **Temporal**—Cloud or OpenShift with Postgres persistence, per-environment namespaces, mTLS, and OpenTelemetry—and add its adapter. Third, POC your hardest chained job, measuring removed code, latency, recovery, and operability. Fourth, run **shadow mode** for two weeks, comparing dry-run Temporal logs against Quartz.
 
-**Step two, the platform.** Stand up Temporal (Cloud, or self-hosted on OpenShift with Postgres persistence), with namespaces per environment, mTLS, observability via the OpenTelemetry interceptor, and a Temporal adapter for the port.
-
-**Step three, the POC on the hardest job type**: a chained job. Measure code removed, latency, failure recovery and operability.
-
-**Step four, shadow mode.** For selected jobs, Temporal runs the workflow in **dry-run**: activities log what they *would* do while Quartz still executes. We compare schedules and results for a couple of weeks.
-
-**Step five, cutover per job type.** An **ownership flag** per job (QUARTZ or TEMPORAL). To migrate: pause the Quartz trigger, create the Temporal schedule with a catch-up window covering the switch, flip the flag. Rollback is the reverse. Start with low-risk internal jobs, then chained jobs, then business-critical ones.
-
-**Step six, decommission.** When everything runs on Temporal and has been stable for a release cycle, remove the Quartz tables and adapter.
-
-Throughout, the downstream contracts are unchanged, activities call the same REST or Kafka endpoints with the same idempotency keys, and dashboards compare run counts per engine to prove nothing was missed or duplicated."
+Fifth, cut over using a `QUARTZ` or `TEMPORAL` **ownership flag**: pause Quartz, create Temporal’s schedule with a bridging catch-up window, and flip the flag—rollback simply reverses it. Progress from low-risk internal jobs to chained, then business-critical. Downstream REST and Kafka idempotency keys stay unchanged; once run-count dashboards stay clean for a release cycle, drop Quartz."
 
 ### 🛠 Steps checklist
 1. `SchedulerPort` + `QuartzSchedulerAdapter` (no behaviour change; release).
@@ -1093,19 +1041,11 @@ flowchart LR
 ## D11. "Which other open-source tools could implement Sagas or replace Quartz? How do you choose?"
 
 ### 🎤 Spoken answer (~1.5 min)
-"I group them by what they're good at.
+"Choosing an orchestration tool is like stocking a kitchen—a chef’s knife, a blender, and a slow cooker all prep food, yet picking the wrong one ruins dinner. I group the open-source landscape by job shape.
 
-For **durable workflows and orchestrated Sagas in code**: **Temporal** (Java SDK, strongest durability and developer experience) and **Netflix Conductor** (now Orkes; JSON-defined workflows, polyglot workers).
+For **code-first durable workflows**, pick Temporal—strongest Java SDK and durability—or Netflix Conductor, now Orkes, for JSON-defined polyglot flows. Need **BPMN diagrams and human tasks** visible to analysts? Choose Camunda 8’s Zeebe, checking self-managed licensing first. Deep inside **Spring Cloud**? Apache Seata brings AT undo-log, TCC, Saga, and XA modes; Eventuate Tram Sagas bundles orchestration with a transactional outbox; Axon Framework pairs Sagas with event sourcing and CQRS. For **data pipelines and batch**, look at Apache Airflow’s Python DAGs or Spring Batch over Quartz; for simple distributed cron, use clustered Quartz, ShedLock with `@Scheduled`, or JobRunr.
 
-For **BPMN and business-visible processes with human tasks**: **Camunda** (Zeebe in version 8), which suits processes business analysts want to see as diagrams. Check the current licensing for self-managed production use.
-
-For **transaction frameworks inside Spring Cloud**: **Apache Seata**, which offers AT mode (automatic compensation through undo logs), TCC, Saga and XA modes. **Eventuate Tram Sagas** gives orchestration plus a built-in transactional outbox. **Axon Framework** suits Sagas with event sourcing and CQRS.
-
-For **data pipelines and batch scheduling**: **Apache Airflow** (Python DAGs, data engineering), and **Spring Batch** with Quartz for Java batch.
-
-For **simple distributed cron**: Quartz clustered, **ShedLock** with `@Scheduled`, or **JobRunr**.
-
-My choice depends on four questions. Do you need human or business-visible processes? Then Camunda. Code-first durable orchestration for engineers? Temporal. Already deep in Spring Cloud and want annotation-based distributed transactions? Seata. Data pipelines? Airflow. And always the ops question: who runs it, and do we have the skills?"
+Four questions decide it: business-visible human workflows mean Camunda; code-first orchestration means Temporal; Spring annotation transactions mean Seata; data DAGs mean Airflow—plus one reality check: who operates it?"
 
 | Tool | Model | Strength | Watch out | Best fit here |
 |---|---|---|---|---|
@@ -1142,9 +1082,11 @@ sequenceDiagram
 ## D12. "How do you test Sagas and Temporal workflows?"
 
 ### 🎤 Spoken answer (~1.5 min)
-"Temporal's testing story is one of its biggest advantages. With `TestWorkflowEnvironment`, the **clock is virtual**, so the seven-minute seat hold or a two-hour retry wait completes in milliseconds. I mock the activities and assert the workflow's decisions: for example, if no payment signal arrives, it must call `releaseSeat` and never `confirmBooking`. I test every row of the failure matrix this way: declined card, gateway timeout, late payment after expiry, worker crash mid-step. There's also a **replay test**: I feed recorded production histories into the new workflow code to catch **non-determinism** before deploying a change.
+"Imagine crash-testing a jetliner by fast-forwarding seven-minute emergencies into milliseconds—without burning real fuel. That’s why **Temporal’s testing story** shines.
 
-For choreographed Sagas, I use **Testcontainers** with real Kafka and Postgres. I publish the trigger event, then assert the final states across services and that compensations ran. I inject failures such as duplicate deliveries and consumer restarts, to prove idempotency."
+With `TestWorkflowEnvironment`, the **clock is virtual**, compressing a seven-minute seat hold or a two-hour retry wait into milliseconds. I mock the activities and assert exact workflow decisions: if no payment signal arrives, it must call `releaseSeat` and never `confirmBooking`. Using that harness, I sweep every row of our failure matrix—declined cards, gateway timeouts, late payments after expiry, and mid-step worker crashes. Before shipping any code change, I also run a **replay test**, feeding recorded production histories into the updated workflow to catch non-determinism before it hits prod.
+
+For choreographed Sagas, mocking isn’t enough. I spin up **Testcontainers** with real Kafka and Postgres, publish the trigger event, and assert final cross-service state and compensations—while injecting duplicate deliveries and consumer restarts to prove idempotency under fire."
 
 ```java
 class BookingWorkflowTest {
@@ -1196,7 +1138,11 @@ flowchart LR
 ## D13. "How do you make Sagas and workflows observable?"
 
 ### 🎤 Spoken answer (~1 min)
-"Three layers. **Tracing**: the OpenTelemetry interceptor for Temporal, plus trace context in Kafka headers for choreography, so one trace shows the booking end-to-end. **Business visibility**: for Temporal, **search attributes** like BookingId, TenantId and JobType, so ops can find every stuck workflow in the UI or via the API. For choreography, a **Saga monitor read model** built from the events, showing booking X's current step and age. **Metrics and alerts**: Saga completion rate, compensation rate, time-in-state (stuck PENDING bookings), outbox age, consumer lag, Temporal schedule-to-start latency, which tells you when workers are starved. Each alert links to a runbook, such as how to signal or terminate a stuck workflow, or replay a DLT message."
+"When a multi-step booking vanishes halfway across five microservices, logs feel like reading shredded receipts in the dark. I build observability in three layers so operators see the whole story at a glance.
+
+First, **end-to-end tracing**: Temporal’s OpenTelemetry interceptor combined with trace context in Kafka headers stitches every booking hop into one distributed trace. Second, **business visibility**: Temporal search attributes—`BookingId`, `TenantId`, and `JobType`—let ops pinpoint stuck workflows instantly in the UI or API, while choreographed Sagas feed an event-driven **Saga monitor read model** tracking each booking’s current step and age.
+
+Third, **actionable metrics and alerts**: we watch Saga completion and compensation rates, time-in-state for stuck `PENDING` bookings, outbox age, Kafka consumer lag, and Temporal schedule-to-start latency, which exposes worker starvation early. Crucially, every alert links straight to a runbook—showing how to signal or terminate a stuck workflow, or replay a DLT message."
 
 #### Visual Architecture / Flow
 
@@ -1222,9 +1168,7 @@ sequenceDiagram
 ## D14. Rapid-fire failure questions (30–45 s each)
 
 **Q: The Temporal server is down. What happens to bookings?**
-🎤 "New workflows can't start, so the API returns 503 or queues requests. Running workflows pause and resume exactly where they were when the server returns. No state is lost because history is persisted. Make Temporal highly available (multi-AZ, replicated persistence) or use Temporal Cloud, and keep a degraded mode, for example 'booking temporarily unavailable', rather than inconsistent bookings."
-
-**Q: The payment activity timed out, but the gateway actually charged the card.**
+🎤 "Imagine the air-traffic control tower losing power mid-flight: new planes hold at the gate, while planes in the air stay safe until radar returns. When the Temporal server goes down, new workflows can’t start—so the API returns `503` or queues requests—while in-flight workflows simply **pause and resume** right where they stopped. Because **history is persisted**, zero state is lost. To stay resilient, run Temporal **multi-AZ with replicated persistence** or use Temporal Cloud, and serve a clean degraded message—booking temporarily unavailable—never inconsistent bookings."
 🎤 "That's why the idempotency key equals the workflow ID. The retry hits the gateway with the same key and gets the original result back, not a second charge. If retries are exhausted, the workflow goes to a reconciliation step that queries the gateway before compensating."
 
 **Q: You need to change workflow code while thousands of runs are in flight.**

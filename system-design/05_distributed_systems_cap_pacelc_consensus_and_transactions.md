@@ -5,7 +5,7 @@
 
 ## 1. CAP Theorem & PACELC: The Real Architectural Trade-Offs
 
-The **CAP Theorem (Eric Brewer / Seth Gilbert & Nancy Lynch proof)** states that in any asynchronous network subject to network partitions ($P$), a distributed system can guarantee at most **two** of the following three properties:
+Executives often ask why a database cannot just be fast, always online, and 100% consistent everywhere. The CAP Theorem—introduced by Eric Brewer and formally proven by Seth Gilbert and Nancy Lynch—explains why: in any asynchronous network subject to network partitions (P), a distributed system can guarantee at most two of three properties, forcing an unavoidable choice between consistency and availability when cables or switches fail. Yet networks stay healthy 99.9% of the time. That is why seasoned architects pair CAP with PACELC: even without a partition, you still trade latency against consistency on every normal request.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -108,7 +108,7 @@ Async Replica vs Sync Quorum"]
 
 ## 3. Distributed Consensus: Raft vs Paxos
 
-Consensus is the process of getting a cluster of distributed nodes to agree on a sequence of state machine transitions (a shared log) in the presence of node failures.
+Imagine three executives trying to approve the exact same ledger order while messages go missing and one person abruptly drops off the call. Distributed consensus solves that exact problem: getting a cluster of distributed nodes to agree on a single sequence of state machine transitions—a shared log—in the presence of node failures. Paxos pioneered the formal math, while Raft decomposed consensus into leader election and log replication specifically so engineering teams could understand and maintain it safely. The architect's trade-off is steep: you pay quorum network round-trips on writes to earn absolute split-brain immunity.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -156,7 +156,7 @@ Async Replica vs Sync Quorum"]
 
 ## 4. Distributed Transactions: 2PC vs Saga Pattern
 
-In microservice architectures with separate databases per service, classical database ACID transactions across network boundaries are impractical.
+The moment you split a monolith into microservices with separate databases per service, classical ACID transactions across network boundaries become impractical. Two-Phase Commit, or 2PC, tries to preserve strict atomicity by locking resources across participants while a coordinator decides to commit or abort—but if that coordinator stalls, everyone stays blocked, hurting availability and throughput. That is why cloud-native architects favor the Saga pattern: breaking a business flow into local ACID transactions paired with compensating rollback actions on failure. You trade temporary eventual consistency and extra compensation logic for non-blocking scale and resilient decoupling.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -215,7 +215,7 @@ sequenceDiagram
 
 ## 5. Transactional Outbox Pattern & Change Data Capture (CDC)
 
-How do you atomically update a database and publish an event to Kafka without dual-write inconsistency?
+One of the costliest bugs in event-driven platforms happens when a service updates its database, crashes milliseconds later, and never emits the Kafka event—or publishes the event and rolls back the commit. You cannot wrap a database and Kafka inside one atomic commit, so naive dual writes inevitably introduce dual-write inconsistency. The Transactional Outbox pattern fixes this cleanly: you write business state and the outbound event into an outbox table within the same local ACID transaction. Then a Change Data Capture (CDC) pipeline streams those committed rows straight into Kafka, guaranteeing reliable, zero-loss event delivery.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -260,7 +260,7 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 
 ## 6. Distributed Unique ID Generators: Snowflake vs UUIDv7
 
-Distributed systems require globally unique, 64-bit/128-bit identifiers that are **k-sortable** (ordered roughly by generation timestamp for high B+Tree index write performance).
+Random UUIDs look harmless on a whiteboard, yet at scale they quietly shred database index caches because every insert jumps to a random disk page. Distributed systems require globally unique 64-bit or 128-bit identifiers that are k-sortable—ordered roughly by generation timestamp for high B+Tree index write performance. Snowflake packs timestamp, worker ID, and sequence bits into a compact 64-bit integer, though it requires coordinating node IDs and handling clock skew. UUIDv7 embeds a millisecond timestamp into standard 128-bit UUIDs without central coordination, trading double the storage footprint for effortless, cross-service adoption.
 
 ```
 +---------------------------------------------------------------------------------------------------+

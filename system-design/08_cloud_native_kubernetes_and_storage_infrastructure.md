@@ -5,7 +5,7 @@
 
 ## 1. Kubernetes (K8s) Architecture & Networking Primitives
 
-Kubernetes is the industry-standard orchestrator for automating deployment, scaling, and operational lifecycle of containerized workloads.
+Before containers had orchestration, deploying software across a fleet felt like hand-herding fragile pets onto individual servers. Kubernetes (K8s) changed that by becoming the industry-standard orchestrator for automating the deployment, scaling, and operational lifecycle of containerized workloads. Its power comes from declarative reconciliation: control-plane components continuously drive cluster state toward what you specified, while networking primitives like Services and Ingress abstract ephemeral pod IPs into stable endpoints. The real trade-off for leadership is straightforward—you accept meaningful control-plane and networking complexity upfront in exchange for portable, self-healing infrastructure across any cloud.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -64,7 +64,7 @@ flowchart LR
 
 ## 2. Service Mesh Architecture: Istio & Envoy Sidecars
 
-When hundreds of microservices communicate over internal networks, cross-cutting concerns (Mutual TLS encryption, circuit breaking, distributed tracing, retries) pollute application code.
+Most engineering teams start by baking retries and security straight into microservice code—and six months later, nobody can upgrade a library without breaking production. When hundreds of microservices talk over internal networks, cross-cutting concerns like Mutual TLS encryption, circuit breaking, distributed tracing, and retries quickly pollute business logic. A Service Mesh like Istio solves this by pairing each service with an Envoy sidecar proxy that intercepts network traffic out-of-process. As an architect, you pick this pattern to decouple infrastructure policy from application teams, trading a tiny bit of sidecar CPU and hop latency for uniform, language-agnostic reliability.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -103,7 +103,7 @@ sequenceDiagram
 
 ## 3. Object Storage Deep Dive: AWS S3, GCP Cloud Storage & Erasure Coding
 
-Object storage systems are optimized for storing petabytes of unstructured binary objects (images, videos, backups, machine learning checkpoints) with $99.999999999\%$ (11 Nines) durability.
+When executives ask why we do not just put media files on a network drive, I point to a single number: eleven nines of durability, or 99.999999999%. Object storage systems like AWS S3 and GCP Cloud Storage are built to hold petabytes of unstructured binary objects—images, videos, backups, and machine learning checkpoints—over flat HTTP APIs. Instead of wasting massive disk space on brute-force full copies, they use erasure coding to slice objects into parity shards across failure domains. You accept slightly higher CPU and rebuild math in exchange for planet-scale durability at a fraction of block-storage cost.
 
 ```
 +---------------------------------------------------------------------------------------------------+

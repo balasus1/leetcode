@@ -15,7 +15,7 @@
 ## Basic
 
 ### B1. What are IoC and DI in Spring?
-🎤 "With Inversion of Control, the container creates and wires objects instead of the objects creating their own dependencies. Dependency Injection is how it supplies them. I always use **constructor injection**: dependencies are explicit, fields can be `final`, it's easy to unit-test without Spring, and circular dependencies fail fast at startup instead of hiding."
+🎤 "Inversion of Control is the difference between forging your own tools and having a workshop supply them ready-made. Instead of objects instantiating their own dependencies, the Spring container creates and wires them, and Dependency Injection is how it supplies them. I always use **constructor injection**: dependencies stay explicit, fields can be `final`, unit testing works cleanly without Spring, and **circular dependencies fail fast at startup** instead of hiding."
 
 #### Visual Architecture / Flow
 
@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 ### B2. What are the bean scopes?
-🎤 "**singleton** (default, one per context), **prototype** (new instance per lookup), plus the web scopes **request**, **session** and **application**. A common trap: injecting a prototype or request-scoped bean into a singleton gives you one instance forever. Use `ObjectProvider<T>`, a scoped proxy, or `@Lookup`. Singletons must be stateless or thread-safe."
+🎤 "Spring bean scopes define a component's lifetime—like hotel rooms versus your permanent home. **`singleton`** is the default with one instance per context, **`prototype`** creates a fresh instance per lookup, and web apps add **`request`**, **`session`**, and **`application`** scopes. Watch the classic trap: injecting a prototype or request-scoped bean into a singleton locks in one instance forever. Bridge that mismatch with `ObjectProvider<T>`, a scoped proxy, or `@Lookup`, and keep singletons stateless or thread-safe."
 
 #### Visual Architecture / Flow
 
@@ -50,7 +50,7 @@ classDiagram
 ```
 
 ### B3. `@Component` vs `@Bean` vs `@Configuration`?
-🎤 "`@Component` (and `@Service`, `@Repository`, `@Controller`) marks your own classes for component scanning. `@Bean` methods inside a `@Configuration` class create beans for **third-party classes** or when construction needs logic. In a full `@Configuration` class, the methods are CGLIB-proxied so calls between `@Bean` methods return the same singleton. `proxyBeanMethods=false` (lite mode) skips that for faster startup when you don't need it."
+🎤 "Think of `@Component` as labeling goods you build in-house, while `@Bean` is how you bring third-party equipment into the factory. `@Component`—and `@Service`, `@Repository`, `@Controller`—marks your own classes for component scanning. `@Bean` methods inside `@Configuration` wire **third-party classes** or custom construction logic. In full `@Configuration`, **CGLIB proxies** ensure cross-calls between `@Bean` methods return the same singleton; setting `proxyBeanMethods=false` (lite mode) skips proxying for faster startup when cross-calls aren't needed."
 
 #### Visual Architecture / Flow
 
@@ -63,7 +63,7 @@ flowchart LR
 ```
 
 ### B4. How does Spring Boot auto-configuration work?
-🎤 "Boot reads auto-configuration classes listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Each is guarded by **conditions**: `@ConditionalOnClass`, `@ConditionalOnMissingBean`, `@ConditionalOnProperty`. So it configures, for example, a DataSource only if a driver is on the classpath and you haven't defined one yourself. Your beans always win. To debug, use `--debug` or the actuator `conditions` endpoint to see what matched and why."
+🎤 "Spring Boot auto-configuration acts like a sharp stagehand who sets up a mic only if a speaker steps up without one. Boot reads candidates from `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, each guarded by **conditions** like `@ConditionalOnClass`, `@ConditionalOnMissingBean`, and `@ConditionalOnProperty`. It configures a `DataSource` only when a driver sits on the classpath and you haven't defined one—**your beans always win**. To inspect what matched and why, pass `--debug` or check the Actuator `conditions` endpoint."
 
 #### Visual Architecture / Flow
 
@@ -74,7 +74,7 @@ flowchart LR
 ```
 
 ### B5. Profiles and externalized configuration: what's the precedence?
-🎤 "Configuration comes from many sources: `application.yml`, profile-specific files, environment variables, command-line args, and config servers or Kubernetes ConfigMaps. Later sources override earlier ones; command-line and env vars beat files. I bind config into **type-safe `@ConfigurationProperties` records** with `@Validated`, so a bad value fails startup. Secrets never go in YAML. They come from Vault or AWS Secrets Manager via a config import."
+🎤 "Externalized configuration works like dressing in layers: `application.yml` at the base, then profile-specific files, config servers or Kubernetes ConfigMaps, environment variables, and command-line arguments on top. **Later sources override earlier ones**, so CLI args and env vars beat files. I bind settings into **type-safe `@ConfigurationProperties` records** with `@Validated` so invalid config fails startup immediately. And secrets never touch YAML—they come from Vault or AWS Secrets Manager via a config import."
 
 #### Visual Architecture / Flow
 
@@ -88,7 +88,7 @@ Ciphertext + Encrypted DEK")]
 ```
 
 ### B6. How do you handle errors globally in a REST API?
-🎤 "With `@RestControllerAdvice` and `@ExceptionHandler`, mapping domain exceptions to **RFC 9457 `ProblemDetail`** responses, which Spring 6 supports natively. That gives a consistent error contract: type, title, status, detail, plus extensions like `traceId`. I enable `spring.mvc.problemdetails.enabled=true` and never leak stack traces to clients."
+🎤 "Global error handling is like standardized exit signs across a building—predictable no matter which floor you're on. Using `@RestControllerAdvice` and `@ExceptionHandler`, I map domain exceptions to **RFC 9457 `ProblemDetail`** responses, supported natively in Spring 6. Clients get one consistent contract—type, title, status, detail, plus extensions like `traceId`—enabled via `spring.mvc.problemdetails.enabled=true`, while stack traces never leak outside the service."
 
 ```java
 @RestControllerAdvice
@@ -113,7 +113,7 @@ flowchart LR
 ```
 
 ### B7. What is Spring Boot Actuator, and what do you expose?
-🎤 "Production endpoints: `health` (with liveness and readiness groups for Kubernetes), `metrics` and `prometheus` via Micrometer, `info`, `loggers` (change log levels at runtime), and `threaddump`/`heapdump`, secured. I expose only what's needed, on a **separate management port**, never publicly, and behind authentication."
+🎤 "Spring Boot Actuator is the flight deck for a live service—giving operators visibility without opening the hood. In production, I enable `health` with Kubernetes liveness and readiness groups, `metrics` and `prometheus` via Micrometer, `info`, `loggers` for runtime log-level changes, and secured `threaddump` and `heapdump`. Never expose flight controls to the public: serve only what's needed on a **separate management port**, off public ingress, and behind authentication."
 
 #### Visual Architecture / Flow
 
@@ -126,7 +126,7 @@ flowchart TD
 ```
 
 ### B8. `@RestController` vs `@Controller`; how are requests mapped?
-🎤 "`@RestController` = `@Controller` + `@ResponseBody`, so return values are serialized (JSON via Jackson). The `DispatcherServlet` routes requests to handler methods via `@GetMapping` and similar, binds `@PathVariable`, `@RequestParam` and `@RequestBody`, validates with `@Valid`, and handles content negotiation."
+🎤 "Think of `@Controller` as rendering full web views, whereas `@RestController`—simply `@Controller` plus `@ResponseBody`—serializes return values straight to JSON via Jackson. The `DispatcherServlet` routes requests to `@GetMapping` and sibling handlers, binds `@PathVariable`, `@RequestParam`, and `@RequestBody`, validates inputs with `@Valid`, and handles content negotiation automatically."
 
 #### Visual Architecture / Flow
 
@@ -137,7 +137,7 @@ flowchart LR
 ```
 
 ### B9. How does bean validation work?
-🎤 "Jakarta Bean Validation annotations (`@NotBlank`, `@Size`, `@Pattern`, custom constraints) go on DTOs. Add `@Valid` on the controller parameter, or `@Validated` on a class for method-level validation. Validation failures map to 400 problem details. Business rules like 'seat already held' belong in the domain layer, not annotations."
+🎤 "Think of **input validation as airport security at the curb**—you check the passport before anyone ever reaches the gate. In Spring Boot, we put Jakarta Bean Validation annotations like `@NotBlank`, `@Size`, `@Pattern`, and custom constraints on DTOs. Adding `@Valid` on a controller parameter or `@Validated` on a class triggers checks automatically, mapping failures to 400 problem details. As an architect, keep the **boundary sharp**: annotations enforce shape at the edge, while stateful business rules like whether a seat is already held belong in the domain layer."
 
 #### Visual Architecture / Flow
 
@@ -148,7 +148,7 @@ flowchart LR
 ```
 
 ### B10. What is Spring Boot DevTools / Testcontainers for local dev?
-🎤 "DevTools gives fast restarts and LiveReload in development only. Spring Boot 3.1+ has **Testcontainers at dev time** with `@ServiceConnection`, so running the app locally spins up real Postgres, Kafka and Redis containers automatically. That's the same infrastructure as the tests, with no shared dev database."
+🎤 "Imagine a chef trying to perfect a recipe in a kitchen with a broken oven and a shared stove everyone keeps bumping. **DevTools** speeds up your inner loop with fast restarts and LiveReload, strictly in development. Starting with Spring Boot 3.1, **Testcontainers at dev time** pairs with `@ServiceConnection` so launching the app locally automatically spins up real Postgres, Kafka, and Redis containers. Architects love this trade-off: you trade a few seconds of container startup for **production parity**—running the exact same infrastructure as your automated tests with zero shared dev database collisions."
 
 #### Visual Architecture / Flow
 
@@ -165,14 +165,7 @@ flowchart LR
 ## Medium
 
 ### M1. `@Transactional`: propagation, isolation, and the classic pitfalls? ✅
-🎤 (~1.5 min) "Spring wraps the bean in a **proxy** that starts and commits the transaction. The pitfalls I check for in code reviews:
-
-1. **Self-invocation**: calling a `@Transactional` method from another method in the same class bypasses the proxy, so there's no transaction. Move it to another bean.
-2. **Rollback rules**: by default only **unchecked** exceptions roll back. Checked exceptions commit unless you add `rollbackFor`.
-3. **Non-public methods** aren't proxied by default.
-4. **Long transactions with remote calls inside**: holding DB connections and locks while calling an HTTP service. That was exactly the scheduler's lock-contention issue. Keep transactions short and do I/O outside.
-
-**Propagation**: `REQUIRED` (join or create), `REQUIRES_NEW` (suspend and create, which I use for audit logging that must persist even if the business transaction rolls back), `NESTED` (savepoints), `MANDATORY`, `NOT_SUPPORTED`. **Isolation**: the default is the database's (READ COMMITTED on Postgres). Raise it only for specific invariants, and prefer explicit locking (`SELECT … FOR UPDATE`) or optimistic `@Version` over SERIALIZABLE everywhere. And use `readOnly = true` on queries, which enables flush-mode and routing optimizations."
+🎤 (~1.5 min) "Think of `@Transactional` as a **valet who opens a safety deposit box** when you walk through the front door and locks it when you leave. Spring implements this with a proxy around your bean, which creates four classic traps I hunt for in code reviews. First, **self-invocation** inside the same class and non-public methods bypass the proxy altogether, leaving you with no transaction—move the method to another bean. Second, only unchecked exceptions roll back by default; checked exceptions commit unless you specify `rollbackFor`. Third, never wrap remote HTTP calls inside a transaction—that caused our scheduler's lock-contention issue by holding DB connections hostage during network I/O. For propagation, I use `REQUIRED` by default, `REQUIRES_NEW` for audit logs that must survive business rollbacks, alongside `NESTED` savepoints, `MANDATORY`, or `NOT_SUPPORTED`. Isolation defaults to Postgres `READ COMMITTED`; rather than `SERIALIZABLE` everywhere, I choose explicit `SELECT ... FOR UPDATE` or `@Version`, and set `readOnly = true` on queries for flush-mode and routing optimizations."
 
 ```java
 @Transactional                                   // short: DB only
@@ -195,7 +188,7 @@ flowchart LR
 ```
 
 ### M2. How does Spring AOP work? JDK proxy vs CGLIB, and its limits?
-🎤 (~1 min) "Spring AOP is **proxy-based**. A JDK dynamic proxy is used if the bean implements an interface and proxying is interface-based. Otherwise, and by default in Boot, a **CGLIB subclass proxy** is used. Advice runs when calls go **through the proxy**. Limits: no interception of self-invocation, of `private` or `final` methods, or of objects not managed by Spring. For those you need AspectJ weaving. I use aspects for cross-cutting concerns: tenant binding, audit, metrics, and Resilience4j annotations, plus `@Transactional` and `@Cacheable`, which are themselves AOP. Control ordering with `@Order`, for example tenant binding before audit."
+🎤 (~1 min) "Picture **Spring AOP as a concierge standing in the lobby**—every guest who enters through the front door gets checked, logged, and routed, while anyone sneaking through a back hallway slips right past. Spring wraps managed beans in a proxy: a JDK dynamic proxy for interface-based proxying, or a **CGLIB subclass proxy** by default in Spring Boot. That design keeps runtime overhead low without changing bytecode, which is why `@Transactional`, `@Cacheable`, Resilience4j, metrics, tenant binding, and auditing all rely on it. The trade-off is clear: proxies cannot intercept self-invocation, `private` or `final` methods, or non-Spring objects—for those, you need AspectJ weaving. When chaining aspects, I enforce execution sequence explicitly with `@Order`, ensuring tenant binding always runs before audit logging."
 
 ```java
 @Aspect @Component @Order(1)
@@ -218,7 +211,7 @@ flowchart LR
 ```
 
 ### M3. JPA/Hibernate: the N+1 problem and how you fix it?
-🎤 (~1 min) "Loading 100 bookings, then lazily touching `booking.getPassengers()` for each, fires 1 + 100 queries. I detect it with SQL logging or Hibernate statistics in tests, which can assert query counts. Fixes: **fetch join** or **`@EntityGraph`** for that use case, **batch fetching** (`hibernate.default_batch_fetch_size=50`), or **DTO projections** for read screens, which is often the best option because you select only the columns you need. Never switch to `EAGER` globally; it moves the problem everywhere."
+🎤 (~1 min) "Imagine ordering a hundred grocery items online and watching a separate delivery driver arrive for each single apple. That is the **N+1 query problem**: load a hundred bookings, lazily touch `booking.getPassengers()` in a loop, and Hibernate quietly fires 1 plus 100 database round-trips. In my teams, we catch it early using SQL logging and Hibernate statistics inside tests that assert exact query counts. Depending on the screen, I pick one of three fixes: a **fetch join** or `@EntityGraph` for targeted object graphs, `hibernate.default_batch_fetch_size=50` for clean batched loading, or **DTO projections** for read views—usually my favorite because you fetch only the columns you actually need. Never flip relationships to `EAGER` globally; that simply spreads unnecessary joins everywhere."
 
 #### Visual Architecture / Flow
 
@@ -229,7 +222,7 @@ flowchart LR
 ```
 
 ### M4. Optimistic vs pessimistic locking in Spring Data? ✅
-🎤 (~1.5 min) "**Optimistic**: a `@Version` column. The update includes `WHERE version = ?`, and if another transaction changed the row you get `OptimisticLockException`, then retry or tell the user. Great for **low-contention edits** like admin changes to a job definition. **Pessimistic**: `@Lock(PESSIMISTIC_WRITE)` gives `SELECT … FOR UPDATE`, blocking others. Use it for **high-contention, must-not-conflict transitions**. In the scheduler, state transitions (pause, resume, stop, delete) used pessimistic locks, because two operators or two pods acting on the same job must serialize. The lesson was to **lock briefly**: acquire, transition, commit. That plus metadata caching took P99 from 680 to 210 ms. Add lock timeouts (`jakarta.persistence.lock.timeout`) so waits fail fast."
+🎤 (~1.5 min) "Locking is how you choose between a **polite check-in counter and a locked vault**. **Optimistic locking** uses a `@Version` column so updates append `WHERE version = ?`—if someone else edited the row first, Hibernate throws `OptimisticLockException`, letting you retry or warn the user. That fits low-contention workflows like an admin editing a job definition. **Pessimistic locking** via `@Lock(PESSIMISTIC_WRITE)` emits `SELECT ... FOR UPDATE`, forcing concurrent callers to wait in line. In our scheduler, state transitions—pause, resume, stop, delete—demanded pessimistic locks so two operators or pods could never corrupt the same job. The critical lesson was to **lock briefly**: acquire, transition, commit. Combining tight lock scope with metadata caching dropped P99 latency from 680 ms to 210 ms, backed by `jakarta.persistence.lock.timeout` so stalled waits fail fast."
 
 ```java
 public interface JobRepository extends JpaRepository<Job, Long> {
@@ -251,7 +244,7 @@ flowchart LR
 ```
 
 ### M5. Caching with Spring: `@Cacheable`, L1/L2, invalidation? ✅
-🎤 (~1.5 min) "I've implemented **L1 and L2 caching** in distributed systems. L1 is an in-process **Caffeine** cache (microseconds, per pod). L2 is **Redis** (shared across pods). The scheduler cached job definitions and cron metadata with about a 10-minute TTL, removing roughly 80% of repetitive DB reads. Invalidation: when an admin edits a job, we evict in Redis and publish an **invalidation message via Redis pub/sub**, so every pod drops its L1 entry. To prevent **stampedes**: Caffeine's `refreshAfterWrite`, single-flight loading, and **jittered TTLs**, so keys don't all expire together. Rules: cache only what tolerates staleness, put the tenant in the key, set size limits, and monitor hit ratio. Never cache seat availability for booking decisions; the hold always checks the source of truth."
+🎤 (~1.5 min) "Think of two-tier caching like keeping your most-used tools in your pocket while the warehouse sits down the hall. **L1 is in-process Caffeine** inside each pod, serving reads in microseconds; **L2 is shared Redis** across the cluster. In our scheduler, caching job definitions and cron metadata with roughly a 10-minute TTL eliminated about 80% of repetitive database reads. When an admin edits a job, we evict Redis and broadcast via **Redis pub/sub** so every pod drops its stale L1 entry immediately. To stop cache stampedes, I combine Caffeine's `refreshAfterWrite`, single-flight loading, and jittered TTLs. My architectural rule is strict: put the tenant in every key, enforce size limits, watch hit ratios, and never cache data that cannot tolerate staleness—a booking hold on seat availability must always verify the source of truth."
 
 #### Visual Architecture / Flow
 
@@ -263,7 +256,7 @@ flowchart LR
 ```
 
 ### M6. How do you test Spring Boot apps (slices, Testcontainers, contracts)?
-🎤 (~1.5 min) "I follow a pyramid. **Unit tests** with plain JUnit 5 and Mockito, no Spring context, for domain logic. **Slice tests**: `@WebMvcTest` for controllers and serialization, `@DataJpaTest` for repositories, `@JsonTest`. **Integration tests** with `@SpringBootTest` plus **Testcontainers** (real Postgres, Kafka, Redis), never H2, because SQL dialect and locking behaviour differ, and our locking logic needs a real Postgres. **Contract tests**: Spring Cloud Contract or Pact, and OpenAPI-based validation, which is the getConsenso philosophy. **Architecture tests** with ArchUnit. Coverage thresholds in CI with JaCoCo. Speed tricks: reuse contexts (avoid `@MockBean` sprawl, which forces new contexts), and reuse Testcontainers singletons across tests."
+🎤 (~1.5 min) "Testing without a **layered pyramid** is like crash-testing every car exclusively in a hurricane—slow, noisy, and blind to root causes. At the base, plain JUnit 5 and Mockito verify domain logic with zero Spring context. Above that, slice tests—`@WebMvcTest`, `@DataJpaTest`, and `@JsonTest`—validate wiring and serialization quickly. For full integration, I pair `@SpringBootTest` with **Testcontainers running real Postgres, Kafka, and Redis**—never H2, because SQL dialects and row-locking semantics diverge, and real locking bugs only appear on real Postgres. At service boundaries, we run **contract and OpenAPI validation** (the getConsenso philosophy) via Spring Cloud Contract or Pact, enforce layer rules with ArchUnit, and gate CI coverage with JaCoCo. To keep builds fast, avoid `@MockBean` sprawl so Spring reuses contexts, and share Testcontainers singletons across suites."
 
 #### Visual Architecture / Flow
 
@@ -276,7 +269,7 @@ flowchart LR
 ```
 
 ### M7. Spring MVC vs WebFlux, now that virtual threads exist?
-🎤 (~1.5 min) "WebFlux is non-blocking and reactive. It handles huge concurrency with few threads, has backpressure built in, and suits streaming like SSE, gateways and proxies. The cost is a different programming model, harder debugging, and the need for reactive drivers end to end (R2DBC, reactive Kafka). One blocking call ruins it. **Spring MVC with virtual threads** now gives most of the scalability for typical I/O-bound microservices with simple imperative code and the JDBC ecosystem. My default today is MVC plus virtual threads. I choose WebFlux for gateways (Spring Cloud Gateway is reactive), streaming endpoints, or when the team already has reactive expertise."
+🎤 (~1.5 min) "Choosing between WebFlux and MVC today is like picking between a **custom Formula One gearbox and a modern automatic** that hits almost the same lap times. WebFlux is non-blocking and reactive, handling massive concurrency on a handful of threads with built-in backpressure. That shines for streaming like SSE, proxies, and gateways—Spring Cloud Gateway itself is reactive. Yet the architectural cost is steep: reactive debugging is harder, and you need end-to-end reactive drivers like R2DBC and reactive Kafka because a single blocking call stalls the event loop. With **virtual threads on Spring MVC**, you get comparable I/O scalability while keeping straightforward imperative code and the mature JDBC ecosystem. Today, **MVC plus virtual threads is my default**, reserving WebFlux for gateways, streaming endpoints, or deeply reactive teams."
 
 #### Visual Architecture / Flow
 
@@ -288,7 +281,7 @@ flowchart LR
 ```
 
 ### M8. `RestTemplate` vs `WebClient` vs `RestClient` vs OpenFeign vs HTTP interfaces?
-🎤 (~1 min) "`RestTemplate` is in maintenance mode. **`RestClient`** (Spring 6.1) is the modern synchronous fluent client, ideal with virtual threads. **`WebClient`** is reactive and non-blocking. **HTTP interface clients** (`@HttpExchange`) are declarative like Feign but built into Spring. OpenFeign remains common in Spring Cloud estates. Whatever the client: **timeouts always** (connect and read), connection pooling, Resilience4j around it, and propagated trace and auth headers."
+🎤 (~1 min) "Picking an HTTP client in Spring is like choosing the right wrench—pick the wrong one and you fight the framework on every call. `RestTemplate` is now in maintenance mode, so new services shouldn't start there. For synchronous services on virtual threads, Spring 6.1's **`RestClient`** gives a clean, fluent API, while **`WebClient`** handles reactive, non-blocking flows. If you prefer declarative clients without third-party dependencies, Spring's built-in **`@HttpExchange` HTTP interfaces** replace much of what OpenFeign traditionally did across Spring Cloud estates. Regardless of client choice, my architectural checklist never changes: enforce explicit connect and read **timeouts**, pool connections, wrap calls in Resilience4j, and propagate trace and auth headers on every hop."
 
 ```java
 @HttpExchange("/v1/jobs")
@@ -323,7 +316,7 @@ classDiagram
 ```
 
 ### M9. How do you make Spring Boot startup and memory lean?
-🎤 (~1 min) "Remove unused starters and auto-configurations. Use lazy initialization selectively. Use **Class Data Sharing** (AppCDS), or **Spring AOT + GraalVM native image** for sidecars and serverless workloads (tens of milliseconds to start, far less memory, at the cost of build time and reflection configuration). **CRaC** (checkpoint/restore) on supported JDKs. Also tune `MaxRAMPercentage` and thread counts. Native image was the right call for the AI governance sidecar I designed, where per-pod memory mattered."
+🎤 (~1 min) "Making Spring Boot lean is like **packing a carry-on instead of checking three trunks**—every unused starter adds weight you pay for on every pod. I start simple: strip unused starters and auto-configurations, apply lazy initialization selectively, and tune `MaxRAMPercentage` alongside thread pool sizes. From there, we match the runtime optimization to the workload. **AppCDS** (Class Data Sharing) or **CRaC** checkpoint-restore trims JVM startup with minimal friction. When cold start and footprint truly dominate, **Spring AOT plus GraalVM native image** boots in tens of milliseconds with dramatically lower RAM, trading away fast builds and reflection-free simplicity. That trade-off paid off directly on the AI governance sidecar I designed, where multiplying per-pod memory across the fleet made native image the clear winner."
 
 #### Visual Architecture / Flow
 
@@ -335,7 +328,7 @@ flowchart LR
 ```
 
 ### M10. How do you schedule work in Spring: `@Scheduled` vs Quartz vs a workflow engine? ✅
-🎤 (~1.5 min) "`@Scheduled` is in-process: simple cron or fixed-rate, but **every instance runs it**. Without ShedLock or leader election, you get duplicates across pods, and there's no persistence or misfire handling. **Quartz in clustered JDBC mode** persists triggers, ensures one node fires each trigger using DB row locks (`QRTZ_LOCKS`), and handles misfires and calendars. That's why I chose it for the centralized scheduler, adding fire-and-forget, recurring and chained jobs on top. **Workflow engines** (Temporal, Camunda, Step Functions) are for long-running, stateful, multi-step processes with retries, timers and human steps; they complement a scheduler rather than replace it. **Spring Batch** is for chunk-oriented bulk processing with restartability; Quartz can trigger it."
+🎤 (~1.5 min) "Scheduling across a cluster without coordination is like **five people setting the same morning alarm**—everyone wakes up and sends the same email twice. `@Scheduled` is purely in-process; across multiple pods it fires duplicates unless you bolt on ShedLock or leader election, and it lacks persistence or misfire recovery. For our centralized scheduler, I chose **Quartz in clustered JDBC mode** because it persists triggers, uses database row locks (`QRTZ_LOCKS`) so exactly one node fires each trigger, and natively handles calendars and misfires—letting us layer fire-and-forget, recurring, and chained jobs cleanly on top. **Workflow engines** like Temporal, Camunda, or Step Functions solve a different problem: long-running, stateful orchestrations with timers, retries, and human approvals. Meanwhile, **Spring Batch** owns restartable bulk chunks—and Quartz often pulls the trigger to start it."
 
 #### Visual Architecture / Flow
 
@@ -348,7 +341,7 @@ flowchart LR
 ```
 
 ### M11. Spring Batch: when do you use it?
-🎤 (~1 min) "For large, restartable bulk processing: reader → processor → writer in **chunks** with transaction per chunk, skip and retry policies, and a `JobRepository` that records progress, so a failed job **restarts from the last committed chunk**. Partitioning or remote chunking scales it out. Use cases: nightly reconciliations, data migrations, re-embedding a document corpus for RAG. Real-time streams belong on Kafka instead."
+🎤 (~1 min) "If you try to load a million-row migration into memory at once, you don't have a job—you have an outage. **Spring Batch** solves this like an assembly line moving pallets instead of single boxes: a reader, processor, and writer operate in **checkpointed chunks**, committing one transaction per chunk. A `JobRepository` persists exact progress alongside skip and retry policies, so if a job crashes at 80%, it restarts right from the last committed chunk rather than starting over. Partitioning or remote chunking lets you scale horizontally across workers. I reach for it on nightly reconciliations, data migrations, or re-embedding a document corpus for RAG—whereas continuous real-time streams belong on Kafka."
 
 #### Visual Architecture / Flow
 
@@ -361,7 +354,7 @@ flowchart LR
 ```
 
 ### M12. How do you implement idempotent REST endpoints in Spring?
-🎤 (~1 min) "Clients send an `Idempotency-Key` header on POSTs. A filter or aspect stores key → (request hash, status, response) with a TTL, using a unique constraint in the DB or Redis `SET NX`. A retry with the same key returns the stored response. The same key with a different body gets a 422. Essential for payments and job triggers, where client retries after a timeout are normal."
+🎤 (~1 min) "Think of **idempotency like a signed check number**—if the bank sees the same check twice, it doesn't charge your account a second time. In Spring, clients send an `Idempotency-Key` header on POST requests, and a filter or aspect **atomically claims** that key using a database unique constraint or Redis `SET NX` alongside a request hash, status, and response with a TTL. If a timed-out client retries with the same key and matching payload, we simply **replay the stored response**. If the key matches but the body differs, we reject it with HTTP 422. The small storage overhead is well worth it for payments and job triggers where network retries are guaranteed."
 
 #### Visual Architecture / Flow
 
@@ -442,7 +435,7 @@ resilience4j:
 ## Advanced
 
 ### A1. Build a custom Spring Boot starter as a platform component (e.g., tenant + audit + observability)
-🎤 (~1.5 min) "As an architect I often encode standards as a **starter**, so every service gets them by adding one dependency. For example, a `platform-starter` that auto-configures: a servlet filter that binds the **tenant and correlation ID** from the JWT into MDC and context; an **audit aspect** publishing structured audit events; **ProblemDetail** error handling; Micrometer common tags; Resilience4j defaults; and Jackson settings. Each piece is guarded by `@ConditionalOnProperty` and `@ConditionalOnMissingBean`, so teams can opt out or override. It's versioned and released like a product, with a changelog. It's how standards scale across 20 teams without policing."
+🎤 (~1.5 min) "An architecture mandate in a wiki is just wishful thinking; **a custom starter turns standards into the path of least resistance**. By shipping an internal `platform-starter`, twenty teams inherit production guardrails simply by adding one dependency. Out of the box, auto-configuration registers a servlet filter that extracts tenant and correlation IDs from the JWT into MDC and context, an **audit aspect** emitting structured events, unified `ProblemDetail` error responses, Micrometer common tags, Resilience4j defaults, and shared Jackson settings. The secret to adoption without resentment is escape hatches: every bean is guarded with `@ConditionalOnProperty` and `@ConditionalOnMissingBean` so teams can override cleanly when needed. Treat the starter like an internal product—versioned, tested, with a clear changelog—and standards scale effortlessly without policing."
 
 ```java
 @AutoConfiguration
@@ -477,7 +470,7 @@ flowchart LR
 ```
 
 ### A2. Multi-tenancy in Spring/Hibernate: strategies and choice ✅
-🎤 (~1.5 min) "Three strategies. **Database per tenant**: strongest isolation, easy per-tenant backup and restore, but expensive and operationally heavy at hundreds of tenants. **Schema per tenant**: Hibernate `MultiTenantConnectionProvider` plus a `CurrentTenantIdentifierResolver` switching schema. A good middle ground, though migrations multiply. **Shared schema with a `tenant_id` column**: cheapest, and scales to thousands of tenants, but isolation depends on discipline. So I enforce it in the database with **PostgreSQL row-level security** (`SET LOCAL app.tenant_id`), or Hibernate 6's `@TenantId`, not just in application `WHERE` clauses. My usual answer is **tiered**: shared schema with RLS for most tenants, dedicated schema or database for regulated or very large tenants. And always: tenant in cache keys, logs, metrics and audit (as in getConsenso's `tenant_id`/`api_key_id` audit), plus an automated cross-tenant leak test in CI."
+🎤 (~1.5 min) "Multi-tenancy is the classic trade-off between **apartment buildings and private estates**. Database-per-tenant gives airtight isolation and simple per-tenant backup and restore, but explodes in cost and operational drag at hundreds of tenants. Schema-per-tenant—using Hibernate's `MultiTenantConnectionProvider` and `CurrentTenantIdentifierResolver`—sits in the middle, though schema migrations multiply. A shared schema with `tenant_id` scales cheaply to thousands of tenants, provided you never trust application `WHERE` clauses alone; I enforce isolation inside the database using **PostgreSQL row-level security** (`SET LOCAL app.tenant_id`) alongside Hibernate 6's `@TenantId`. In practice, I design a **tiered model**: shared schema with RLS for standard tenants, and dedicated schemas or databases for regulated or massive accounts. Every layer—cache keys, logs, metrics, and audits like getConsenso's `tenant_id` and `api_key_id` trail—carries tenant context, verified by automated cross-tenant leak tests in CI."
 
 #### Visual Architecture / Flow
 
@@ -493,7 +486,7 @@ USING tenant_id = current_setting('app.tenant_id')")]
 ```
 
 ### A3. Zero-downtime deployments and DB schema changes with Spring Boot
-🎤 (~1.5 min) "The application side: graceful shutdown (`server.shutdown=graceful`, a preStop sleep so the load balancer drains first), readiness probes that only pass when warm, and rolling or blue-green or canary releases. The harder part is the **database**. I use **expand–contract** with Flyway or Liquibase. **Expand**: add the new column or table, nullable, backward compatible. Deploy code that **writes both** old and new and reads old. Backfill in batches. Switch reads to new. Stop writing old. **Contract**: drop the old column in a later release. Never rename or drop in the same release as the code change, because during a rolling deploy old and new versions run side by side. Large backfills run as throttled batch jobs, not inside the migration transaction."
+🎤 (~1.5 min) "Zero-downtime deployment is like **changing a jet engine mid-flight**—old and new versions must fly side by side before you unbolt the old part. On the Spring Boot side, we configure `server.shutdown=graceful`, add a Kubernetes `preStop` sleep so load balancers drain traffic first, keep readiness probes failing until warm, and roll out via rolling, blue-green, or canary releases. The harder part is the database, where I enforce **expand–contract** with Flyway or Liquibase. First, expand by adding nullable, backward-compatible columns. Next, deploy code that dual-writes both columns while reading the old one, and backfill existing rows using throttled batch jobs—never inside the migration transaction. Finally, flip reads to the new column, stop writing the old, and contract by dropping it in a separate release."
 
 #### Visual Architecture / Flow
 
@@ -505,7 +498,7 @@ flowchart LR
 ```
 
 ### A4. Event publishing inside Spring transactions: the dual-write problem
-🎤 (~1.5 min) "If you save to the DB and then `kafkaTemplate.send()`, a crash between them leaves the DB updated without an event, or the reverse if you send first. Options: `@TransactionalEventListener(phase = AFTER_COMMIT)`, which publishes after commit but can still lose the event if the process crashes right after. Kafka transactions synced with DB transactions: best effort, and not atomic across two resources. Or the **transactional outbox**: write the event to an `outbox` table in the **same DB transaction**, and a relay (Debezium CDC or a poller) publishes it to Kafka. Consumers are idempotent because delivery is at-least-once. The outbox is my default for anything that matters: booking events and scheduler job events."
+🎤 (~1.5 min) "Writing to a database and immediately calling `kafkaTemplate.send()` is like mailing a contract before the ink dries—if your pod crashes between the two steps, the database and Kafka fall permanently out of sync. `@TransactionalEventListener(phase = AFTER_COMMIT)` improves timing, yet a crash right after commit still drops the event, and syncing Kafka with DB transactions isn't truly atomic across two resources. That's why my default for critical flows—like booking events and scheduler job events—is the **transactional outbox**. We insert the domain state and the event into an `outbox` table inside the **exact same database transaction**. A relay—either Debezium CDC or a lightweight poller—then publishes reliably to Kafka. The trade-off is at-least-once delivery, so every downstream consumer must be idempotent."
 
 ```java
 @Transactional
@@ -528,7 +521,7 @@ INSERT entity + INSERT outbox"| PG[("PostgreSQL WAL")]
 ```
 
 ### A5. Diagnosing a Spring Boot service slow under load ✅
-🎤 (~1.5 min) "My checklist, from experience. **Connection pool**: Hikari `pending` greater than zero means threads wait for connections. Is the pool too small, or are transactions too long because of remote calls inside `@Transactional`? **Open Session in View**: `spring.jpa.open-in-view` defaults to true, holding a connection for the whole request including view rendering. I disable it. **N+1 queries**: count them in tests. **Tomcat threads** saturated by slow downstream calls with no timeouts. **Serialization**: huge object graphs or entities serialized directly. **Logging** synchronous at debug level. **GC** pauses. I check actuator metrics (`hikaricp.connections.pending`, `http.server.requests` percentiles, `jvm.gc.pause`), thread dumps, and SQL plans, then fix and re-run the JMeter profile to prove the change."
+🎤 (~1.5 min) "When a Spring Boot service crawls under load, guessing in the dark wastes hours—I walk a **metrics-first triage checklist**. First, check Hikari: if `hikaricp.connections.pending` climbs above zero, threads are starving for database connections, either from an undersized pool, long transactions holding connections over remote calls, or `spring.jpa.open-in-view` still enabled by default—which I always turn off. Next, I look at `http.server.requests` percentiles and thread dumps for saturated Tomcat threads stuck on downstream calls missing timeouts, N+1 query storms, bloated entity serialization, synchronous debug logging, or `jvm.gc.pause` spikes. After reading SQL execution plans and pinpointing the bottleneck, I apply the fix and **re-run the exact JMeter load profile** to prove latency and throughput actually recovered."
 
 #### Visual Architecture / Flow
 
@@ -542,18 +535,21 @@ flowchart LR
 ```
 
 ### A6. Spring decisions you made that could be better?
-🎤 (~1 min) "**Open-in-view left at its default** on an early project caused connection starvation under load. Now it's off in our platform starter. **Feign with default timeouts** caused hung threads, so timeouts are mandatory in our templates. **Retries configured in both the Feign client and the service mesh** multiplied traffic during an outage, so there's now one retry owner per hop, documented in an ADR. And **H2 in tests** hid a Postgres locking bug that only surfaced in staging, so it's Testcontainers only now."
+🎤 (~1 min) "Good architecture is mostly **scar tissue turned into defaults**. Early on, leaving `open-in-view` at its default caused connection starvation under load, so our platform starter now disables it globally. Leaving Feign on default timeouts once hung an entire thread pool, making explicit connect and read timeouts mandatory in every service template. On another system, enabling retries in both the Feign client and the service mesh multiplied outage traffic into a self-inflicted storm—so we codified **one retry owner per hop** in an ADR. Finally, running H2 in tests hid a Postgres row-locking bug until staging exposed it; we banned H2 and standardized on **Testcontainers** so test behavior matches production."
 
 #### Visual Architecture / Flow
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
+    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
+    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
+    Primary -->|"Async Storage Log Shipping"| Replica
 ```
 
+
 ### A7. How would you structure a Spring Boot microservice codebase (hexagonal)?
-🎤 (~1 min) "**Hexagonal / ports and adapters.** `domain` holds entities, value objects and domain services, with no Spring dependencies. `application` holds use cases (transaction boundaries) and the port interfaces. `adapters/in` holds REST controllers and Kafka listeners. `adapters/out` holds JPA repositories, REST clients and Kafka publishers. Dependencies point inward, which ArchUnit enforces. Benefits: the domain is unit-testable without Spring, adapters are swappable (REST vs Kafka channel, as in the scheduler), and modernization is easier because legacy integrations sit behind ports."
+🎤 (~1 min) "If your business rules import JPA annotations and HTTP headers, changing a database or transport becomes open-heart surgery. That's why I structure core microservices using **hexagonal ports and adapters**. At the center, the `domain` package holds entities, value objects, and domain services with zero Spring dependencies. Surrounding it, `application` defines use cases—owning transaction boundaries—alongside port interfaces. On the outside, `adapters/in` wires REST controllers and Kafka listeners, while `adapters/out` implements JPA repositories, REST clients, and Kafka publishers. **Every dependency points strictly inward**, enforced automatically in CI with ArchUnit. The payoff is immediate: domain logic unit-tests in milliseconds without Spring, channels swap cleanly—like REST versus Kafka in our scheduler—and legacy integrations stay safely isolated behind ports."
 
 #### Visual Architecture / Flow
 

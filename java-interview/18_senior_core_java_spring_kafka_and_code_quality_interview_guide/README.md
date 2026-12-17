@@ -831,9 +831,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Bill["AWS CUR / FOCUS Schema"] --> Attr["Namespace + Cost Per Request Telemetry"]
+    Attr --> Act1["Karpenter Spot + Graviton (40-60% Save)"]
+    Attr --> Act2["S3 Intelligent-Tiering + Pool Right-Sizing"]
+    Act1 --> SLO["Hold P99 SLO + Budget Alert"]
+    Act2 --> SLO
 ```
+
 
 ---
 

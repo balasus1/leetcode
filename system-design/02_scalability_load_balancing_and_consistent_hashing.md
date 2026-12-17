@@ -5,7 +5,7 @@
 
 ## 1. Scalability Fundamentals: Scaling Dimensions & Elasticity
 
-Scalability is the ability of a system to handle increasing load without degrading performance (latency, throughput, error rate) by adding hardware or compute resources.
+Most engineers assume scalability just means buying bigger servers—in reality, it is a strict contract with your users under growth. Scalability is a system's ability to absorb rising load without degrading latency, throughput, or error rate simply by adding hardware or compute resources. As architects, the real trade-off is balancing vertical scale-up simplicity against horizontal elasticity, ensuring we only pay for peak capacity when demand actually arrives rather than burning budget around the clock.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -52,7 +52,7 @@ flowchart LR
 
 ## 2. Load Balancing Architectures: L4 vs L7 & Anycast
 
-A Load Balancer distributes incoming network traffic across multiple backend servers to prevent overload, maximize throughput, and ensure zero-downtime failovers.
+Picture an airport air-traffic controller guiding planes onto open runways before a single gate gridlocks. A load balancer does the exact same job for your infrastructure, distributing incoming network traffic across backend servers to prevent overload, maximize throughput, and guarantee zero-downtime failovers. The real architectural trade-off lies between Layer 4, which routes packets at wire speed without inspecting payloads, and Layer 7, which reads HTTP headers for smart routing at the cost of extra CPU and TLS termination overhead, often paired with Anycast at the edge.
 
 ```
                                       [ Internet Clients ]
@@ -115,7 +115,7 @@ flowchart LR
 
 ## 3. Direct Server Return (DSR) & Kernel Bypass (Maglev / DPDK)
 
-In traditional reverse proxy architectures, asymmetric web traffic (small requests $\sim 1\text{KB}$, huge responses $\sim 1\text{MB}$) causes the load balancer's egress network interface to bottleneck.
+The real bottleneck in high-volume media and web platforms is rarely incoming requests—it is the return trip. In traditional reverse proxy setups, asymmetric web traffic—small requests around 1KB triggering huge responses around 1MB—saturates the load balancer's egress network interface long before backend CPUs break a sweat. That is why hyperscalers pair Direct Server Return (DSR) with kernel bypass technologies like Maglev and DPDK. Inbound packets hit the load balancer, which forwards them straight to the backend, and the backend replies directly to the client. You eliminate the egress chokepoint, trading operational simplicity and Layer 7 inspection for massive bandwidth scale.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -185,11 +185,7 @@ flowchart LR
 
 ## 5. Consistent Hashing: Virtual Nodes & Ring Partitions
 
-When distributing cache keys or sharding database state across $N$ servers, naive modular hashing (`hash(key) % N`) is disastrous when $N$ changes:
-
-$$\text{Rehashed Keys Percentage} = \frac{N - 1}{N} \approx 99.9\% \quad (\text{for large } N)$$
-
-Every cache server misses simultaneously, resulting in a **Cache Avalanche** and database collapse.
+Most engineers reach for modulo hashing—hash(key) % N—the first time they shard a cache or database across N servers, and in production that single line of math can take down the entire company. The moment N changes because a node crashes or scales out, the fraction of rehashed keys equals (N - 1) / N, roughly 99.9% for large N. Every cache server misses simultaneously, unleashing a Cache Avalanche that collapses your origin database. Consistent hashing solves this by placing servers and keys onto a ring with virtual nodes, ensuring only a tiny sliver of keys moves during topology changes while preserving uniform load balance.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -317,9 +313,12 @@ export class ConsistentHashRing {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
+
 
 ---
 

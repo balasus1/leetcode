@@ -926,9 +926,13 @@ print(f"Binary and Hex: {user_id:#b} | {user_id:#x}") # 0b10011010101101 | 0x26a
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
+    Byte --> CL["JVM ClassLoader
+(Bootstrap -> Platform -> App)"]
+    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
+    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
 ```
+
 
 ---
 
@@ -1109,9 +1113,12 @@ print("After del slice:", nums)  # [40]
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    In["Python Object / Expression"] --> DS{"Data Model?"}
+    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
+    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
+    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
 ```
+
 
 ---
 
@@ -1259,9 +1266,11 @@ print(f"Joined {len(data):,} strings in {(time.perf_counter() - start) * 1000:.2
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Lit["String s1 = 'abc'"] -->|"Interned Once"| Pool["String Pool (Heap)"]
+    Concat["Loop Concat '+'"] -->|"Allocates N Objects"| GC["High GC Pressure"]
+    SB["StringBuilder.append()"] -->|"Mutable Internal byte[]"| Fast["Zero Intermediate Copies"]
 ```
+
 
 ---
 
@@ -1607,9 +1616,12 @@ print("After slice mutation:", data)  # [10, 999, 999, 40, 50, 60]
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
+
 
 ---
 
@@ -1698,9 +1710,11 @@ print("Read Config:", config_file.read_text())
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
+
 
 ---
 

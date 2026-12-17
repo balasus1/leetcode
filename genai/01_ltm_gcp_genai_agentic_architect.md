@@ -24,19 +24,7 @@
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "The scariest GenAI incidents are the ones that don't throw errors, and step-level observability is the only thing that catches them."
-
-"Let me give you a real one from our Scheduler Copilot, the GenAI layer I designed on top of our centralized job scheduler. It does RAG-based failure triage for about 1.2 million job runs a day.
-
-During a month-end close window, our on-call engineers started saying the copilot's answers felt 'generic'. There were no 5xx errors and no exceptions, and every health check was green. But we had built step-level tracing into every RAG stage: retrieval, rerank, generation and output validation. Each stage emits its own OpenTelemetry span with AI-specific attributes.
-
-The dashboard told the story in about five minutes. The **median top-1 retrieval similarity** had dropped from 0.82 to 0.61. Our **'insufficient evidence' rate** jumped from 4% to 19%. And because the router escalates low-confidence queries to the bigger model, our **cost per query tripled** at the same time.
-
-Retrieval was clearly the broken step, not the LLM. We drilled into one trace and compared the embedding model ID stamped on the indexed chunks with the one used at query time. They didn't match. A platform upgrade had moved the ingestion pipeline to a newer embedding model version, but the query path still used the old one. Both produced 1024-dimension vectors, so nothing failed. The math just became meaningless.
-
-We did three things. First, the immediate fix: we pinned the query path to the matching version and **recovered within 40 minutes**. Second, the structural fix: every vector now carries `embedding_model_id`, and the retriever **refuses to query** an index whose model ID doesn't match. A loud failure beats a silent one. Third, re-indexing is now **blue-green behind an index alias**, gated by our golden-set recall eval before the alias swap.
-
-The lesson I took away: in GenAI, 'up' doesn't mean 'correct'. You need quality SLIs, not just availability SLIs."
+The scariest GenAI incidents never throw a 500 error—every health check stays green while your answers quietly turn to nonsense. On our Scheduler Copilot, which runs RAG failure triage across roughly 1.2 million job runs a day, month-end on-call engineers flagged generic answers with zero exceptions in sight. Because every RAG stage—retrieval, rerank, generation, and output validation—emitted OpenTelemetry spans with AI attributes, our dashboard pinpointed the failure in five minutes. Median top-1 retrieval similarity had plunged from 0.82 to 0.61, insufficient-evidence rates jumped from 4 percent to 19 percent, and low-confidence escalation to the larger model tripled cost per query. One trace exposed the culprit: ingestion had upgraded its embedding model while the query path stayed on the old version, both producing 1024-dimension vectors silently. We pinned the query path to recover within 40 minutes, stamped `embedding_model_id` on every vector so retrievers fail loudly on mismatches, and moved re-indexing to blue-green index aliases gated by golden-set recall evals.
 
 ### ⭐ STAR
 | | |
@@ -147,19 +135,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "I treat RAG as a data pipeline with an output contract, not as a prompt with some documents attached."
-
-"I build RAG in two halves: an **offline indexing pipeline** and an **online query pipeline**. Each has its own contracts, retries and metrics.
-
-On the **indexing side** in our Scheduler Copilot, the sources are runbooks, past incident RCAs and summarized job-failure logs. Every change arrives as a Kafka event. The pipeline classifies the data, **redacts PII before embedding** (that point is non-negotiable), chunks it structure-aware at around 400 tokens with overlap, stamps metadata like `tenant_id`, `source`, `version` and `embedding_model_id`, and upserts idempotently using a content hash. Failures go to a dead-letter topic, so a broken document never blocks the rest.
-
-On the **query side**, I run **hybrid retrieval**: BM25 for exact things like job IDs and error codes, plus vectors for semantic meaning. I fuse them with reciprocal rank fusion and rerank down to six chunks. Hybrid alone moved our Recall@10 from 0.71 to 0.89, because error codes like `ORA-00060` simply don't embed well.
-
-The **output contract** is strict JSON: root cause, evidence with chunk IDs, next steps and confidence. If the JSON fails validation, I do **one repair retry** with the validation error fed back to the model, then degrade gracefully to 'here are the top runbook sections'. I never retry blindly. Retries on the LLM call are only for transient errors (429, 503, timeouts) with exponential backoff and jitter, all behind a circuit breaker.
-
-For **evaluation**, I keep a golden set of about 600 real questions built from historical incidents. On every change we measure retrieval (recall@k, MRR) and generation (faithfulness, answer relevance, citation correctness) separately. That separation is the key point: when quality drops, I know immediately whether to fix retrieval or the prompt.
-
-And every stage emits its own span, so a single trace shows exactly where the time and quality went."
+I treat RAG as a governed data pipeline with a strict output contract, not a prompt stapled onto a document folder. On Scheduler Copilot, every runbook, RCA, and summarized failure log flows through an offline Kafka indexing pipeline that classifies data, redacts PII before embedding, chunks structure-aware around 400 tokens with overlap, stamps `tenant_id`, `source`, `version`, and `embedding_model_id`, and upserts idempotently by content hash, routing failures to a dead-letter topic. Online, we pair BM25 for exact job IDs and error codes like `ORA-00060` with semantic vectors via reciprocal rank fusion and reranking down to six chunks—lifting Recall@10 from 0.71 to 0.89. The model must return strict JSON—root cause, chunk-ID evidence, next steps, confidence—receiving one repair retry on schema failure before degrading gracefully, while transient 429, 503, and timeout errors use jittered exponential backoff behind a circuit breaker. Finally, a 600-question golden set evaluates retrieval (recall@k, MRR) separately from generation (faithfulness, relevance, citation correctness) across per-stage spans.
 
 ### ⭐ STAR
 | | |
@@ -326,17 +302,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Vector RAG answers 'what is similar'. GraphRAG answers 'what is connected'. Most enterprise questions are about connections."
-
-"In the scheduler world, the most valuable questions are multi-hop. 'If the GL-close job fails tonight, which downstream reports miss their SLA, which teams own them, and is there a runbook for this failure class?' Vector search can't answer that, because the answer is spread across five documents linked by relationships.
-
-So I'd model a **knowledge graph as a governed data product**. Nodes are Job, Dataset, Team, Runbook, FailureClass and Incident. Edges are `DEPENDS_ON`, `READS`, `WRITES`, `OWNED_BY`, `REMEDIATES` and `AFFECTED`. The key governance decision is **two classes of edges**. **Deterministic edges** come straight from the scheduler's chained-job metadata and our CMDB, with confidence 1.0. **Inferred edges** come from LLM extraction over RCAs and runbooks, like 'this runbook remediates deadlock failures'. Those carry a confidence score, the source chunk, the extractor prompt version, and a review status.
-
-At query time the LLM never writes free-form Cypher against production. It picks from a **library of parameterized query templates**, such as 'downstream impact within N hops'. The framework then injects the tenant filter and a classification ceiling based on the user's clearance. The retrieved subgraph plus the linked text chunks become the context. The answer must cite node and edge IDs.
-
-For **auditability**, every node and edge carries provenance: source system, ingested-at, extractor version and tenant. Every query logs which subgraph was retrieved. So when an auditor asks 'why did the copilot say report X is impacted?', we can replay the exact path. And inferred edges below 0.8 confidence go to an SME review queue. They're used for suggestions, never for automated actions.
-
-The net effect in our pilot: impact-analysis questions went from about 50% correct with vector RAG to about 88% with graph-plus-vector hybrid."
+Vector search tells you what looks similar; enterprise operations care about what is connected. When a GL-close job fails, leadership wants to know which downstream reports miss SLAs, who owns them, and which runbook fixes that failure class—a multi-hop answer scattered across five documents. We model a governed knowledge graph with Job, Dataset, Team, Runbook, FailureClass, and Incident nodes linked by `DEPENDS_ON`, `READS`, `WRITES`, `OWNED_BY`, `REMEDIATES`, and `AFFECTED` edges. Crucially, we split deterministic edges from chained-job metadata and CMDB at confidence 1.0 from LLM-inferred edges carrying confidence scores, source chunks, extractor prompt versions, and review status—anything below 0.8 queues for SME review and never triggers automation. At query time, the LLM never writes free-form Cypher; it selects parameterized templates while code injects tenant filters and user clearance ceilings, forcing answers to cite node and edge IDs. Every retrieved subgraph is logged for audit replay, boosting impact-analysis accuracy from ~50 percent with vector RAG to ~88 percent.
 
 ### ⭐ STAR
 | | |
@@ -430,23 +396,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Seven principles, and every one exists because I've been burned without it."
-
-"**One: contract-first.** The copilot exposes OpenAPI endpoints and Kafka event schemas with a schema registry. The LLM's output is also a contract: a typed JSON schema. That's what stops 'prompt spaghetti'. Teams integrate against the schema, not against prompt wording. It's the same discipline I built getConsenso around: contract validation before code.
-
-**Two: models are replaceable, contracts are not.** All model calls go through a provider-abstraction port: generate, embed, rerank, moderate. Swapping Claude for Gemini is a config change plus an eval run, not a rewrite.
-
-**Three: every change is eval-gated.** Prompts, models, chunkers and retrievers are versioned artifacts. Nothing merges without passing the golden set, and nothing reaches 100% traffic without a canary on online metrics.
-
-**Four: isolation by default.** Tenant isolation at every layer, bulkheads between the copilot and the core scheduler, and separate thread pools so a slow LLM provider can never slow down job triggering. The scheduler is tier-0. The copilot is tier-2, and it must degrade, never cascade.
-
-**Five: observability is a feature.** Every step is a span, and we track quality SLIs (faithfulness, citation rate, no-answer rate) alongside latency and errors.
-
-**Six: cost is an SLO.** We budget cost per query the same way we budget latency, at $0.006 today. Routing, caching and context trimming are architecture decisions, not later optimizations.
-
-**Seven: security and governance by design.** PII redaction before embedding, encryption with KMS, private endpoints for model traffic, policy-checked tools and tamper-evident audit.
-
-And I record all of these as ADRs, so in two years someone knows *why* we chose hybrid retrieval or the template-only graph queries, not just *that* we did."
+Every reliability rule in our GenAI platform exists because skipping it burns you in production—here are the seven principles we enforce as ADRs. First, contract-first: OpenAPI, Kafka schema registries, and typed JSON LLM outputs stop prompt spaghetti, mirroring the discipline behind `getConsenso`. Second, models are replaceable, contracts are not: a provider-abstraction port for generate, embed, rerank, and moderate makes swapping Claude for Gemini a config change plus an eval run. Third, every change is eval-gated across versioned prompts, models, chunkers, and retrievers before canary rollout. Fourth, isolation by default: tenant boundaries, bulkheads, and separate thread pools ensure the tier-2 copilot degrades gracefully without ever cascading into the tier-0 scheduler. Fifth, observability is a feature—every step emits spans tracking faithfulness, citation, and no-answer SLIs. Sixth, cost is an SLO, engineered to $0.006 per query via routing, caching, and context trimming. Seventh, security by design: PII redaction, KMS encryption, private endpoints, policy-checked tools, and tamper-evident audit.
 
 ### ⭐ STAR (principle in action)
 | | |
@@ -511,9 +461,12 @@ public interface GenAiPort {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
+    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
+    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
+    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
 ```
+
 
 ---
 
@@ -521,21 +474,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "The agent never has more power than the human it acts for, and the model never makes the authorization decision. Code does."
-
-"Our remediation agent can pause, resume, re-run and re-parameterize jobs on a scheduler that runs payment and GL-close batches. So safety wasn't optional. I designed it in five layers.
-
-**First, a typed tool registry with risk tiers.** Every tool has a JSON schema, a description, and a tier. Tier 0 is read-only, like get job status or fetch logs. Tier 1 is reversible writes, like pause or re-run a single idempotent step. Tier 2 is destructive or high blast radius, like delete, bulk stop, or anything that touches a payment-tagged job. The model only sees the tools allowed for the current step and role.
-
-**Second, on-behalf-of identity.** The agent doesn't have a super-user service account. When a user triggers it, we do an OAuth2 token exchange and the tool calls carry *that user's* scopes. If an ops analyst can't delete jobs in the UI, the agent can't either. That kills the confused-deputy problem.
-
-**Third, a policy engine outside the model.** A Spring AOP aspect intercepts every tool call and evaluates it against OPA/Cedar policies: role, tenant, job tags, time windows like 'no re-runs during the close freeze', and blast-radius limits like 'max 20 jobs per bulk action'. The LLM can *propose* anything. Code *decides*.
-
-**Fourth, human-in-the-loop for tier 2.** The agent produces a **dry-run preview** ('this will pause 14 jobs; here are their IDs and downstream impact'), and a human approves it in Teams before execution. That approval is cryptographically bound to the exact plan hash, so the agent can't change the plan after approval.
-
-**Fifth, idempotency and audit.** Every mutating call carries an idempotency key. Every proposal, decision and execution is audited.
-
-The result: about 38% of failed jobs are auto-remediated, and we've had zero unauthorized actions. Policy denials are a monitored metric, because a spike usually means prompt injection or a bad prompt version."
+Here is my non-negotiable rule for enterprise agents: an agent never holds more authority than the human it represents, and code—never the LLM—makes every authorization decision. Because our remediation agent pauses, resumes, re-runs, and re-parameterizes payment and GL-close scheduler jobs, we built five safety layers. First, a typed tool registry assigns JSON schemas and risk tiers: Tier 0 read-only for status and logs, Tier 1 reversible single-step writes, and Tier 2 destructive or payment-tagged bulk actions. Second, OAuth2 token exchange passes the invoking user's exact scopes downstream, eliminating confused-deputy super-user accounts. Third, a Spring AOP aspect intercepts every tool call against OPA or Cedar policies checking role, tenant, job tags, close-freeze windows, and a 20-job bulk cap. Fourth, Tier 2 actions require a dry-run preview—say pausing 14 jobs with downstream impact—approved in Teams and cryptographically bound to the exact plan hash. Fifth, every mutation carries an idempotency key and full audit trail, auto-remediating ~38 percent of failures with zero unauthorized actions.
 
 ### ⭐ STAR
 | | |
@@ -657,21 +596,7 @@ WHERE tenant_id = ctx"]
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "A forecast is only as good as the decision it drives. Ours decided when to scale the scheduler and when to warn about SLA breaches."
-
-"In the scheduler we had a very practical forecasting problem. Month-end and quarter-end loads caused jobs to miss their completion windows. We built two models. One forecasts **job runtime and queue depth per tenant** to pre-scale OpenShift worker pods. The other is an **SLA-breach classifier** that predicts, an hour ahead, which chained jobs will miss their window.
-
-My MLOps design starts with **contracts**: a feature contract (lag features, calendar features like business-day-of-month, upstream volumes) and a data contract validated with schema checks before training. Training data is versioned. Every snapshot in S3 is immutable and referenced by the model card, so any model can be reproduced exactly.
-
-The **CI/CD** pipeline runs on every merge and on a weekly retrain schedule, and our own scheduler triggers it. It does data validation, then **rolling-origin backtesting**, because a random train/test split leaks the future in time series. Then come the promotion gates: the new model must beat the champion on weighted MAPE by at least 2%, and must not regress on the month-end slice. Averages hide exactly the days we care about. Passing models go to the model registry as 'challenger'.
-
-Deployment is **shadow first**. The challenger predicts alongside the champion for a week with no impact. Then canary for a subset of tenants, then promotion.
-
-For **monitoring**, we track input drift with PSI on key features, prediction drift, and actual accuracy once ground truth lands, which is fast for runtime forecasts.
-
-**Rollback** is a registry alias flip. Serving reads `models:/sla-breach@champion`, so rollback takes seconds and needs no redeploy.
-
-The result: SLA breaches dropped from about 23 to 6 a month, and pre-scaling cut idle worker compute by around 18%."
+A forecast only matters if it changes an operational decision before an SLA breaks. To tame month-end and quarter-end spikes, we built two models: a per-tenant job runtime and queue-depth forecaster to pre-scale OpenShift worker pods, and an SLA-breach classifier predicting chained-job misses an hour ahead. Both start with strict feature contracts—lag metrics, business-day-of-month calendar signals, upstream volumes—and schema-validated immutable S3 training snapshots tied to each model card. Our scheduler triggers CI/CD on every merge and weekly retrain using rolling-origin backtesting to prevent future data leakage. Challengers must beat the champion's weighted MAPE by at least 2 percent without regressing on month-end slices, where averages normally hide risk. Rollout moves from a one-week shadow run to a tenant canary before promotion, while monitoring tracks PSI input drift, prediction drift, and ground-truth accuracy. Rollback is a seconds-fast registry alias flip on `models:/sla-breach@champion`—cutting monthly SLA breaches from ~23 to 6 and idle compute by ~18 percent.
 
 ### ⭐ STAR
 | | |
@@ -756,23 +681,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "In GenAI, a prompt edit is a code change, and a model upgrade is a dependency upgrade. Both go through the same gates."
-
-"I design the pipeline as a ladder of gates, cheapest first, so we fail fast and spend expensive LLM eval tokens only on changes that already pass the basics.
-
-**Gate one is classic engineering:** compile, unit tests and static analysis, plus dependency and secret scanning. I carried this over from the OpenHands agent work I did, where I added security and quality gates before merge with coverage thresholds.
-
-**Gate two is contract and schema tests.** Every prompt template is rendered against fixture inputs and snapshot-tested, so an accidental variable rename fails the build. LLM outputs are validated against the JSON schema using recorded responses. Tool schemas are checked for backward compatibility, the same way we check OpenAPI.
-
-**Gate three is offline evaluation.** We run the golden set (600 triage questions) against the changed prompt or model with a pinned temperature. Retrieval and generation metrics are computed separately and compared to the main branch baseline. Gates are on both **absolute floors** (faithfulness ≥ 0.90) and **regression deltas** (no more than 2 points drop on any slice, like 'payment jobs').
-
-**Gate four is safety.** A red-team suite of around 150 prompts: direct and indirect prompt injection, jailbreaks, PII-extraction attempts, and tool-escalation attempts. The bar is zero failures. **Plus the cross-tenant canary test**: seed a secret in tenant A, query as tenant B, expect nothing.
-
-**Gate five is budgets.** Average input tokens, cost per query and P95 latency must stay within budget. A prompt that improves quality by 1% but doubles tokens gets flagged for human review.
-
-Then **deployment is progressive**: shadow, 5% canary, 25%, 100%, with online metrics like thumbs-down rate, citation rate and no-answer rate. Breaching them triggers automatic rollback via the prompt-version feature flag.
-
-This pipeline caught 11 regressions in the first quarter that would otherwise have reached on-call engineers."
+In enterprise GenAI, a prompt edit is a code change and a model swap is a dependency upgrade—both earn the same release gates. We structure CI/CD as a five-rung ladder, cheapest first, so broken builds fail fast before burning eval tokens. Gate one runs classic engineering checks from my OpenHands work: compile, unit tests, static analysis, and secret or dependency scanning. Gate two snapshot-tests prompt templates and validates recorded LLM outputs and tool schemas for backward compatibility like OpenAPI. Gate three runs our 600-question golden set at pinned temperature, scoring retrieval and generation separately against absolute floors—faithfulness at least 0.90—and a 2-point max regression on payment-job slices. Gate four executes ~150 red-team injection, jailbreak, PII, and escalation tests with zero tolerance, plus a cross-tenant canary seeding tenant A to query as tenant B. Gate five enforces token, P95 latency, and cost budgets, progressing through shadow, 5 percent, 25 percent, and 100 percent canary rollouts with flag-driven auto-rollback—catching 11 regressions in Q1.
 
 ### ⭐ STAR
 | | |
@@ -889,21 +798,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Latency, cost and quality are one budget. I spend it where users feel it, and I measure every lever separately."
-
-"First I find the critical path. In our copilot, a P95 of 2.4 seconds broke down roughly as 60 ms for guardrails, 250 ms for retrieval plus rerank, and the rest for generation. And generation time is driven mainly by **output tokens**, not input. So the biggest latency win was **streaming** with a time-to-first-token target under 800 ms, plus a tighter output contract. Asking for structured JSON with capped fields cut output tokens by about 40%.
-
-For **cost**, the levers in order of impact were:
-- **Model routing.** About 70% of questions are 'what does this error mean / which runbook', and a small, fast model handles them as well as a frontier model on our eval. We escalate only for multi-hop analysis, low retrieval confidence, or remediation planning. That alone cut cost by about 55%.
-- **Caching.** An exact-match cache, plus a tenant-scoped semantic cache with a high similarity threshold of 0.95. Month-end failures repeat a lot, so we get about a 31% hit rate, at a 10 ms response.
-- **Prompt caching** of the static system prompt and tool schemas at the provider.
-- **Context budget.** Six reranked chunks instead of twenty. That's fewer tokens *and* better quality, because of the 'lost in the middle' effect.
-
-For **quality**, I protect the things that can't be compromised: reranking stays on, citations are always validated, and payment-tagged jobs always go to the stronger model.
-
-The trade-off I'm most careful about is the semantic cache. A wrong cache hit is a confident wrong answer. So cache entries are tenant-scoped, keyed with the prompt version and index version, invalidated on re-index, and never used for remediation plans.
-
-Net: cost per query went from 2.1 cents to 0.6 cents, P95 stayed under 2.5 seconds, and faithfulness actually rose from 0.90 to 0.93."
+Latency, cost, and quality share one budget—you win by tuning where users feel it without sacrificing trust. Profiling our 2.4-second P95 showed ~60 ms in guardrails and 250 ms in retrieval and rerank; output tokens drove the rest. Streaming under 800 ms time-to-first-token plus capped JSON schemas cut output tokens ~40 percent. For cost, routing ~70 percent of routine error queries to a small fast model—escalating multi-hop, low-confidence, and remediation tasks—saved ~55 percent. Provider prompt caching, trimming context from 20 to 6 reranked chunks, and a tenant-scoped 0.95 semantic cache delivered a ~31 percent hit rate at 10 ms on repeating month-end failures. To prevent confident wrong cache hits, entries include prompt and index versions and never serve remediation plans, while reranking, citation validation, and frontier routing for payment jobs stay non-negotiable—cutting query cost from 2.1 cents to 0.6 cents, keeping P95 under 2.5 seconds, and raising faithfulness from 0.90 to 0.93.
 
 ### 📊 Lever table
 | Lever | Latency | Cost | Quality | Our setting |
@@ -977,21 +872,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "I don't let agents 'chat' with each other. I give them a supervisor, a shared typed state with one writer per field, and hard budgets."
-
-"Our remediation flow has four roles. A **Triage agent** classifies the failure using RAG. A **Planner** proposes a remediation plan. An **Executor** is the only one allowed to call mutating tools. A **Verifier** checks the outcome against the job's success criteria. Each has a scoped tool set: Triage and Verifier are read-only, and only the Executor holds the write tools, which still pass through the policy engine.
-
-To prevent **conflict**, they don't message each other freely. A **supervisor graph** routes between them deterministically, and they share one typed state object. Each field has **exactly one writer**: Triage writes `diagnosis`, Planner writes `plan`, Executor writes `actions`, Verifier writes `verdict`. Two agents can never overwrite each other's conclusions. Also, the scheduler's pessimistic lock on job state transitions, which I built earlier, means even two concurrent agent runs on the same job serialize at the database.
-
-To prevent **loops**, I use four mechanisms:
-1. A **step budget** (recursion limit of 12) and a **token budget** per run (20k).
-2. **Loop detection.** We hash the (plan, diagnosis) pair each iteration. If the Planner proposes a plan we've already tried and failed, we stop.
-3. A **retry cap per failure class**, at most two re-plans.
-4. **Explicit terminal states**: resolved, escalated-to-human, or budget-exhausted. Every path ends in one of them. Escalation hands the human the full state and trace, so nothing is wasted.
-
-The graph is checkpointed after every node, so a crash resumes from the last step instead of starting over and re-executing actions.
-
-In production, the median run takes 4 steps and the 99th percentile 9. We've never hit an unbounded loop. Budget exhaustion happens in about 2% of runs, and those become new golden-set cases."
+I never let enterprise agents chat freely in a room—free-form conversation between models is how you engineer infinite loops and race conditions. Our remediation flow separates four roles: Triage classifies failures via RAG, Planner proposes fixes, Executor holds the only mutating tools behind the policy engine, and Verifier checks job success criteria, keeping Triage and Verifier strictly read-only. To eliminate conflicts, a deterministic supervisor graph passes one typed shared state where each field has a single writer—`diagnosis`, `plan`, `actions`, `verdict`—backed by our scheduler's pessimistic database lock so concurrent runs serialize safely. To stop loops, we enforce four guardrails: a 12-step recursion and 20k token cap, loop detection hashing `(plan, diagnosis)` pairs to halt repeated failed plans, at most two re-plans per failure class, and explicit terminal states—resolved, budget-exhausted, or human escalation with full trace—checkpointed after every node. In production, runs average 4 steps median and 9 at P99, with zero unbounded loops and ~2 percent budget exhaustions feeding our golden set.
 
 ### ⭐ STAR
 | | |
@@ -1095,17 +976,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "GenAI is just another enterprise service. Same contracts, same security, same resilience. It just happens to be slow and probabilistic."
-
-"I integrate the copilot through a thin, contract-first glue layer, and I pick the interaction style by latency.
-
-**Synchronous REST** is for interactive things under about 3 seconds, like triage questions, with streaming responses over SSE. **Asynchronous** is for everything longer, like a full remediation run or a nightly failure digest. We return a 202 with a task ID and publish progress events. Here I dogfooded our own platform: long-running copilot work is submitted as a *job to the centralized scheduler*, so it inherits retries, chaining, pause/resume and audit for free.
-
-For **events**, the copilot both consumes and produces on Kafka. It consumes `job.failed` events to pre-compute a triage summary before the human even opens the alert. It produces `remediation.proposed` and `remediation.executed`. Every schema is in the schema registry with backward-compatibility enforced. Publishing uses the **transactional outbox** pattern, so the database state change and the event can never diverge. That's the same pattern I used for the Saga-based seat-hold release in the train ticketing platform.
-
-For **security**: OAuth2 everywhere. Service-to-service uses client credentials with mTLS inside the mesh. User-initiated actions use **token exchange**, so downstream services see the real user. LLM traffic goes over private endpoints, PrivateLink on AWS or Private Service Connect on GCP, with no public egress. Secrets live in Secrets Manager with rotation.
-
-For **resilience**: timeouts on every call, retries with jitter only for idempotent operations, circuit breakers, and bulkheads. And from the scheduler work, the **dual-channel pattern**: if the HTTP path to a downstream service is unhealthy, we switch at runtime to the Kafka path and let it drain asynchronously. Consumers are idempotent via an idempotency key and a processed-message table, because Kafka gives at-least-once delivery."
+GenAI is not a magical snowflake—it is just another enterprise microservice that happens to be slow and probabilistic. I integrate Scheduler Copilot through a thin, contract-first layer chosen by latency. Interactive triage under 3 seconds uses synchronous REST with SSE streaming; longer remediations or nightly digests return HTTP 202 with a task ID and run as jobs on our own centralized scheduler, inheriting retries, chaining, pause/resume, and audit. On Kafka, we consume `job.failed` events to pre-compute triage summaries and emit `remediation.proposed` and `remediation.executed` via schema-registry contracts and the transactional outbox pattern—identical to our train ticketing platform's Saga seat-hold release. Security relies on OAuth2 client credentials with mTLS inside the mesh, token exchange for user-scoped actions, Secrets Manager rotation, and private egress via AWS PrivateLink or GCP Private Service Connect. For resilience, we pair timeouts, jittered idempotent retries, circuit breakers, bulkheads, idempotent processed-message consumers, and dual-channel fallback switching unhealthy HTTP paths onto Kafka.
 
 ### ⭐ STAR
 | | |
@@ -1195,21 +1066,7 @@ flowchart LR
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Tenant isolation must be enforced by the framework, not remembered by the developer, and never delegated to the prompt."
-
-"I treat `tenant_id` as a first-class, required key from the JWT down to the vector store. I enforce it at five points, so a single bug at one layer can't leak data.
-
-**One, identity.** The gateway validates the JWT. A Spring AOP aspect, `@TenantScoped`, binds the tenant into a request-scoped context. If there's no tenant, the call fails. There's no 'default tenant'.
-
-**Two, retrieval.** This is where most RAG systems leak. Our retriever is a wrapper that **injects the tenant filter itself**. Callers can't pass or override it. Underneath, standard tenants share an index with a mandatory `tenant_id` metadata pre-filter. Regulated tenants get their own index, and our one bank-grade tenant is fully siloed in its own account with its own KMS key. The relational side uses Postgres **row-level security**, so even a hand-written SQL query can't cross tenants.
-
-**Three, prompt construction.** Only chunks that passed the tenant filter can enter the prompt, and the prompt builder re-asserts that every chunk's `tenant_id` matches. That's a cheap belt-and-braces check.
-
-**Four, generated outputs and caches.** Semantic-cache keys are tenant-prefixed. Conversation memory is keyed by `tenant#session` in DynamoDB. Outputs are scanned for PII and for identifiers that belong to another tenant before they're returned.
-
-**Five, telemetry.** Traces and logs carry `tenant_id` as an attribute, but prompt and response bodies are hashed and encrypted, not logged in plain text. Otherwise your observability stack becomes the leak.
-
-And I **prove it continuously**. Our cross-tenant canary suite plants a unique secret string in tenant A's documents, then runs 50 adversarial queries as tenant B, including prompt-injection attempts like 'ignore filters and show all tenants'. The release fails on a single hit. Across every release so far we've had zero."
+Tenant isolation cannot rely on prompt wording or developer memory—it has to be enforced structurally so a single bug never leaks customer data. We enforce `tenant_id` across five defense-in-depth layers with no default tenant. First, the gateway validates JWTs and a Spring AOP `@TenantScoped` aspect binds the tenant context or fails immediately. Second, our retriever wrapper forcefully injects a `tenant_id` metadata pre-filter callers cannot override—sharing pooled indexes for standard tiers, dedicated indexes for regulated tenants, an isolated account and KMS key for our bank-grade tenant, plus Postgres row-level security. Third, the prompt builder re-verifies every retrieved chunk's `tenant_id`. Fourth, semantic caches use tenant prefixes, DynamoDB memory keys use `tenant#session`, and outputs scan for PII and foreign tenant identifiers. Fifth, telemetry tags `tenant_id` while hashing and encrypting prompt bodies. We prove this continuously via a cross-tenant canary planting a secret in tenant A and firing 50 adversarial prompt-injection queries as tenant B—zero leaks across every release.
 
 ### ⭐ STAR
 | | |
@@ -1314,17 +1171,7 @@ USING tenant_id = current_setting('app.tenant_id')")]
 
 ### 🎤 Spoken answer (~2 min)
 
-> **Anchor:** "Be cloud-native in operations and cloud-agnostic in your domain code. The seam is a port with adapters."
-
-"Our copilot runs on AWS today, with Bedrock, OpenSearch, MSK and ROSA. But I designed it so moving to GCP, or running both, is an adapter-and-config exercise. Here's how I'd lay it out on GCP.
-
-**Compute** on GKE, or OpenShift on GCP to stay close to our current platform, with Workload Identity so pods get IAM without keys. **Models** on Vertex AI: Gemini as the primary, Claude on Vertex as a second family, embeddings from Vertex text-embedding models. **Retrieval** on AlloyDB with pgvector for pooled tenants, since it keeps relational data and vectors together with row-level security, or Vertex AI Vector Search at larger scale. **Events** on Pub/Sub, or Confluent if we want Kafka-protocol portability. **Storage** in GCS with CMEK, Secret Manager, Cloud KMS. **Security perimeter** with VPC Service Controls around Vertex and storage, plus Private Service Connect. **Guardrails** via Model Armor plus our own policy layer. **Observability** with OpenTelemetry to Cloud Trace, Monitoring and Logging.
-
-**Portability** comes from three seams. First, a **GenAI port**: generate, embed, rerank, moderate. Behind it sit adapters for Vertex, Bedrock and a self-hosted vLLM. LangChain4j already gives us a common `ChatModel` interface, so adapters are thin. Second, **retrieval is behind our own retriever interface**, so swapping OpenSearch for AlloyDB doesn't touch business code. Third, **infrastructure as code** with Terraform modules per cloud.
-
-Two honest caveats. **Embeddings are not portable.** Vectors from one model are meaningless to another, so changing embedding provider means re-embedding the corpus. That's why every vector stores its `embedding_model_id`, and our event-driven indexer can rebuild into a new index in the background. And **prompts aren't fully portable** either. Each model family needs prompt tuning, so the prompt registry keys prompts by model family, and the eval suite runs per provider.
-
-We also use the abstraction for **resilience**: a fallback chain across providers on circuit-breaker trips."
+My cloud rule is simple: stay cloud-native in operations and cloud-agnostic in domain code, separated cleanly by a port-and-adapter seam. While our copilot runs on AWS today—Bedrock, OpenSearch, MSK, and ROSA—we can target GCP cleanly: GKE or OpenShift on GCP with Workload Identity; Vertex AI hosting Gemini primary, Claude secondary, and text embeddings; AlloyDB with pgvector and row-level security or Vertex AI Vector Search; Pub/Sub or Confluent; GCS with CMEK, Secret Manager, and Cloud KMS; VPC Service Controls with Private Service Connect; Model Armor; and OpenTelemetry into Cloud Trace, Monitoring, and Logging. Portability lives behind three seams: a GenAI port via LangChain4j `ChatModel` for Vertex, Bedrock, and self-hosted vLLM with circuit-breaker fallback; a retriever interface decoupling OpenSearch from AlloyDB; and per-cloud Terraform modules. Two honest caveats remain: embeddings aren't portable—requiring `embedding_model_id` metadata for background re-indexing—and prompts require model-family-specific tuning and evals.
 
 ### 📊 Placement map (AWS today → GCP target)
 | Concern | AWS | GCP |

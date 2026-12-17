@@ -5,7 +5,7 @@
 
 ## 1. Multi-Tier Caching Topology
 
-A resilient distributed architecture deploys multi-tier caching at every layer of the request pipeline to maximize cache hit ratio ($> 99\%$) and insulate the database layer.
+Databases are built to be durable sources of truth, not high-speed shock absorbers for repetitive reads. A resilient distributed architecture deploys multi-tier caching at every layer of the request pipeline—from edge CDNs and in-process memory down to distributed clusters—to maximize cache hit ratio above 99% and insulate the database layer. The real architectural trade-off is staleness versus speed: every extra cache tier slashes tail latency and cloud database cost, while demanding disciplined TTLs, cache-aside invalidation, and stampede protection so users never act on stale financial or inventory state.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -181,9 +181,7 @@ flowchart LR
 
 ## 5. Production TypeScript Implementation: Bloom Filter
 
-A Bloom Filter is a space-efficient probabilistic data structure used to test whether an element is a member of a set:
-- If Bloom filter says **"False"**: The element is **guaranteed NOT in the set** (Zero DB read needed).
-- If Bloom filter says **"True"**: The element is **likely in the set** (Small false positive probability $p$).
+When bots hammer your API with millions of fake usernames to bypass your cache and flood your primary database, you are facing a classic cache penetration attack. A Bloom filter stops that cold in tiny memory. As a space-efficient probabilistic data structure, it tests whether an element is a member of a set over a compact bit array. If it answers False, the element is guaranteed not in the set, so zero database read is needed. If it answers True, the item is likely in the set within a small false-positive probability p. You trade minimal memory and rare false positives for total database protection.
 
 ```typescript
 import crypto from 'node:crypto';

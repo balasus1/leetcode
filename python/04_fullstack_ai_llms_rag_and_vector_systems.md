@@ -473,9 +473,12 @@ Action Input: {"order_id": "9901"}
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Need{"Adaptation Goal?"}
+    Need -->|"Fresh / Private Facts"| RAG["1. Hybrid RAG + ACLs"]
+    Need -->|"Style / Format / Tool Use"| SFT["2. LoRA / QLoRA SFT"]
+    Need -->|"Reasoning / Alignment"| RL["3. DPO / GRPO Preference Tuning"]
 ```
+
 
 ---
 

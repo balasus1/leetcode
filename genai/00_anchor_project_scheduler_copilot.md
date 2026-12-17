@@ -25,7 +25,7 @@
 
 ## 2. The GenAI layer: "Scheduler Copilot"
 
-Three capabilities, rolled out in this order (each phase was gated by evals):
+Here is how I frame an enterprise AI rollout for leadership: never ship a monolithic copilot on day one—earn production trust one evaluated capability at a time. For Scheduler Copilot, we deliberately sequenced three distinct capabilities in order rather than releasing everything at once. Crucially, each phase was strictly gated by evaluations before advancing to the next stage. That discipline lets teams prove reliability and control operational blast radius at every step.
 
 | Phase | Capability | Pattern | Autonomy |
 |---|---|---|---|

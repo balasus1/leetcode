@@ -5,7 +5,7 @@
 
 ## 1. Universal Scaling & Infrastructure Derivation Framework
 
-Before diving into individual systems, here is the exact 6-step derivation pipeline used in Staff/Principal FAANG system design interviews:
+Senior engineers guess infrastructure numbers; Principal Architects derive them systematically before writing a single line of code. In Staff and Principal FAANG system design interviews, back-of-the-envelope sizing proves your architecture can survive real production economics rather than looking pretty on a whiteboard. This exact 6-step derivation pipeline translates product requirements directly into QPS, compute, cache RAM, storage shards, and messaging partitions—giving both leadership and engineering a defensible capacity blueprint.
 
 ```
 +---------------------------------------------------------------------------------------------------------+
@@ -37,20 +37,12 @@ flowchart LR
 ## 2. Universal Derivation Formulas & Infrastructure Selection Rules
 
 ### 2.1 Traffic & QPS Conversion
-- **Seconds in a Day**: $24 \times 3600 = 86,400 \approx \mathbf{10^5 \text{ seconds}}$ (Mental Math Shortcut).
-- **Average QPS**:
-  $$\text{Average QPS} = \frac{\text{Total Daily Requests}}{10^5 \text{ seconds}}$$
-- **Peak QPS**:
-  $$\text{Peak QPS} = \text{Average QPS} \times \text{Peak Factor } (3\times \text{ to } 5\times)$$
+Traffic never arrives in a smooth, polite stream—it hits in waves. To size systems fast on a whiteboard, start with a clean mental math shortcut: a day has 24 times 3,600, or 86,400 seconds, which rounds cleanly to 10^5 seconds. Divide Total Daily Requests by 10^5 seconds to get your Average QPS. Because real users cluster around peak hours, always multiply Average QPS by a 3x to 5x Peak Factor to find Peak QPS. Architects size to Peak QPS because provisioning for averages guarantees outages the moment traffic surges.
 
 ---
 
 ### 2.2 Little's Law for Server Provisioning & Worker Threads
-- **Little's Law Formula**:
-  $$L = \lambda \times W$$
-  - $L$ = Number of concurrent requests in the system.
-  - $\lambda$ = Arrival rate (Peak QPS).
-  - $W$ = Average processing time / latency per request (in seconds).
+Most outages happen not when traffic doubles, but when a downstream dependency slows down and quietly fills every worker thread. Little's Law captures that exact relationship with a three-variable formula: L equals lambda times W. Here, lambda is your arrival rate in Peak QPS, W is average processing time or latency per request in seconds, and L is the number of concurrent requests inside the system. Architects rely on Little's Law to size server instances and thread pools—because if W triples, L triples immediately, even when traffic stays flat.
 
 #### Core Thread Pool Sizing Formula (Goetz Formula):
 $$\text{Optimal Threads per Server} = N_{\text{CPU}} \times U_{\text{CPU}} \times \left(1 + \frac{W}{C}\right)$$
@@ -65,39 +57,27 @@ $$\text{Instances / Pods Needed} = \frac{\text{Peak QPS} \times \text{Latency (s
 ---
 
 ### 2.3 Cache (Redis / Memcached) Sizing & Eviction Rules
-- **Pareto 80/20 Rule**: $20\%$ of the keys generate $80\%$ of all read traffic.
-- **Daily Cache Working Set**:
-  $$\text{Hot Cache Data} = (\text{Daily Unique Read Volume}) \times 20\%$$
-- **Redis RAM Multiplier**: Add $25\% - 30\%$ overhead for Redis data structure pointers, jemalloc fragmentation, and dict metadata:
-  $$\text{Actual Redis RAM} = \text{Hot Cache Data} \times 1.30$$
-- **Redis Node Sizing**: Standard rule is $\le 32\text{GB - } 64\text{GB}$ per Redis master instance (to prevent long RDB snapshot fork pauses).
-  $$\text{Redis Master Shards} = \left\lceil \frac{\text{Actual Redis RAM}}{32\text{ GB}} \right\rceil$$
+Caching is an economics problem disguised as a memory problem. Under the Pareto 80/20 rule, 20% of your keys generate 80% of all read traffic—so your Hot Cache Data working set equals 20% of Daily Unique Read Volume. Never buy RAM strictly for raw payload size, though: add a 25% to 30% overhead multiplier—1.30x—for Redis data structure pointers, jemalloc fragmentation, and dict metadata to find Actual Redis RAM. Finally, cap each Redis master instance at 32 GB to 64 GB to prevent long RDB snapshot fork pauses, and divide Actual Redis RAM by 32 GB, rounded up, to determine your Redis Master Shards.
 
 ---
 
 ### 2.4 Database Storage, IOPS & Shards Sizing
-- **Raw 5-Year Storage**:
-  $$\text{Raw Storage} = \text{Write QPS} \times \text{Payload Size (Bytes)} \times (86,400 \times 365 \times 5)$$
-- **Usable to Physical Storage Multiplier**:
-  $$\text{Total Disk Storage} = \text{Raw Storage} \times 1.25 (\text{Indexes}) \times 3 (\text{Replication Factor}) \times 1.30 (\text{Free Space Buffer})$$
-- **Database Sharding Count**:
-  $$\text{DB Shards Needed} = \max\left( \frac{\text{Total Storage}}{2\text{ TB per Shard}}, \frac{\text{Peak Write IOPS}}{20,000 \text{ IOPS per Shard}} \right)$$
+Storage estimates routinely fail in production because teams size for raw payload bytes and forget the hidden multipliers. First, compute Raw 5-Year Storage by multiplying Write QPS by Payload Size in bytes and by 86,400 times 365 times 5 seconds. Next, calculate Total Disk Storage by multiplying that raw figure by 1.25 for indexes, by a Replication Factor of 3 for durability, and by 1.30 for a safe free space buffer. Finally, determine DB Shards Needed by taking the maximum of Total Storage divided by 2 TB per shard or Peak Write IOPS divided by 20,000 IOPS per shard—ensuring you never run out of either disk capacity or write throughput.
 
 ---
 
 ### 2.5 Messaging Systems (Kafka / Event Streaming) Sizing
-- **Kafka Partitions Formula**:
-  $$\text{Partitions Needed} = \max\left( \frac{\text{Producer Throughput (MB/s)}}{P_{\text{max}} (10\text{ MB/s})}, \frac{\text{Consumer Target Throughput (MB/s)}}{C_{\text{max}} (5\text{ MB/s})} \right)$$
-- **Consumer Group Sizing**: 1 Consumer Group per distinct business domain.
-- **Consumer Pods**: Exactly 1 Consumer Thread per Partition (extra threads within the same consumer group remain idle).
+Adding more Kubernetes pods to a sluggish Kafka consumer group often leaves half your fleet sitting completely idle. Why? Because Kafka enforces a hard concurrency rule: you get at most one Consumer Thread per Partition, and any extra threads inside the same consumer group simply sit idle. To size Partitions Needed, take the maximum of Producer Throughput in MB/s divided by P_max at 10 MB/s, or Consumer Target Throughput in MB/s divided by C_max at 5 MB/s. Then allocate exactly one Consumer Group per distinct business domain so teams scale and replay independently without stepping on each other.
 
 #### Visual Architecture / Flow
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
+    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
+    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
 ```
+
 
 ---
 

@@ -42,7 +42,7 @@ flowchart TD
 
 ## 2. Storage Engine Internals: B+Tree vs LSM-Tree vs WAL
 
-The underlying storage engine dictates whether a database is optimized for **blazing reads** (B+Trees) or **massive sequential write throughput** (LSM-Trees).
+Most database debates focus on SQL versus NoSQL, when the real performance destiny is decided one layer deeper inside the storage engine. Whether your system delivers blazing reads or massive sequential write throughput comes down to B+Trees versus LSM-Trees, both anchored by an append-only Write-Ahead Log (WAL) for crash durability. B+Trees update fixed pages in place, giving predictable, ultra-fast point lookups and range scans, though random disk writes create amplification. LSM-Trees buffer writes in memory and flush them sequentially to immutable disk segments, trading background compaction CPU and multi-file read amplification for extraordinary ingestion speed on write-heavy workloads.
 
 ```
 +---------------------------------------------------------------------------------------------------+
@@ -129,7 +129,7 @@ flowchart LR
 
 ## 4. Partitioning & Sharding Strategies
 
-When database size exceeds a single machine's storage capacity or write IOPS, data must be partitioned across $N$ physical database nodes.
+Vertical scaling buys you simplicity until the day your dataset outgrows a single machine's storage capacity or saturates its write IOPS. At that inflection point, you have no choice but to partition and shard data across N physical database nodes. Here is how I frame this for leadership: sharding unlocks near-infinite scale, but it permanently taxes cross-shard joins, distributed transactions, and operational rebalancing. Choosing hash partitioning maximizes write spread at the expense of range queries, whereas range partitioning keeps ordered scans fast while risking hot spots. Pick your shard key carefully—changing it in production is like swapping an airplane's engines mid-flight.
 
 ```
 +---------------------------------------------------------------------------------------------------+

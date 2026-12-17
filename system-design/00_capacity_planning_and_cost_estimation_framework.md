@@ -5,7 +5,7 @@
 
 ## 1. Executive Philosophy: How to Lead Capacity Planning in Interviews
 
-When evaluating staff and principal engineering candidates, interviewers do not look for memorized numbers; they look for **systematic thought process, dimensional analysis, sanity-checking instincts, and production intuition**.
+Most candidates treat capacity planning like a trivia quiz—in reality, principal interviewers are testing your engineering instincts, not your memory. Nobody expects memorized hardware specs; what separates staff and principal architects is a systematic thought process, clean dimensional analysis, sharp sanity-checking instincts when numbers look off by an order of magnitude, and production intuition about where real-world bottlenecks actually emerge under load.
 
 ```
 +--------------------------------------------------------------------------------------------------+
@@ -124,7 +124,7 @@ flowchart LR
 
 ## 4. Scaling Complex System Archetypes
 
-Scaling differs drastically depending on whether the system is **High-Contention Checkout**, **Search-to-Booking Asymmetry**, or **High-Throughput Ingestion**.
+The biggest mistake in distributed scaling is applying one generic architecture to wildly different traffic shapes. Scaling strategy changes fundamentally across three archetypes: High-Contention Checkout, where pessimistic or optimistic concurrency bottlenecks hot rows; Search-to-Booking Asymmetry, where massive read fan-out dwarfs rare writes; and High-Throughput Ingestion, where write amplification, buffering, and backpressure dominate. Identifying the archetype first prevents over-engineering the wrong layer.
 
 ---
 
@@ -297,7 +297,7 @@ flowchart LR
 
 ## 6. Circuit Breakers, Fault Tolerance & Error Processing
 
-Distributed systems must be designed for **graceful degradation** under partial failure.
+In distributed systems, binary up-or-down thinking is a liability—partial failure is the normal operating state at scale. Because downstream dependencies will inevitably slow down or shed load, you must architect every service boundary for graceful degradation. Using timeouts, circuit breakers, and fallback paths ensures a brownout in one non-critical component degrades user experience gently instead of cascading into a platform-wide outage.
 
 ```
 +-----------------------------------------------------------------------------------------------------+
@@ -323,9 +323,7 @@ Distributed systems must be designed for **graceful degradation** under partial 
 ```
 
 ### 6.1 Retry with Exponential Backoff + Full Jitter
-Never retry immediately in a tight loop (which causes a self-inflicted DDoS retry storm).
-
-$$\text{Sleep Time} = \text{random}(0, \min(\text{Max\_Sleep}, \text{Base\_Sleep} \times 2^{\text{attempt}}))$$
+When a service flickers, retrying immediately in a tight loop is the fastest way to turn a brief hiccup into a self-inflicted DDoS retry storm. Every client wakes up in lockstep and hammers the struggling dependency together. The clean fix is exponential backoff with full jitter: your sleep time picks a random duration between zero and the cap of Max_Sleep or Base_Sleep multiplied by two to the power of the attempt, spreading recovery traffic smoothly.
 
 ```java
 public class ResilientRetry {
@@ -340,11 +338,7 @@ public class ResilientRetry {
 ```
 
 ### 6.2 Dead Letter Queues (DLQ) & Poison Pills
-When a consumer encounters a malformed payload (poison pill) or unrecoverable business error:
-1. **Immediate Retry (3x)** with exponential backoff.
-2. If all retries fail, publish message to a **Dead Letter Queue (DLQ)** along with error headers (`x-exception-message`, `x-original-topic`, `x-retry-count`).
-3. Ack the original queue so the pipeline is not blocked.
-4. Alerts trigger on DLQ depth $> 0$; engineers inspect and replay messages via a DLQ Redrive worker once bug is fixed.
+One bad message shouldn't hold an entire event pipeline hostage—that is why every consumer needs a structured poison-pill escape hatch. When a consumer hits a malformed payload or unrecoverable business error, it first tries an immediate 3x retry with exponential backoff. If all retries fail, it publishes the message to a Dead Letter Queue—attaching error headers like x-exception-message, x-original-topic, and x-retry-count—and acknowledges the original queue so healthy traffic keeps flowing. Alerts fire whenever DLQ depth rises above zero, letting engineers inspect the fault and replay safely via a DLQ Redrive worker.
 
 #### Visual Architecture / Flow
 
@@ -361,7 +355,7 @@ stateDiagram-v2
 
 ## 7. Leader Election, Consensus & Distributed Coordination
 
-When multiple microservice instances need to coordinate single-leader tasks (e.g., cron jobs, shard leaders, ID range allocators):
+Running stateless replicas is easy until two instances try to run the same exclusive job at the exact same millisecond. Whenever multiple microservice instances must coordinate single-leader tasks—such as cron jobs, shard leaders, or ID range allocators—you need explicit distributed coordination and leader election so exactly one node holds the lease at a time, eliminating split-brain execution without sacrificing automatic failover.
 
 ```
 +-----------------------------------------------------------------------------------------------------+

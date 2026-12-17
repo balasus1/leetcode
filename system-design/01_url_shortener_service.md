@@ -10,20 +10,10 @@
 When communicating in high-level architectural reviews and staff/principal interviews, precision in terminology and metric definition is vital:
 
 ### 1.1 Understanding Percentiles (P50, P90, P95, P99, P99.9) & The Flaw of Averages
-- **Why "Average (Mean) Latency" is a Trap**: 
-  Average latency hides extreme tail outliers. For example, if $99$ requests take $2\text{ ms}$ and $1$ request encounters a stop-the-world JVM Garbage Collection pause taking $2000\text{ ms}$, the average is:
-  $$\text{Average Latency} = \frac{(99 \times 2\text{ ms}) + 2000\text{ ms}}{100} = 21.98\text{ ms}$$
-  While the dashboard shows a seemingly healthy $\approx 22\text{ ms}$ average, $1$ out of every $100$ users experienced an unacceptable $2\text{-second}$ freeze.
-- **P50 (Median)**: $50\%$ of user requests are served within this time. Represents the experience of the typical user.
-- **P90**: $90\%$ of requests are faster than this duration ($1$ in $10$ requests is slower).
-- **P95**: $95\%$ of requests are faster than this duration ($1$ in $20$ requests is slower). Common service-level objective (SLO) threshold for customer-facing web tiers.
-- **P99**: $99\%$ of requests are faster than this duration ($1$ in $100$ requests is slower). The gold standard SLA metric in modern low-latency distributed systems.
-- **P99.9 (Three Nines Tail)**: $99.9\%$ of requests are faster than this duration ($1$ in $1000$ is slower). At scale (e.g., $100,000\text{ QPS}$), a P99.9 latency affects $100\text{ requests every single second}$.
+Average latency is the single most misleading metric on an engineering dashboard—it hides tail pain behind comfortable math. Suppose 99 requests finish in 2 milliseconds while just 1 request hits a 2000-millisecond stop-the-world JVM Garbage Collection pause. Your average reads 21.98 milliseconds—roughly 22 milliseconds—looking completely healthy while 1 in every 100 users suffers a jarring 2-second freeze. That is why architects track percentiles instead. P50, the median, captures the typical user experience. P90 and P95 show where 1 in 10 or 1 in 20 requests lag, with P95 commonly anchoring customer-facing web SLOs. P99—where 1 in 100 is slower—is the gold-standard SLA in low-latency distributed systems. And P99.9, our three-nines tail where 1 in 1000 slows down, matters enormously at scale: at 100,000 QPS, P99.9 hits 100 requests every single second.
 
 ### 1.2 Cascading Tail Latency in Microservices Fan-Out
-When a user request fans out to $N$ independent downstream microservices or database shards in parallel, the probability that the composite user request experiences a tail latency is:
-$$\text{Probability of slow user response} = 1 - (1 - p)^N$$
-Where $p$ is the probability of an individual microservice being slow (e.g., $p = 0.01$ for P99):
+The real bottleneck in microservices isn't any single service's tail latency—it's the compounding probability when one user click fans out. When a request hits N independent downstream services or database shards in parallel, the whole response waits on the slowest leg. The probability of a slow composite response becomes 1 minus (1 minus p) to the power N, where p is an individual service's slowdown odds—say 0.01 at P99—turning rare 1% blips into frequent user-facing lag.
 
 | Downstream Services ($N$) | Risk of Composite User Request Hitting P99 Slowness |
 | :--- | :--- |
@@ -62,24 +52,13 @@ flowchart LR
 ## 2. Requirements & System Scope
 
 ### 2.1 Functional Requirements
-1. **Shorten URL**: Given a long URL (e.g., `https://example.com/articles/2026/09/distributed-systems-at-scale`), generate a unique, highly compact alias (e.g., `https://sho.rt/aZ9k1Q`).
-2. **Redirection**: When accessing `https://sho.rt/{alias}`, redirect the user to the original long URL with sub-10ms latency at the cache layer.
-3. **Custom Vanity URLs**: Support optional custom aliases (e.g., `https://sho.rt/system-design`) up to 16 alphanumeric characters.
-4. **Link Expiration / TTL**: Allow users to define an optional expiration time (default: 5 years; custom: 1 hour to 10 years).
-5. **Basic Analytics**: Track redirect click counts, referrer headers, client geolocation, and user-agent asynchronously.
+A URL shortener looks deceptively simple on a whiteboard, yet five crisp functional requirements set the boundaries for every trade-off downstream. First, shorten any long URL like https://example.com/articles/2026/09/distributed-systems-at-scale into a compact unique alias such as https://sho.rt/aZ9k1Q. Second, redirect hits on https://sho.rt/{alias} with sub-10-millisecond latency at the cache layer. Third, support optional custom vanity URLs like https://sho.rt/system-design up to 16 alphanumeric characters. Fourth, enforce optional link expiration TTLs—defaulting to 5 years, configurable from 1 hour to 10 years. Fifth, capture basic click analytics, referrers, geolocation, and user-agent asynchronously.
 
 ### 2.2 Non-Functional Requirements & Latency Budgets (SLA / SLO)
-1. **High Availability ($99.999\%$ / Five Nines)**: $\le 5.26\text{ minutes}$ of downtime per year. Read redirects must never fail.
-2. **Latency Budget**:
-   - **Read / Redirect Path**: $\text{P50} < 3\text{ ms}$, $\text{P95} < 8\text{ ms}$, $\text{P99} < 15\text{ ms}$ (via Edge CDN / Local Redis).
-   - **Write / Creation Path**: $\text{P50} < 20\text{ ms}$, $\text{P95} < 50\text{ ms}$, $\text{P99} < 100\text{ ms}$.
-3. **Read-Heavy Workload**: Read-to-write ratio is typically skewed ($\ge 10:1$).
-4. **Data Durability & Consistency**: Zero data loss for generated mappings. Read-after-write strong consistency for newly created aliases.
-5. **Security & Abuse Prevention**: Token-bucket rate limiting per IP, phishing URL scanning, and ID obfuscation to prevent sequential link enumeration.
+For a link shortener, non-functional budgets drive the entire architecture—because a broken redirect breaks the internet's trust. We target five-nines availability—99.999%, or at most 5.26 minutes of downtime per year—ensuring reads never fail. Our latency budgets split sharply: on the read redirect path, Edge CDN and local Redis must deliver P50 under 3 milliseconds, P95 under 8, and P99 under 15; on writes, P50 sits under 20 milliseconds, P95 under 50, and P99 under 100. Because the workload is heavily read-skewed at 10-to-1 or higher, we pair zero-data-loss durability with strong read-after-write consistency for brand-new aliases, protected by per-IP token-bucket rate limiting, phishing scans, and ID obfuscation against sequential enumeration.
 
 ### 2.3 Out of Scope
-- Full enterprise multi-tenant RBAC platform (user teams, SSO, billing).
-- Complex real-time BI dashboard analytics (deferred to asynchronous OLAP data warehouse / ClickHouse pipeline).
+Great system design isn't just what you build—it's what you explicitly defer so the core architecture stays razor-sharp. For this URL shortener scope, we deliberately leave out a full enterprise multi-tenant RBAC platform—no user teams, SSO, or billing—and defer complex real-time BI dashboard analytics to an asynchronous OLAP data warehouse pipeline powered by ClickHouse, keeping the hot redirect path completely unencumbered.
 
 #### Visual Architecture / Flow
 
@@ -93,14 +72,10 @@ flowchart LR
 
 ## 3. Back-of-the-Envelope Calculations & Capacity Planning
 
-*(Referencing mathematical formulas from `00_capacity_planning_and_cost_estimation_framework.md`)*
+Before we draw a single service box, we anchor our architecture in hard math. Drawing directly on the mathematical formulas from `00_capacity_planning_and_cost_estimation_framework.md`, capacity planning turns guesswork into budgetable engineering. Here is how I frame this for leadership: sizing storage, bandwidth, and compute upfront prevents both over-provisioning cloud spend on day one and catastrophic saturation at peak load. These baseline equations tell us whether a single node suffices or sharding is mandatory.
 
 ### 3.1 Baseline Assumptions
-- **Baseline Write Traffic**: $1\text{ Million (1,000,000)}$ new URL shortening requests per month.
-- **Read-to-Write Ratio**: $10:1$ (10 reads for every 1 write).
-- **Retention Period**: $5\text{ Years}$ (with 10-year projection).
-- **URL Character Set**: Base62 (`[0-9, a-z, A-Z]`), 62 distinct characters.
-- **Peak-to-Average Multiplier**: $3\times$.
+Every reliable capacity model starts with explicit traffic assumptions that both product and infrastructure sign off on. We design for 1 million (1,000,000) new URL shortening write requests per month, paired with a 10:1 read-to-write ratio—meaning ten reads for every single write. We commit to a 5-year retention period with a 10-year projection, encode short codes using Base62 across 62 distinct characters (digits 0 to 9, lowercase a to z, and uppercase A to Z), and size our fleet for a 3x peak-to-average traffic multiplier.
 
 ```text
 ================================================================================
@@ -243,7 +218,7 @@ flowchart LR
 
 ## 4. Architectural Alternatives Deep-Dive (Trade-offs & Blast Radius)
 
-This section systematically breaks down every architectural decision point, comparing competing approaches, outlining their Pros & Cons, explaining **Why NOT to choose them**, and evaluating their **consequences and failure impact**.
+Great architecture is never about chasing the trendiest tool—it is about knowing exactly what breaks when you pick one option over another. In this deep-dive, we systematically evaluate every major design decision side by side, weighing concrete pros and cons. More importantly, we make explicit why we reject competing alternatives and map out their operational consequences and failure impact, so leadership sees both the upside and the blast radius before committing.
 
 ---
 

@@ -15,7 +15,7 @@
 ## §1. GoF patterns, each tied to a real use
 
 ### P1. Strategy ✅
-🎤 "A family of interchangeable algorithms behind one interface, chosen at runtime. In the scheduler, the **channel selection**: a `DispatchStrategy` with `RestDispatch` and `KafkaDispatch`, chosen based on the circuit-breaker state. Also job-type executors (fire-and-forget, recurring, chained). It removes `if/else` chains, and each strategy is testable alone."
+🎤 "Think of a GPS app: your destination never changes, but it swaps highway for side streets in real time when traffic backs up. Strategy wraps a family of **interchangeable algorithms** behind one interface, selected at runtime. In the scheduler, channel selection uses a `DispatchStrategy` with `RestDispatch` and `KafkaDispatch`, switching automatically based on **circuit-breaker state**, alongside separate executors for fire-and-forget, recurring, and chained jobs. Architects choose it to eliminate brittle `if/else` chains and keep every strategy cleanly testable in isolation."
 
 ```java
 public interface DispatchStrategy { DispatchResult dispatch(JobCommand cmd); }
@@ -55,7 +55,7 @@ classDiagram
 ```
 
 ### P2. State ✅
-🎤 "An object's behaviour changes with its internal state. **Job lifecycle** (SCHEDULED, RUNNING, PAUSED, STOPPED, DELETED) and **booking lifecycle** (PENDING, CONFIRMED, FAILED, EXPIRED). I implement it as an enum with an allowed-transition map, so invalid transitions (resume a DELETED job) fail with a 409. With sealed types and pattern matching, the compiler checks that every case is handled."
+🎤 "A traffic light never jumps straight from green to flashing red—strict rules govern every step. The State pattern lets an object change behaviour based on its **internal state**, which I use for both **job lifecycles** (`SCHEDULED`, `RUNNING`, `PAUSED`, `STOPPED`, `DELETED`) and **booking lifecycles** (`PENDING`, `CONFIRMED`, `FAILED`, `EXPIRED`). I model states as an enum with an allowed-transition map so illegal moves—like resuming a `DELETED` job—fail cleanly with a `409`. Paired with sealed types and pattern matching, the compiler verifies every case is handled."
 
 ```java
 public enum JobState {
@@ -83,7 +83,7 @@ flowchart LR
 ```
 
 ### P3. Template Method ✅
-🎤 "A base class defines the algorithm skeleton, and subclasses fill in steps. The **job execution lifecycle**: `before()` (lock and mark RUNNING), `execute()` (job-specific), `after()` (record result, audit, emit event), `onError()`. Every job type gets consistent auditing and metrics. In modern Spring I often prefer composition (a `JobExecutor` plus hooks) over inheritance, but it's the same idea."
+🎤 "Every commercial flight follows the same pre-flight checklist and landing protocol, no matter where the plane is headed. Template Method puts the **algorithm skeleton** in a base class while subclasses supply the specific steps. In our **job execution lifecycle**, `before()` locks the job and marks it `RUNNING`, `execute()` runs job-specific logic, and `after()` and `onError()` handle results, auditing, metrics, and events consistently. In modern Spring, I often prefer composition—a `JobExecutor` with hooks—over inheritance, giving the same safety without rigid class hierarchies."
 
 #### Visual Architecture / Flow
 
@@ -94,7 +94,7 @@ flowchart LR
 ```
 
 ### P4. Factory / Abstract Factory ✅
-🎤 "Encapsulate object creation. In **getConsenso**, stub generation for Java, TypeScript, Go and Kotlin: a `StubGeneratorFactory` returns the right generator for a language, and each family of generators produces consistent client, server and model artifacts (Abstract Factory). New languages plug in without touching callers. In Spring, a map of beans keyed by type (`Map<String, StubGenerator>`) is an idiomatic factory."
+🎤 "When you furnish a dining room, you order a coordinated collection rather than sourcing matching chair legs and screws yourself. Factories **encapsulate object creation**, and in **getConsenso**, a `StubGeneratorFactory` generates stubs for Java, TypeScript, Go, and Kotlin—each **Abstract Factory family** producing matching client, server, and model artifacts. New languages plug in cleanly without touching callers. In Spring, injecting a `Map<String, StubGenerator>` of beans keyed by type gives you an idiomatic factory with zero boilerplate."
 
 #### Visual Architecture / Flow
 
@@ -116,7 +116,7 @@ classDiagram
 ```
 
 ### P5. Adapter ✅
-🎤 "Convert one interface into another clients expect. **Payment gateway adapters** behind `PaymentPort`; the **Factiva adapter** in the AML platform; LLM provider adapters (Bedrock, Vertex, vLLM) behind a `GenAiPort`. It's the code-level face of the anti-corruption layer."
+🎤 "When you travel abroad, you don't rewire your laptop—you slip a travel adapter between your plug and the foreign socket. The Adapter pattern **translates one interface** into the contract your domain actually expects. I use it for payment gateways behind `PaymentPort`, the **Factiva adapter** in our AML platform, and LLM providers like `Bedrock`, `Vertex`, and `vLLM` behind `GenAiPort`. In architecture terms, it is the code-level face of an **anti-corruption layer**, shielding your core from vendor churn."
 
 #### Visual Architecture / Flow
 
@@ -138,7 +138,7 @@ classDiagram
 ```
 
 ### P6. Decorator ✅
-🎤 "Add behaviour by wrapping without changing the class. **Resilience4j decorators**: `Decorators.ofSupplier(call).withCircuitBreaker(cb).withRetry(retry).withBulkhead(bh)`. Also caching or metrics wrappers around repositories and clients. Java I/O streams are the classic example."
+🎤 "Think of dressing for winter: you layer a sweater and coat over your shirt without ever cutting or resewing the shirt. Decorator **adds behaviour by wrapping** an object while keeping its interface intact—just like classic Java I/O streams. In production, I rely on **Resilience4j decorators**: `Decorators.ofSupplier(call).withCircuitBreaker(cb).withRetry(retry).withBulkhead(bh)`, as well as caching and metrics wrappers around clients and repositories. You gain composable cross-cutting resilience without bloating core business code."
 
 #### Visual Architecture / Flow
 
@@ -151,7 +151,7 @@ flowchart LR
 ```
 
 ### P7. Proxy ✅
-🎤 "A stand-in controlling access to an object. **Spring AOP** is proxy-based: `@Transactional`, `@Cacheable`, security, and my custom tenant and audit aspects work through JDK or CGLIB proxies. Also lazy-loading proxies in Hibernate, and client-side stubs. Knowing it's a proxy explains the self-invocation pitfall."
+🎤 "Think of an executive assistant answering a CEO's line—screening callers, logging the meeting, and passing the call through only when appropriate. A Proxy **controls access** behind the same interface. In **Spring AOP**, `@Transactional`, `@Cacheable`, security, and my custom tenant and audit aspects all run on JDK or CGLIB proxies, alongside Hibernate lazy-loading proxies and client-side stubs. Understanding that it's a proxy immediately explains the classic **self-invocation pitfall** when a class calls its own methods."
 
 #### Visual Architecture / Flow
 
@@ -164,7 +164,7 @@ flowchart LR
 ```
 
 ### P8. Chain of Responsibility ✅
-🎤 "Pass a request along a chain of handlers. The **Spring Security filter chain**; servlet filters; and in getConsenso the **contract validation pipeline**: parse → lint rules → breaking-change check → security rules → reviewer policy, where each handler can stop the chain or annotate results. The AI governance sidecar uses an ordered chain of governance steps too."
+🎤 "Think of airport security: passport check, bag scan, boarding pass—any checkpoint can inspect your ticket or stop you before the gate. Chain of Responsibility passes a request along an **ordered handler pipeline**, like servlet filters or the **Spring Security filter chain**. In **getConsenso**, our contract validation pipeline runs parse, lint rules, breaking-change checks, security rules, and reviewer policy in sequence, letting each step annotate or halt execution—the same ordered chain our AI governance sidecar uses."
 
 #### Visual Architecture / Flow
 
@@ -186,7 +186,7 @@ classDiagram
 ```
 
 ### P9. Observer / Publish-Subscribe ✅
-🎤 "Notify dependants of changes. In-process, Spring `ApplicationEventPublisher` and `@TransactionalEventListener`. Across services, Kafka topics (BookingConfirmed → Invoicing, Notifications), and Redis pub/sub for cache invalidation across pods in the scheduler."
+🎤 "When a newspaper publishes an edition, subscribers receive it automatically without the newsroom knocking on every door one by one. **Observer and Pub-Sub** decouple emitters from dependants reacting to state changes. In-process, I use Spring's `ApplicationEventPublisher` with `@TransactionalEventListener` so side effects wait for commit. Across services, `Kafka` topics fan out `BookingConfirmed` events to Invoicing and Notifications, while `Redis` pub/sub handles **cache invalidation across pods** in the scheduler without tight coupling."
 
 #### Visual Architecture / Flow
 
@@ -208,7 +208,7 @@ classDiagram
 ```
 
 ### P10. Builder
-🎤 "Construct complex objects step by step, with readable, immutable results: request objects, test data builders, `ProblemDetail`, AWS SDK requests, Lombok's `@Builder` or record builders. It avoids telescoping constructors."
+🎤 "Ordering a custom burger happens step by step—bun, patty, toppings—instead of shouting seven boolean flags in one breath. The Builder pattern constructs **complex immutable objects** cleanly, avoiding unreadable telescoping constructors. I use it across request objects, test data builders, `ProblemDetail`, and AWS SDK requests, typically via Lombok's `@Builder` or Java **record builders**. The trade-off is slight boilerplate in exchange for self-documenting call sites where optional fields stay crystal clear."
 
 #### Visual Architecture / Flow
 
@@ -219,7 +219,7 @@ flowchart LR
 ```
 
 ### P11. Command ✅
-🎤 "Encapsulate a request as an object. **Scheduler job commands** (`TriggerJob`, `PauseJob`) are serialized to Kafka, queued, retried, audited and replayed. That's command plus message. Also undo and redo, and CQRS commands."
+🎤 "Think of a restaurant order ticket: once a waiter writes your order on paper, it stops being a fleeting conversation and becomes an object the kitchen can queue, prioritize, or replay if a dish burns. That is the **Command pattern**—turning a request into a self-contained object. In our centralized job scheduler, **scheduler job commands** like `TriggerJob` and `PauseJob` are serialized onto Kafka so they can be queued, retried, audited, and replayed. The trade-off is a little extra class boilerplate in exchange for decoupling the caller from execution—powering undo and redo, durable messaging, and **CQRS commands**."
 
 #### Visual Architecture / Flow
 
@@ -230,7 +230,7 @@ flowchart LR
 ```
 
 ### P12. Singleton (and why to be careful)
-🎤 "One instance per JVM. In Spring, beans are singletons by default, managed by the container, which is the right way. Avoid hand-rolled static singletons: hidden global state, hard to test, and classloader issues. If needed, use an enum singleton or the holder idiom. Remember Spring singletons must be stateless or thread-safe."
+🎤 "Imagine a single air-traffic control tower at an airport—everyone shares one source of truth, which works great until someone sets up a rogue radio tower in a shed. A **Singleton** guarantees one instance per JVM. In Spring, beans are container-managed singletons by default, which is the right way. I avoid hand-rolled static singletons because they create **hidden global state**, complicate testing, and trigger classloader issues. If you truly need one outside Spring, use an enum singleton or the holder idiom—and always keep **Spring singletons stateless or thread-safe**."
 
 #### Visual Architecture / Flow
 
@@ -252,7 +252,7 @@ classDiagram
 ```
 
 ### P13. Facade ✅
-🎤 "A simplified interface over a complex subsystem. The **booking façade API** hides inventory, pricing and payment orchestration from the front end, and the **strangler façade** in modernizations routes to legacy or new implementations transparently."
+🎤 "When you press a car's start button, you don't coordinate the fuel pump, starter motor, and ignition yourself—you use one clean entry point. That is the **Facade pattern**: placing a simplified interface over a complex subsystem. On our ticketing platform, the **booking façade API** shielded the front end from inventory, pricing, and payment orchestration. In modernization work, a **strangler façade** transparently routes traffic between legacy and new implementations. The trade-off is keeping that façade disciplined so it doesn't quietly grow into a bloated god service."
 
 #### Visual Architecture / Flow
 
@@ -274,7 +274,7 @@ sequenceDiagram
 ```
 
 ### P14. Specification / Repository
-🎤 "**Repository** abstracts persistence behind collection-like interfaces (Spring Data). **Specification** composes query criteria as reusable predicates (`JpaSpecificationExecutor`), useful for complex filters in the admin console (status AND team AND date range) without combinatorial query methods."
+🎤 "Think of a library desk paired with a custom search filter: you want to browse records like a clean collection, yet combine filters dynamically. **Repository** in Spring Data abstracts persistence behind collection-like interfaces. **Specification**, via `JpaSpecificationExecutor`, turns query criteria into reusable, composable predicates. When an admin console needs complex filter combinations—status AND team AND date range—you avoid an explosion of combinatorial query methods. The trade-off is slightly more criteria indirection, which pays off the moment user-driven filter combinations start multiplying."
 
 #### Visual Architecture / Flow
 
@@ -361,22 +361,27 @@ What I learned is to question whether a requirement is really 'synchronous' befo
 ## §4. Leadership & behavioural (STAR, 1–2 min each)
 
 ### L1. Tell me about yourself (90 s) ✅
-🎤 "I'm a Technical Architect with 16+ years in IT, including about 10 years of hands-on full-stack delivery on Java, Spring Boot and React, and more than 8 years at Bahwan CyberTek in architecture roles. I design secure, scalable enterprise systems on-prem and in the cloud: contract-first REST APIs, event-driven microservices on Kafka, resilience patterns and observability, while staying hands-on in code and reviews.
+🎤 "I bridge two worlds that rarely meet: **boardroom architecture and production code**. Over 16+ years in IT—including about 10 years of hands-on Java, Spring Boot, and React delivery and over 8 years at Bahwan CyberTek in architecture roles—I've built secure, scalable on-prem and cloud platforms using contract-first REST APIs, Kafka event-driven microservices, resilience patterns, and observability, while staying hands-on in code and reviews.
 
-Three examples. A **train ticketing platform** serving about a million users a day, where I designed the passenger flow and moved booking to an event-driven Saga on Kafka, eliminating double-bookings and cutting checkout P99 from 4.2 seconds to 240 milliseconds. A **centralized job scheduler** on OpenShift with circuit breakers and dual-channel failover, which cut state-transition P99 from 680 to 210 milliseconds. And earlier, at Genpact for Morgan Stanley, an ingestion engine sustaining 7,000 interactions per second with a 4× batch-write improvement.
+Three highlights: on a **train ticketing platform** serving about 1 million users a day, I designed the passenger flow and moved booking to a Kafka Saga—eliminating double-bookings and cutting checkout P99 from 4.2 seconds to 240 milliseconds. On OpenShift, my **centralized job scheduler** used circuit breakers and dual-channel failover to cut state-transition P99 from 680 to 210 milliseconds. Earlier at Genpact for Morgan Stanley, an ingestion engine sustained 7,000 interactions per second with a 4x batch-write improvement.
 
-I also build products: **getConsenso**, a contract-first API governance SaaS with 850 users, plus a production RAG agent and ZeroMem, an open-source agent-memory MCP server. Most recently I've focused on taking GenAI from POC to production with evals, guardrails and governance. That combination of hands-on Java architecture and production AI is why this Solution Architect role at EPAM fits well."
+I also built **getConsenso** (API governance SaaS, 850 users), a production RAG agent, and ZeroMem, an open-source agent-memory MCP server—taking GenAI from POC to production with **evals, guardrails, and governance**. That blend fits EPAM's Solution Architect role."
 
 #### Visual Architecture / Flow
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
+    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
 ```
 
+
 ### L2. Mentoring a senior developer into an architect role ✅🟡
-🎤 (~1.5 min) "**S**: A strong senior developer on the scheduler team wanted to grow into architecture but had never owned cross-team decisions. **T**: Develop them without slowing delivery. **A**: I gave them ownership of the chained-jobs design. They wrote the ADR, ran the design review, and presented trade-offs to the stakeholders. I coached beforehand with questions ('what happens if a pod dies mid-chain?'), reviewed their drafts, and backed them in the meeting rather than taking over. I paired with them on one hard problem (lock contention) so they saw the diagnosis method. **R**: Within two quarters they led design reviews independently, and their chained-jobs design shipped. The team's dependency on me for decisions dropped, which is how I measure mentoring success."
+🎤 (~1.5 min) "The fastest way to stunt a future architect is to step in front of the microphone for them. On the scheduler team, a strong senior developer wanted to grow into architecture, yet had never owned a cross-team decision—and we couldn't afford to slow delivery.
+
+I handed them full ownership of our **chained-jobs design**. They authored the ADR, ran the design review, and presented trade-offs to stakeholders. Beforehand, I coached with pointed questions—like what happens if a pod dies mid-chain—reviewed their drafts, and paired on one tough **lock-contention** problem so they learned our diagnostic method. In the meeting, I backed them rather than taking over.
+
+Within two quarters, the chained-jobs design shipped and they were leading design reviews independently. The team's dependency on me for decisions dropped—and that is how I **measure mentoring success**."
 
 #### Visual Architecture / Flow
 
@@ -388,7 +393,11 @@ flowchart LR
 ```
 
 ### L3. Disagreement with a stakeholder or client ✅
-🎤 (~1.5 min) "**S**: In ticketing, a stakeholder pushed for wrapping inventory and payment in a distributed transaction (XA), because it 'guarantees consistency'. **T**: Avoid a design that wouldn't scale, without dismissing a legitimate concern. **A**: I reframed it around shared criteria: zero double-bookings, checkout under 1 second at 3,500 req/s, and payment gateway constraints. I showed that XA held locks across network calls and that the external gateway couldn't take part anyway. Then I walked the failure scenarios of the Saga alternative, including payment timeouts with reconciliation, which addressed the real worry. **R**: We agreed on the Saga, recorded in an ADR with the stakeholder's concerns as explicit acceptance tests. Zero double-bookings in production, and they became an advocate for the design."
+🎤 (~1.5 min) "When someone insists on an unscalable design, they aren't being stubborn—they're protecting something real. On our ticketing platform, a stakeholder pushed to wrap inventory and payment in a **distributed XA transaction** because it 'guarantees consistency.'
+
+Instead of dismissing their worry, I reframed the debate around **shared criteria**: zero double-bookings, checkout under 1 second at 3,500 requests per second, and payment-gateway constraints. Together we saw that XA holds locks across network calls—and the external payment gateway couldn't participate anyway. Then I walked through the Saga failure matrix, including payment timeouts with reconciliation, directly answering their real concern.
+
+We agreed on the **Saga**, recorded in an ADR with their exact concerns turned into acceptance tests. Production saw zero double-bookings, and that stakeholder became a vocal advocate for the design."
 
 #### Visual Architecture / Flow
 
@@ -400,7 +409,11 @@ flowchart LR
 ```
 
 ### L4. A production crisis you led ✅
-🎤 (~1.5 min) "**S**: During a batch window, the scheduler started missing triggers for unrelated jobs because one downstream service had slowed. **T**: Restore scheduling fast, then prevent recurrence. **A**: I stabilised first by pausing the jobs that targeted the slow service, which freed threads. Then thread dumps showed workers blocked on that service with no effective timeout. Short term, we tightened timeouts. Structurally, I introduced per-dependency circuit breakers and bulkheads plus the Kafka fallback channel with idempotency keys, and wrote a blameless post-incident review. **R**: Triggers recovered within the hour, and after the fixes, later downstream outages didn't cascade. Uptime held at 99.99%."
+🎤 (~1.5 min) "In a cascading failure, one slow neighbor turns a minor hiccup into city-wide gridlock. During a critical batch window, our scheduler started missing triggers for completely unrelated jobs because a single downstream service had slowed down.
+
+My rule is **stabilize first, diagnose second**. I paused the jobs targeting that slow service, immediately freeing worker threads so unrelated triggers recovered within the hour. Thread dumps confirmed workers were blocking on that service with no effective timeout. Short term, we tightened timeouts. Structurally, I added **per-dependency circuit breakers and bulkheads**, introduced our Kafka fallback channel with idempotency keys, and led a blameless post-incident review.
+
+After those fixes, later downstream outages stayed isolated and never cascaded. System uptime held steady at **99.99%**."
 
 #### Visual Architecture / Flow
 
@@ -412,7 +425,9 @@ flowchart LR
 ```
 
 ### L5. Delivering with a remote, cross-geography team ✅
-🎤 (~1 min) "I've worked fully remote across time zones for 8+ years. My practices: **written-first** (ADRs, design docs, decision logs, so no decision lives only in a call), **overlap hours** reserved for discussions that need real-time interaction, **async reviews** with clear SLAs, recorded demos, and automation in CI so quality doesn't depend on being awake at the same time. With Jira, Teams and Slack, structured documentation kept code quality and alignment consistent."
+🎤 (~1 min) "A distributed team breaks down the moment decisions evaporate into unrecorded calls. Having worked fully remote across time zones for **8+ years**, I anchor delivery in a **written-first culture**.
+
+Every decision lives in ADRs, design docs, and decision logs—never trapped only in a meeting. We guard our overlap hours strictly for discussions needing real-time debate, while running async reviews with clear SLAs, recorded demos, and CI automation so code quality never depends on who is awake at the same time. With Jira, Teams, and Slack, structured documentation kept alignment and code quality consistent across geographies."
 
 #### Visual Architecture / Flow
 
@@ -423,7 +438,9 @@ flowchart LR
 ```
 
 ### L6. Introducing a new technology to a skeptical team ✅
-🎤 (~1 min) "When introducing GenAI capabilities, people worried about hallucinations and security. I proposed a **read-only, eval-gated** first use case (failure triage), with citations and a measurable target. We built a golden set from real incidents, so the team could see the quality numbers, and kept humans in control. Only after trust was earned did we design guarded actions. Evidence beats enthusiasm."
+🎤 (~1 min) "Never ask a skeptical engineering team to trust hype—give them a scoreboard. When introducing **GenAI capabilities**, engineers rightly worried about hallucinations and security.
+
+Instead of pushing autonomous actions on day one, I proposed a **read-only, eval-gated** starter use case—failure triage—backed by citations and a measurable quality target. We built a golden dataset from real production incidents so the team could inspect the accuracy numbers themselves, while keeping humans firmly in control. Only after metrics earned trust did we design guarded actions. In enterprise engineering, **evidence always beats enthusiasm**."
 
 #### Visual Architecture / Flow
 
@@ -435,7 +452,9 @@ flowchart LR
 ```
 
 ### L7. A time you were wrong ✅
-🎤 (~1 min) "Early in the ticketing migration I pushed to split services by entity. It produced chatty synchronous calls between Customer, Order and Seat services. Latency and coupling grew. I owned it in the retrospective, we measured cross-service calls per journey, and we merged services along capability lines. I now validate boundaries against user journeys before committing."
+🎤 (~1 min) "An architect who claims they've never drawn the wrong box on a whiteboard isn't shipping real software. Early in the ticketing migration, I pushed to split services **by data entity**—creating separate Customer, Order, and Seat services.
+
+That boundary spawned chatty synchronous calls across services, driving up latency and coupling. I owned the mistake openly in the retrospective, measured cross-service calls per journey, and merged the services along **business capability lines**. Today, I never lock service boundaries until I validate them against **real user journeys** end to end."
 
 #### Visual Architecture / Flow
 
@@ -447,7 +466,9 @@ flowchart LR
 ```
 
 ### L8. Balancing tech debt and delivery ✅
-🎤 (~1 min) "I make debt **visible and costed**: a debt register with impact (incidents, slowed delivery), tied to business outcomes. I reserve a fixed capacity share, around 15–20%, and attach refactoring to features that touch the affected code. And I use ADRs to record intentional debt with a revisit trigger. For example, scheduler lock contention was prioritised when we showed it threatened the batch SLA."
+🎤 (~1 min) "Technical debt works like a credit card: it's fine if you track the interest rate, fatal if you ignore the statement. I make debt **visible and costed** in a register linking every shortcut to real incidents or slowed delivery, tied to business outcomes.
+
+I reserve a steady **15–20% capacity share** for paydown, attach refactoring to features touching messy areas, and log intentional debt in ADRs with clear revisit triggers. On our scheduler, **lock contention** sat unaddressed until we proved it threatened the batch SLA—once priced, it was prioritized immediately."
 
 #### Visual Architecture / Flow
 
@@ -459,7 +480,9 @@ flowchart LR
 ```
 
 ### L9. Raising engineering standards across teams ✅
-🎤 (~1 min) "Rather than policing, I **automated standards**: a shared Spring Boot starter (logging, error handling, security, metrics), CI gates for coverage, scanning, ArchUnit rules and API breaking changes, and code-review checklists focused on failure handling. In my OpenHands work I added security and quality gates before merge. Adoption was high because the paved road was faster than going around it."
+🎤 (~1 min) "Policing developers with 40-page guidelines never scales; teams always route around friction. Instead, I **automate standards into a paved road**.
+
+We built a shared **Spring Boot starter** bundling logging, error handling, security, and metrics, backed by CI gates for coverage, scanning, ArchUnit rules, and API breaking changes. Code-review checklists could then focus on failure handling, just as I added pre-merge security and quality gates in my OpenHands work. Adoption was effortless because taking the **paved road** was faster than going around it."
 
 #### Visual Architecture / Flow
 
@@ -471,7 +494,9 @@ flowchart LR
 ```
 
 ### L10. Pre-sales / RFP success ✅
-🎤 (~1 min) "I've led whiteboarding, scoping, RFPs and pre-sales with business stakeholders. What works: understand the evaluation criteria, propose a phased plan that de-risks (discovery, MVP, increments), show a credible architecture with NFR answers, be explicit about assumptions, and bring evidence (reference implementations, prior metrics). I turn the client's business goals into measurable success criteria in the proposal."
+🎤 (~1 min) "Great pre-sales isn't about dazzling slides—it's about **de-risking the client's real concern**. Leading whiteboarding, scoping, and RFPs with business stakeholders, I start by unpacking the evaluation criteria and turning business goals into measurable success criteria.
+
+Then I propose a phased plan—discovery, MVP, and increments—backed by a credible architecture with solid non-functional requirement answers. I make every assumption explicit and bring hard proof: **reference implementations and prior metrics**. Clients don't buy wishful diagrams; they buy clarity, honesty, and **verifiable evidence**."
 
 #### Visual Architecture / Flow
 
@@ -483,18 +508,24 @@ flowchart LR
 ```
 
 ### L11. Handling an underperforming team member
-🎤 (~1 min) "Understand first: is it skills, clarity, motivation or personal circumstances? Set clear, specific expectations, pair on work, give regular feedback with examples, and agree a short improvement plan with support. Involve the manager early and document. Most cases improve with clarity and support. If not, escalate fairly."
+🎤 (~1 min) "When a teammate underperforms, jumping straight to blame misses the root cause. First, I diagnose with empathy: is it **skills, clarity, motivation, or personal circumstances**?
+
+Once we know why, I set clear, specific expectations, pair directly on the work, and share regular feedback grounded in concrete examples. Together we agree on a short, supportive improvement plan while involving their manager early and documenting progress. Most engineers rebound quickly with **clarity and support**—and if they don't, we can escalate fairly."
 
 #### Visual Architecture / Flow
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
+    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
+    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
 ```
 
+
 ### L12. How do you stay hands-on as an architect? ✅
-🎤 (~1 min) "I build the risky POCs and reference slices myself, review PRs on critical components, pair on the hardest bugs, and keep shipping my own products (getConsenso, the RAG agent, System Design Studio, ZeroMem). It keeps my estimates honest and my designs implementable. EPAM's description of 'not a purely theoretical architecture role' is exactly how I work."
+🎤 (~1 min) "An architect who stops touching code slowly loses gravity—their diagrams look great until someone tries to compile them. I stay sharp by building the **riskiest POCs and reference slices** myself, reviewing PRs on critical components, and pairing on the hardest bugs.
+
+I also keep shipping my own products: **getConsenso**, the RAG agent, System Design Studio, and ZeroMem. That keeps my estimates honest and my designs implementable—which is why EPAM's view of **not a purely theoretical architecture role** matches exactly how I work."
 
 #### Visual Architecture / Flow
 
@@ -507,7 +538,9 @@ flowchart LR
 ```
 
 ### L13. Why EPAM? ✅
-🎤 (~1 min) "Three reasons. EPAM's **engineering-first culture** values architects who code, which matches how I work. The **breadth of clients and industries**, including financial services, travel and hi-tech, maps to my background in capital markets, AML, ticketing and SaaS. And EPAM is investing heavily in **AI-enabled engineering**, where I can contribute production RAG, agent governance and LLMOps experience, not just POCs. I want to apply that across client engagements and help teams move from AI experiments to production systems."
+🎤 (~1 min) "Three things draw me to EPAM. First, an **engineering-first culture** that values architects who code, matching how I already lead.
+
+Second, the **breadth of clients and industries**—financial services, travel, and hi-tech—maps directly to my background in capital markets, AML, ticketing, and SaaS. Third, EPAM is investing heavily in **AI-enabled engineering**. I bring hands-on production RAG, agent governance, and LLMOps experience—not just POCs—and want to help client teams turn AI experiments into **reliable production systems**."
 
 #### Visual Architecture / Flow
 
@@ -520,7 +553,7 @@ flowchart LR
 ```
 
 ### L14. Where do you see yourself in 3–5 years?
-🎤 (~45 s) "Leading architecture for large client programmes, combining distributed systems and production AI, mentoring the next set of architects, and contributing reusable accelerators (reference architectures, governance frameworks) that make EPAM teams faster and safer across engagements."
+🎤 (~45 s) "In three to five years, I want to be leading architecture across **EPAM's largest client programmes**—combining distributed systems with production AI. Alongside delivery, I'll be mentoring the next generation of architects and building **reusable accelerators**, from reference architectures to governance frameworks, that help every EPAM engagement ship faster and safer."
 
 #### Visual Architecture / Flow
 
