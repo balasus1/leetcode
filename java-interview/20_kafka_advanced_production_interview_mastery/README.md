@@ -88,10 +88,10 @@ linger.ms=10
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Topic["Topic"] --> P0["Partition 0"]
+    Topic --> P1["Partition 1"]
+    Topic --> P2["Partition 2"]
+    P0 --> Par["Parallelism + ordered log per partition"]
 ```
 
 ---
@@ -122,10 +122,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    T["Topic: logical stream"] --> P["Partitions: physical ordered logs"]
+    P --> B["Spread across brokers, replicated"]
 ```
 
 ---
@@ -186,10 +184,11 @@ public class OrderEventProducer {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Msg["Message"] --> Key{"Key present?"}
+    Key -->|"Yes"| H["hash(key) mod partitions"]
+    Key -->|"No"| S["Sticky / round-robin"]
+    H --> P["Partition"]
+    S --> P
 ```
 
 ---
@@ -229,10 +228,9 @@ kafka-topics.sh --bootstrap-server localhost:9092 \
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    T["3 partitions"] --> Max["Max 3 active consumers in a group"]
+    Max --> Add["Add partitions first, then consumers"]
+    Add --> Cost["Key-to-partition mapping changes: ordering caveat"]
 ```
 
 ---
@@ -267,13 +265,10 @@ Idle Consumers:    C10  C11  C12  C13  C14  C15  C16  C17  C18  C19 (10 Idle Sta
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+flowchart LR
+    T["10 partitions"] --> C10["10 consumers active"]
+    T --> C10b["10 consumers idle (standby)"]
+    Note["One partition -> one consumer per group"] -.-> T
 ```
 
 ---
@@ -322,13 +317,10 @@ heartbeat.interval.ms=15000    # 15 seconds (1/3 of session.timeout)
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+flowchart LR
+    Trig["Join, leave, crash, heartbeat timeout, partition change"] --> Coord["Group coordinator"]
+    Coord --> Rev["Revoke assignments"]
+    Rev --> New["Reassign (cooperative sticky reduces pause)"]
 ```
 
 ---
@@ -362,10 +354,9 @@ retries=2147483647
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P0["Partition 0: offsets 0,1,2,3"] --> O["Order guaranteed inside"]
+    P0 -.-> X["No global order across partitions"]
+    Key["Same key -> same partition"] --> O
 ```
 
 ---
@@ -406,10 +397,10 @@ kafka-configs.sh --bootstrap-server localhost:9092 \
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Log["Log segments"] --> Time["retention.ms (7 days default)"]
+    Log --> Size["retention.bytes"]
+    Time --> Del["Delete old segments"]
+    Compact["cleanup.policy=compact keeps latest per key"] -.-> Log
 ```
 
 ---
@@ -440,10 +431,10 @@ kafka-topics.sh --bootstrap-server localhost:9092 \
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Cmd["kafka-topics --delete"] --> Chk{"delete.topic.enable (default true)"}
+    Chk -->|"true"| Gone["Topic + logs removed"]
+    Chk -->|"false"| No["Ignored"]
+    Guard["ACLs protect production topics"] -.-> Cmd
 ```
 
 ---
@@ -487,9 +478,9 @@ spring:
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    A0["acks=0: fire and forget"] --> L["Fast, may lose"]
+    A1["acks=1: leader ack"] --> M["Loss if leader dies before replicate"]
+    AA["acks=all + min.insync.replicas=2"] --> S["Durable"]
 ```
 
 ---
@@ -524,10 +515,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    K["Kafka: persistent log, consumers pull, replay"] --> U1["Streaming, event sourcing"]
+    MQ["RabbitMQ / IBM MQ: queue, broker pushes, delete on ack"] --> U2["Task queues, routing"]
 ```
 
 ---
@@ -559,10 +548,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    B1["Broker 1 (leader P0)"] -.->|"Down"| X["Leader unavailable"]
+    X --> ISR["Controller elects new leader from ISR"]
+    ISR --> B2["Broker 2 (new leader)"]
+    B2 --> Ok["Producers + consumers continue"]
 ```
 
 ---
@@ -608,12 +597,10 @@ public class PaymentConsumer {
 
 ```mermaid
 flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+    Crash["Consumer crashes"] --> Q{"Offset committed?"}
+    Q -->|"Before processing"| Loss["Message lost (at-most-once)"]
+    Q -->|"After processing, before commit"| Dup["Reprocessed (at-least-once)"]
+    Dup --> Idem["Idempotent consumer"]
 ```
 
 ---
@@ -674,12 +661,10 @@ public class KafkaConsumerConfig {
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Msg["Message fails"] --> Retry["Retry with backoff"]
+    Retry --> RT["Retry topics"]
+    RT --> DLT["Dead Letter Topic"]
+    DLT --> Alert["Alert + investigate"]
 ```
 
 ---
@@ -743,12 +728,10 @@ public class DltReprocessingService {
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    DLT["Dead Letter Topic"] --> Fix["Fix bug / data"]
+    Fix --> Tool["Controlled replay tool (rate limited)"]
+    Tool --> Main["Original topic"]
+    Main --> Idem["Idempotent consumers handle duplicates"]
 ```
 
 ---
@@ -812,10 +795,9 @@ public class IdempotentOrderConsumer {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Cause["Producer retry, rebalance, crash before commit"] --> Dup["Duplicates"]
+    Fix1["Idempotent producer"] --> OK["No dup in log"]
+    Fix2["Idempotent consumer (dedupe key) / transactions"] --> OK2["Effectively-once processing"]
 ```
 
 ---
@@ -864,10 +846,9 @@ Consumer Group: "inventory-group"    Consumer Group: "notification-group"
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    T["Topic orders"] --> GA["Group A: billing (all messages)"]
+    T --> GB["Group B: analytics (all messages)"]
+    GA --> Share["Within group: partitions shared"]
 ```
 
 ---
@@ -947,10 +928,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Prod["Producer v2 schema"] --> SR["Schema Registry (Avro / Protobuf)"]
+    SR --> Comp["Compatibility check: BACKWARD / FORWARD / FULL"]
+    SR --> Cons["Consumers decode by schema id"]
+    Rule["Add optional fields with defaults, never remove required"] -.-> SR
 ```
 
 ---

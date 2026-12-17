@@ -42,9 +42,11 @@
 
 ```mermaid
 flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+    Cls["Class"] --> Q1{"Shared mutable state?"}
+    Q1 -->|"No"| Safe["Safe: stateless / immutable"]
+    Q1 -->|"Yes"| Q2{"All access guarded (lock / atomic / confined)?"}
+    Q2 -->|"Yes"| Safe2["Thread-safe"]
+    Q2 -->|"No"| Unsafe["Unsafe"]
 ```
 
 ---
@@ -62,12 +64,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Imm["final class, final field"] --> List["Field holds mutable List"]
+    List --> Leak["Caller mutates it: not truly immutable"]
+    Fix["Defensive copy in, List.copyOf out"] --> OK["Immutable"]
 ```
 
 ---
@@ -82,12 +81,9 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    A["synchronized method on this"] --> One["Guards only that object lock"]
+    B["Other code touches same field via another lock or unsynchronized method"] --> Race["Race remains"]
+    Fix["One lock for one invariant, everywhere"] --> OK["Safe"]
 ```
 
 ---
@@ -103,11 +99,10 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    S["Stateless: no fields"] --> X["Always safe"]
+    I["Immutable: fields never change"] --> X
+    T["Thread-safe: synchronized state"] --> Y["Safe via coordination"]
+    C["Concurrent: designed for parallel use (CHM)"] --> Y
 ```
 
 ---
@@ -122,9 +117,9 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 
 ```mermaid
 flowchart LR
-    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
-    JVM --> Data["Transactional Core / Kafka"]
-    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+    Cls["getItems() returns internal list"] --> Esc["Reference escapes"]
+    Esc --> Mut["Callers mutate internal state concurrently"]
+    Fix["Return unmodifiable copy / snapshot"] --> OK["Encapsulated"]
 ```
 
 ---
@@ -142,9 +137,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Orig["Backing list (mutable)"] --> View["unmodifiableList view"]
+    Other["Another thread modifies backing list"] --> View
+    View --> Bad["View changes: no safety, no visibility guarantees"]
+    Fix["List.copyOf (immutable snapshot)"] --> OK["Safe"]
 ```
 
 ---
@@ -166,9 +162,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    It["Iterate synchronizedList"] --> Mod["Other thread adds"]
+    Mod --> CME["ConcurrentModificationException"]
+    Fix["synchronized (list) { for ... } or use COW / snapshot"] --> OK["Safe iteration"]
 ```
 
 ---
@@ -182,12 +178,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    SL["synchronizedList: lock per call, write-friendly"] --> W["Write-heavy"]
+    COW["CopyOnWriteArrayList: copy on write, lock-free reads"] --> R["Read-heavy, rare writes"]
 ```
 
 ---
@@ -202,11 +194,10 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    A["Thread-safe map"] --> C["Composite: map + counter"]
+    B["Thread-safe counter"] --> C
+    C --> Inv["Invariant spans both: no atomicity"]
+    Fix["One lock around composite operation"] --> OK["Consistent"]
 ```
 
 ---
@@ -220,10 +211,15 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
-    JVM --> Data["Transactional Core / Kafka"]
-    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+sequenceDiagram
+    participant T1
+    participant S as Shared state
+    participant T2
+    T1->>S: check (absent?)
+    T2->>S: check (absent?)
+    T1->>S: act (create)
+    T2->>S: act (create duplicate)
+    Note over T1,T2: Fix: atomic putIfAbsent / compute / lock
 ```
 
 ---
@@ -245,10 +241,11 @@ cache.computeIfAbsent(key, k -> loadExpensiveValueFromDatabase(k));
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+flowchart LR
+    Get["get(key)"] --> Miss{"Present?"}
+    Miss -->|"No"| Load["Load value"]
+    Load --> Put["putIfAbsent / computeIfAbsent (atomic)"]
+    Miss -->|"Yes"| Use["Use"]
 ```
 
 ---
@@ -265,11 +262,8 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    Bad["if (!map.containsKey(k)) map.put(k, v)"] --> Race["Check-then-act race even on CHM"]
+    Good["map.compute / merge / putIfAbsent"] --> Atomic["Single atomic operation"]
 ```
 
 ---
@@ -284,13 +278,8 @@ CAS Empty Bucket + Lock Head Only"] --> Idx
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    CIA["computeIfAbsent(k, loader)"] --> Atomic["Atomic per key: loader runs once"]
+    Atomic --> Rules["Keep loader short, no recursive map updates, no blocking I/O"]
 ```
 
 ---
@@ -304,20 +293,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Lazy["Lazy singleton"] --> Race["Two threads create two instances"]
+    Fix["Holder idiom / enum / eager static"] --> One["One instance, safe publication"]
 ```
 
 ---
@@ -339,10 +317,14 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+sequenceDiagram
+    participant T1
+    participant Obj as instance
+    participant T2
+    T1->>Obj: new Singleton (allocate, publish reference, THEN init)
+    T2->>Obj: sees non-null reference
+    Note over T2,Obj: Reads half-built object without volatile
+    Note over T1,T2: volatile forbids that reordering
 ```
 
 ---
@@ -362,10 +344,9 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+flowchart LR
+    Ctor["Constructor leaks this (registers listener)"] --> Esc["Other thread sees partial object"]
+    Fix["final fields, factory method after construction, safe publication"] --> OK["Fully visible state"]
 ```
 
 ---
@@ -380,9 +361,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Lam["Lambda captures variable"] --> Eff["Must be effectively final"]
+    Eff --> Trick["Workaround: AtomicInteger / array / mutable holder"]
+    Trick --> Race["Race if parallel stream or threads"]
+    Fix["Reduce / collect instead of mutating"] --> OK["Safe"]
 ```
 
 ---
@@ -402,10 +384,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    TL["ThreadLocal per-thread value"] --> Safe["No sharing: safe"]
+    Pool["Pooled thread reused"] --> Leak["Value stays: leak + stale data"]
+    Fix["remove() in finally"] --> OK["Clean"]
 ```
 
 ---
@@ -431,9 +412,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    R["Many readers"] --> Cache["ConcurrentHashMap / Caffeine"]
+    W["Rare writers"] --> Cache
+    Cache --> Imm["Immutable values + snapshot swap"]
+    Cache --> Ev["Bounded size + TTL"]
 ```
 
 ---
@@ -451,8 +433,8 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    Inc["Users see another user's data"] --> Hyp["Shared mutable state"]
+    Hyp --> Find["Singleton field / static SimpleDateFormat / ThreadLocal leak"]
+    Find --> Fix["Make stateless, remove(), add concurrency test"]
 ```
