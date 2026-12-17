@@ -1607,9 +1607,12 @@ creating broken deployments.
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    TF["Terraform provisions secret shell + KMS key + IAM policy"] --> SM[("AWS Secrets Manager: JWT signing key, Redis AUTH")]
+    SM -->|"Rotation Lambda every 30-90 days"| SM
+    ESO["External Secrets Operator (IRSA, read-only)"] -->|"Fetch at runtime"| SM
+    ESO --> K8s["K8s Secret mounted in pod, never in Git or state"]
+    K8s --> Svc["Microservice: verify OAuth2/JWT, connect to Redis"]
+    Audit["CloudTrail + least-privilege per service role"] -.-> SM
 ```
 
 
@@ -3037,9 +3040,12 @@ previous chart + digest restores the prior state without relying on "what's curr
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Repo["Git: modules + Helm charts + env tfvars"] --> CI["CI: fmt, validate, plan, OPA check"]
+    CI --> Dev["dev workspace"]
+    Dev -->|"Same module, new tfvars"| Stg["staging workspace"]
+    Stg -->|"Manual approval"| Prod["prod workspace"]
+    Prod --> Cluster["OpenShift: Helm releases (Java services, Kafka, Redis)"]
+    Cluster --> Drift["Scheduled terraform plan + Argo CD diff to catch drift"]
 ```
 
 
@@ -5140,9 +5146,13 @@ endpoints for that tenant.
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Req["New tenant onboarding request"] --> Mod["IaC module: tenant_id, tier, region as variables"]
+    Mod --> DB[("Database / schema per tenant (own KMS key)")]
+    Mod --> Cred["Per-tenant secret + IAM / DB role"]
+    DB --> Check["Post-provision connectivity + migration check"]
+    Cred --> Check
+    Check -->|"Pass"| Enable["Enable service endpoint for tenant"]
+    Check -->|"Fail"| Roll["Roll back plan, alert on-call"]
 ```
 
 

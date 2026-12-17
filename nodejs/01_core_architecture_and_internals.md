@@ -723,9 +723,11 @@ console.log(`Execution time: ${durationMs.toFixed(3)} ms`);
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Wall["Date.now(): Wall Clock"] -->|"NTP adjust / manual change"| Jump["Can jump backward or forward"]
+    Jump --> Bad["Negative or wrong durations"]
+    Mono["process.hrtime.bigint(): Monotonic Clock"] -->|"Never goes backward"| Good["Nanosecond-accurate elapsed time"]
+    Good --> Use["Use for micro-benchmarks and latency metrics"]
+    Bad --> Avoid["Use only for timestamps shown to humans"]
 ```
 
 

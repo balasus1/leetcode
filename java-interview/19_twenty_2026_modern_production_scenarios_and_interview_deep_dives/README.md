@@ -92,9 +92,12 @@ public class FinancialCalculationDemo {
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Dbl["double / float: binary fraction"] -->|"Sum thousands of 0.10 values"| Drift["Off by one paisa / cent"]
+    Drift --> Choice{"Pick a money type"}
+    Choice -->|"Exact decimals"| BD["BigDecimal(String) + explicit RoundingMode"]
+    Choice -->|"Fastest, bounded range"| Long["long minor units: Rs 100.50 stored as 10050"]
+    BD --> DB["DB column NUMERIC(19,4)"]
+    Long --> DB2["DB column BIGINT + currency code"]
 ```
 
 ---

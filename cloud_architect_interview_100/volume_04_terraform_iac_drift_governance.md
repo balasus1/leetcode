@@ -24,10 +24,13 @@
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+flowchart TD
+    T0["Tier 0: Accounts, SCPs, KMS, IAM (quarterly)"] --> T1["Tier 1: VPC, TGW, Route 53 (monthly)"]
+    T1 --> T2["Tier 2: Aurora, MSK, S3 (bi-weekly)"]
+    T2 --> T3["Tier 3: EKS, Karpenter (weekly)"]
+    T3 --> T4["Tier 4: Apps via Argo CD (continuous)"]
+    T1 -.->|"SSM parameters / remote_state"| T3
+    Bad["Monolith: 1 state, 1 lock"] -.->|"Split by blast radius"| T0
 ```
 
 ---
@@ -197,9 +200,13 @@ resource "aws_autoscaling_group" "eks_node_asg" {
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Change["AMI change forces replacement"] --> Mode{"Lifecycle mode"}
+    Mode -->|"Default: destroy then create"| Down["Old ASG gone, 2-5 min outage"]
+    Mode -->|"create_before_destroy = true"| New["Create new ASG + wait healthy"]
+    New --> Shift["ALB shifts traffic"]
+    Shift --> Del["Destroy old ASG"]
+    Del --> Up["Zero downtime"]
+    Ign["ignore_changes = [desired_capacity]"] -.-> New
 ```
 
 
@@ -234,9 +241,11 @@ resource "aws_rds_cluster" "secure_banking_aurora" {
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    TF["Terraform: aws_rds_cluster manage_master_user_password = true"] --> RDS[("Aurora")]
+    RDS -->|"AWS generates + rotates"| SM[("Secrets Manager (KMS-encrypted)")]
+    TF -.->|"State holds only the secret ARN"| State[("tfstate on S3")]
+    Pod["EKS Pod (IRSA role)"] -->|"External Secrets Operator"| SM
+    Pod --> RDS
 ```
 
 
@@ -260,9 +269,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Old["Code: aws_security_group.app_sg"] --> Mv["moved { from = old, to = module.security... }"]
+    Mv --> Plan["terraform plan"]
+    Plan --> Read["Reads remote state, rewrites the address"]
+    Read --> Out["0 to add, 0 to change, 0 to destroy"]
+    Out --> Rev["Reviewed in PR, no manual state mv"]
 ```
 
 
@@ -286,9 +297,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Legacy["Console-built S3 / RDS / SG"] --> Imp["import { to = aws_db_instance.legacy, id = ... }"]
+    Imp --> Gen["terraform plan -generate-config-out=generated.tf"]
+    Gen --> Edit["Clean HCL: variables, tags, modules"]
+    Edit --> Chk["plan shows no diff"]
+    Chk --> Own["Resource now owned by Git + pipeline"]
 ```
 
 

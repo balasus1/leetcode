@@ -86,9 +86,12 @@ POD IDENTITY FLOW:
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    G1["Gen 1: node instance profile"] -->|"All pods share node role"| Risk["Over-broad blast radius"]
+    G2["Gen 2: IRSA (OIDC provider per cluster)"] -->|"Pod SA token + trust policy"| STS["STS AssumeRoleWithWebIdentity"]
+    G3["Gen 3: EKS Pod Identity (agent DaemonSet)"] -->|"Pod identity association"| STS2["Credentials via local agent"]
+    STS --> Role["Scoped IAM role per service account"]
+    STS2 --> Role
+    G3 --> Win["No OIDC setup, easier multi-cluster reuse"]
 ```
 
 ---

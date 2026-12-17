@@ -785,9 +785,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Id["Identity: user, role, workload"] --> Pol["Identity policy (least privilege)"]
+    Pol --> Eval{"Policy evaluation"}
+    SCP["Org SCP guardrail"] --> Eval
+    Boundary["Permission boundary"] --> Eval
+    Res["Resource policy / KMS key policy"] --> Eval
+    Eval -->|"Explicit deny wins"| Deny["Deny"]
+    Eval -->|"Allowed by all layers"| Allow["Allow + STS short-lived creds + CloudTrail audit"]
 ```
 
 ### SEC-M10. Compliance frameworks: how do you design for them? ✅

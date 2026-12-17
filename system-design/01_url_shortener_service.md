@@ -358,9 +358,13 @@ Where $\Delta$ is the execution time to compute/fetch the value from DB, $\beta 
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Hot["Hot key TTL about to expire"] --> Roll{"XFetch: delta x beta x -ln(rand) > time left?"}
+    Roll -->|"No (most requests)"| Serve["Serve cached value"]
+    Roll -->|"Yes (one lucky request)"| Early["Refresh early in background"]
+    Early --> DB[("Primary DB / Replica")]
+    DB --> Set["Write back with new TTL"]
+    Serve --> Out["No synchronized expiry, no stampede"]
+    Set --> Out
 ```
 
 ---

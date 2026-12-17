@@ -433,8 +433,11 @@ ON CONFLICT DO NOTHING"}
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Old["One SLO for whole scheduler (99.9%)"] --> Pain["Critical booking path hidden behind low-risk batch jobs"]
+    Pain --> Better["Tier SLOs per user journey"]
+    Better --> T1["Booking API: 99.95% / p99 < 300 ms"]
+    Better --> T2["Notifications: 99.5% / async, retries"]
+    Better --> T3["Reports: 99% / best effort"]
+    T1 --> Budget["Error budget policy: freeze releases when burn rate is high"]
 ```
 

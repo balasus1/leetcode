@@ -1571,9 +1571,12 @@ print("Decimal comparison (d1 + d2 == 0.3):", decimal_sum == Decimal("0.3")) # T
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    F["0.1 + 0.2 (binary float)"] --> Err["0.30000000000000004: 0.1 has no exact base-2 form"]
+    Err --> Opt{"Need exact decimal?"}
+    Opt -->|"Money / ledgers"| Dec["Decimal('0.1') + Decimal('0.2') = 0.3 (build from str, never float)"]
+    Opt -->|"Compare floats"| Cl["math.isclose(a, b)"]
+    Opt -->|"Display only"| Fmt["format / round(x, 2)"]
+    Dec --> Round["quantize(Decimal('0.01'), ROUND_HALF_EVEN)"]
 ```
 
 ---

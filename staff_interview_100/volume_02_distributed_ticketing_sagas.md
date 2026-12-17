@@ -8,7 +8,11 @@
 **Interviewer:** *"When a high-demand train schedule opens, 50,000 users click 'Book Seat 42A' within the same second. If you use standard relational transactions with `SELECT ... WHERE status = 'AVAILABLE'`, the database locks up and double bookings happen. How did you architect the seat reservation system to guarantee zero double bookings and sub-10ms response times?"*
 
 ### 🎙️ Spoken Verbal Response (1.5 - 2 Minutes)
-> "Picture fifty thousand fans clicking the exact same seat at nine in the morning—if that burst hits PostgreSQL first, your database dies in seconds. Optimistic locking with a `version` column creates massive retry storms where 49,999 transactions abort under deadlocks and rollback overhead. For our 1M daily user platform, I decoupled the Provisional Seat Hold from the Final Financial Booking by placing an atomic Redis reservation layer in front of PostgreSQL. Every seat request executes `SET seat:{train_id}:{seat_no} {user_id} NX EX 600`. Because Redis runs on a single-threaded event loop, exactly one user claims the 10-minute `EX 600` hold via `NX`, while the other 49,999 fail cleanly in under 2 milliseconds with zero database load. That lock emits a Kafka event to start Saga checkout orchestration: if payment succeeds, an async consumer writes the final ticket to PostgreSQL and clears the hold; if payment fails or times out, a `SeatHoldReleasedEvent` deletes the Redis key. To guard against split-second Redis failover before replication syncs, PostgreSQL enforces a final uniqueness constraint on `(train_id, seat_no, travel_date)`."
+> "Picture fifty thousand fans clicking the exact same seat at nine in the morning—if that burst hits PostgreSQL first, your database dies in seconds. Optimistic locking with a `version` column creates massive retry storms where 49,999 transactions abort under deadlocks and rollback overhead. For our 1M daily user platform, I decoupled the Provisional Seat Hold from the Final Financial Booking by placing an atomic Redis reservation layer in front of PostgreSQL.
+>
+> Every seat request executes `SET seat:{train_id}:{seat_no} {user_id} NX EX 600`. Because Redis runs on a single-threaded event loop, exactly one user claims the 10-minute `EX 600` hold via `NX`, while the other 49,999 fail cleanly in under 2 milliseconds with zero database load.
+>
+> That lock emits a Kafka event to start Saga checkout orchestration: if payment succeeds, an async consumer writes the final ticket to PostgreSQL and clears the hold; if payment fails or times out, a `SeatHoldReleasedEvent` deletes the Redis key. To guard against split-second Redis failover before replication syncs, PostgreSQL enforces a final uniqueness constraint on `(train_id, seat_no, travel_date)`."
 
 ### Working Java Code
 ```java
@@ -267,10 +271,18 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+sequenceDiagram
+    participant A as Server A (clock +2 min)
+    participant R as Redis (single time source)
+    participant B as Server B (clock -1 min)
+    A->>R: SET seat:12A hold NX PX 600000
+    R-->>A: OK (expiry owned by Redis TTL)
+    B->>R: GET seat:12A
+    R-->>B: Held (TTL 540s remaining)
+    Note over A,B: Local clocks never decide expiry
+    R-->>R: TTL reaches 0, key evicted
+    B->>R: SET seat:12A hold NX PX 600000
+    R-->>B: OK (seat re-offered exactly once)
 ```
 
 ---

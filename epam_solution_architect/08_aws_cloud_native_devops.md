@@ -235,9 +235,14 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Need["Choose IaC tool"] --> Q1{"Multi-cloud or SaaS providers?"}
+    Q1 -->|"Yes"| TF["Terraform / OpenTofu: HCL, state, huge module ecosystem"]
+    Q1 -->|"AWS only"| Q2{"Team prefers code or declarative?"}
+    Q2 -->|"Real languages, loops, tests"| CDK["AWS CDK: synthesizes to CloudFormation"]
+    Q2 -->|"Plain declarative, no state to manage"| CFN["CloudFormation: native rollback, StackSets"]
+    TF --> Gov["Add policy-as-code + remote state + drift detection"]
+    CDK --> Gov
+    CFN --> Gov
 ```
 
 ### M7. GitHub Actions to AWS securely? ✅
@@ -411,9 +416,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Scope["Pick workload + owners"] --> Ask["Answer questions per pillar"]
+    Ask --> P["Ops Excellence | Security | Reliability | Performance | Cost | Sustainability"]
+    P --> Risk["Rank findings: High / Medium Risk Issues"]
+    Risk --> Plan["Improvement plan with owners and dates"]
+    Plan --> Track["Track in backlog, re-review each quarter"]
+    Track --> Ask
 ```
 
 

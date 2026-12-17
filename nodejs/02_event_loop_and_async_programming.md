@@ -762,9 +762,12 @@ keepAliveTimer.unref(); // Node process will exit if no other work remains
 
 ```mermaid
 flowchart LR
-    PR["Terraform PR"] -->|"OPA / tfsec Gate"| Plan["terraform plan (S3 + DynamoDB Lock)"]
-    Plan -->|"Scoped State Per Env"| Apply["Provision VPC / EKS / IAM"]
-    Pod["EKS Pod"] -->|"EKS Pod Identity / IRSA"| IAM["Least-Priv IAM + Permission Boundary"]
+    Sched["setTimeout(fn, 100)"] --> Wheel["Timer List (libuv min-heap, ms resolution)"]
+    Wheel --> Loop["Event Loop: Timers Phase"]
+    Loop -->|"Now >= start + 100ms?"| Run["Run callback"]
+    Loop -.->|"Blocked by CPU work or poll phase"| Late["Fires late: Drift = actual - scheduled"]
+    Late --> Fix["Mitigate: keep callbacks short, use setImmediate, offload to Workers"]
+    Unref["timer.unref()"] -.->|"Does not keep process alive"| Exit["Process exits when idle"]
 ```
 
 ### Q47: How do you implement a robust Circuit Breaker pattern in Node.js?
