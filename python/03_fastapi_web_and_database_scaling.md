@@ -50,9 +50,9 @@ async def minimal_asgi_app(scope, receive, send):
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    WSGI["WSGI: sync, one request per worker"] --> A["Flask / Django classic"]
+    ASGI["ASGI: async, websockets"] --> B["FastAPI"]
+    G["Gunicorn manages workers"] --> U["Uvicorn workers run the app"]
 ```
 
 ---
@@ -113,14 +113,9 @@ async def list_items(
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Route["Route signature"] --> Graph["Resolve Depends graph (cached per request)"]
+    Graph --> Gen["yield dependencies: setup + teardown"]
+    Gen --> Handler["Handler runs"]
 ```
 
 ---
@@ -176,9 +171,8 @@ print("Validated Model:", valid_order.model_dump_json())
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Old["Pydantic v1: Python validation"] --> Slow["Slower"]
+    New["Pydantic v2: pydantic-core (Rust)"] --> Fast["5-50x faster validation + serialization"]
 ```
 
 ---
@@ -242,9 +236,10 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Req["Request"] --> Dep["Depends(get_session)"]
+    Dep --> Sess["AsyncSession (one per request)"]
+    Sess --> Eng["create_async_engine pool"]
+    Sess --> Close["Commit / rollback + close in finally"]
 ```
 
 ---
@@ -405,9 +400,9 @@ class PureASGITimingMiddleware:
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Req["Request"] --> M1["Middleware 1"] --> M2["Middleware 2"] --> Route["Route"]
+    Route --> M2r["Response back through middleware"] --> M1r["Middleware 1"]
+    Pure["Prefer pure ASGI middleware, avoid reading body (breaks streaming)"] -.-> M1
 ```
 
 ---
@@ -458,8 +453,8 @@ async def signup(user_email: str, bg: BackgroundTasks):
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    BG["BackgroundTasks: in-process, after response"] --> A["Lost on crash, no retries"]
+    Celery["Celery / queue: durable, retries, scale workers"] --> B["Critical jobs"]
 ```
 
 ---
@@ -529,10 +524,10 @@ class RedisRateLimiter:
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> Dep["FastAPI dependency"]
+    Dep --> Lua["Redis Lua token bucket / sliding window"]
+    Lua -->|"allowed"| Go["Handler"]
+    Lua -->|"denied"| R429["429 + Retry-After"]
 ```
 
 ---
@@ -649,9 +644,10 @@ async def process_order_with_savepoint(session: AsyncSession, order_id: str, use
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Begin["async with session.begin()"] --> Work["Statements"]
+    Work --> SP["begin_nested(): savepoint"]
+    SP -->|"error"| RB["Rollback savepoint only"]
+    Work --> Commit["Commit / rollback outer"]
 ```
 
 ---
@@ -705,13 +701,9 @@ async def stream_events():
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    SSE["SSE: StreamingResponse text/event-stream"] --> A["One-way server push"]
+    WS["WebSocket endpoint: bidirectional"] --> B["Chat, collaboration"]
+    Both["Auth at connect + heartbeat + backpressure"] -.-> SSE
 ```
 
 ---
@@ -927,16 +919,10 @@ def generate_presigned_upload_url(filename: str, file_type: str):
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    Up["Large upload"] --> Chunk["Read in chunks (UploadFile.read)"]
+    Chunk --> Multi["S3 multipart upload / presigned URL direct"]
+    Multi --> Mem["Memory stays flat"]
 ```
 
 ---
@@ -990,11 +976,13 @@ app.add_middleware(
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+sequenceDiagram
+    participant B as Browser
+    participant API as FastAPI
+    B->>API: OPTIONS (preflight) Origin + method
+    API-->>B: Access-Control-Allow-Origin/Methods/Headers
+    B->>API: Actual request
+    Note over B,API: Configure CORSMiddleware with explicit origins
 ```
 
 
@@ -1049,9 +1037,11 @@ async def distributed_tracing_middleware(request: Request, call_next):
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Req["Request"] --> CV["contextvars.set(trace_id)"]
+    CV --> A1["await db"]
+    CV --> A2["await http call"]
+    A1 --> Log["Log + propagate same trace_id"]
+    A2 --> Log
 ```
 
 
@@ -1173,7 +1163,7 @@ class FastAPILoadTester(HttpUser):
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Load["Locust / k6 ramp"] --> App["FastAPI + Uvicorn workers"]
+    App --> Prof["py-spy / metrics: p99, loop lag, DB pool wait"]
+    Prof --> Tune["Tune workers, pool, queries"]
 ```

@@ -60,10 +60,11 @@ def generate_rag_response(user_query: str, retrieved_context_chunks: List[str]) 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Docs["Docs"] --> Ing["Parse + chunk + embed"]
+    Ing --> VDB[("Vector DB + metadata")]
+    Q["Query"] --> Ret["Hybrid retrieve + rerank"]
+    VDB --> Ret
+    Ret --> LLM["LLM with context + citations"]
 ```
 
 ---
@@ -122,10 +123,9 @@ def recursive_character_chunker(
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Fixed["Fixed size + overlap"] --> A["Simple, can cut ideas"]
+    Sem["Semantic / structure-aware"] --> B["Better coherence"]
+    Parent["Parent-child chunks"] --> C["Small match, big context"]
 ```
 
 ---
@@ -306,10 +306,11 @@ print("Merged RRF Rankings:", reciprocal_rank_fusion(dense, sparse))
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Dense["Vector search"]
+    Q --> BM["BM25 keyword"]
+    Dense --> RRF["Reciprocal Rank Fusion: sum 1/(k + rank)"]
+    BM --> RRF
+    RRF --> Top["Fused top-k"]
 ```
 
 ---
@@ -361,10 +362,9 @@ def rerank_candidate_chunks(query: str, retrieved_chunks: list[str], top_n: int 
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Bi["Bi-encoder: embed separately, fast, approximate"] --> Cand["Top-100 candidates"]
+    Cand --> CE["Cross-encoder: query+doc together, accurate"]
+    CE --> Top["Top-5 to LLM"]
 ```
 
 ---
@@ -424,10 +424,9 @@ def count_tokens_and_enforce_budget(
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Text["Text"] --> Tok["BPE / tiktoken tokens"]
+    Tok --> Count["Count tokens, not characters"]
+    Count --> Cost["Budget context + estimate cost"]
 ```
 
 ---
@@ -611,10 +610,15 @@ async def chat_endpoint(prompt: str):
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+sequenceDiagram
+    participant C as Client
+    participant F as FastAPI
+    participant L as LLM
+    C->>F: POST /chat
+    F->>L: async stream
+    L-->>F: token
+    F-->>C: SSE data: token
+    F-->>C: data: [DONE]
 ```
 
 ---
@@ -671,9 +675,10 @@ def execute_native_llm_step(prompt: str) -> AgentDecision:
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    LC["LangChain: many integrations, abstraction heavy"] --> A["Prototyping"]
+    LI["LlamaIndex: data + retrieval focus"] --> B["RAG pipelines"]
+    DSPy["DSPy: optimize prompts programmatically"] --> C["Eval-driven tuning"]
+    Native["Native SDK calls: minimal, transparent"] --> D["Production simplicity"]
 ```
 
 ---
@@ -726,10 +731,10 @@ class SemanticCache:
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> Emb["Embed"]
+    Emb --> Rds[("Redis vector search")]
+    Rds -->|"similarity above threshold"| Hit["Return cached answer"]
+    Rds -->|"miss"| LLM["Call LLM + store"]
 ```
 
 ---
@@ -1005,10 +1010,8 @@ print("Optimized Context Order:", optimized)
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Ctx["Long context"] --> Mid["Facts in the middle are weaker"]
+    Fix["Put best chunks first and last, trim, rerank"] --> OK["Better recall"]
 ```
 
 ---
@@ -1120,10 +1123,10 @@ async def safe_llm_call(prompt: str) -> str:
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Call["LLM call"] --> TB["Async token bucket (RPM + TPM)"]
+    TB --> Resp{"429?"}
+    Resp -->|"Yes"| BO["Exponential backoff + jitter"]
+    BO --> Call
 ```
 
 ---
@@ -1182,12 +1185,8 @@ class EnterpriseAISafeguard:
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    In["User input"] --> PII["PII redaction (Presidio)"]
+    PII --> Guard["Prompt injection filters + delimiters"]
+    Guard --> LLM["LLM"]
+    LLM --> Out["Output validation + audit log"]
 ```

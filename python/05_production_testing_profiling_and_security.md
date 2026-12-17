@@ -56,10 +56,9 @@ def test_user_creation(clean_db_transaction):
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Test["test function(arg)"] --> Fx["fixture resolved by name"]
+    Fx --> Y["yield: setup before, teardown after"]
+    Scope["scope: function / module / session"] -.-> Fx
 ```
 
 ---
@@ -172,8 +171,9 @@ def run_deterministic_profile():
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Run["python -m cProfile -o out.prof"] --> Stats["pstats: cumulative time"]
+    Stats --> Flame["snakeviz / py-spy flame graph"]
+    Flame --> Hot["Optimize hot path"]
 ```
 
 ---
@@ -229,8 +229,9 @@ profile_memory_diff()
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Snap1["tracemalloc snapshot A"] --> Diff["compare_to snapshot B"]
+    Diff --> Top["Top growing allocation sites"]
+    Obj["objgraph: who references this object"] --> Fix["Break reference"]
 ```
 
 ---
@@ -285,9 +286,9 @@ def calculate_tax(subtotal: float, rate: float) -> float:
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Hints["Type hints"] --> Mypy["mypy / pyright static check"]
+    Proto["Protocol: structural typing"] --> Mypy
+    TV["TypeVar / ParamSpec: generic + decorator typing"] --> Mypy
 ```
 
 ---
@@ -348,20 +349,10 @@ def unstable_network_call(endpoint: str) -> str:
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Outer["retry(times=3)"] --> Dec["decorator(fn)"]
+    Dec --> Wrap["wrapper(*args) with functools.wraps"]
+    Param["ParamSpec keeps signature"] -.-> Wrap
 ```
 
 ---
@@ -413,20 +404,10 @@ class EnterpriseConfig(metaclass=SingletonMeta):
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Mod["Module-level instance: simplest, Pythonic"] --> Best["Preferred"]
+    New["__new__ + lock"] --> Alt["Alternatives"]
+    Meta["Metaclass / decorator"] --> Alt
 ```
 
 ---
@@ -487,14 +468,9 @@ class OrderService:
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Factory["Factory builds service from config"] --> Svc["Service(repo, clock)"]
+    Svc --> Test["Swap fakes in tests"]
+    FA["FastAPI Depends / dependency-injector container"] -.-> Factory
 ```
 
 ---
@@ -544,8 +520,10 @@ uv sync --frozen
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Uv["uv: Rust, fast resolver + venv"] --> Lock["uv.lock"]
+    Poetry["poetry: pyproject + lock + publish"] --> Lock
+    PT["pip-tools: compile requirements.txt"] --> Lock
+    Lock --> CI["Reproducible installs in CI"]
 ```
 
 
@@ -740,9 +718,9 @@ print("Unmasked when explicitly needed:", config.api_secret_key.get_secret_value
 
 ```mermaid
 flowchart LR
-    Req["FastAPI Request"] -->|"Pydantic v2 Rust Validation"| Route{"Workload?"}
-    Route -->|"I/O Bound (async def)"| Loop["Single-Thread asyncio Loop"]
-    Route -->|"CPU Bound"| MP["ProcessPoolExecutor (Bypass GIL)"]
+    Env["Environment variables / secrets manager"] --> PS["pydantic-settings BaseSettings"]
+    PS --> Typed["Validated typed config at startup"]
+    Rule["12-Factor: config in env, not in code"] -.-> Env
 ```
 
 ---
@@ -849,8 +827,8 @@ print("Safely decoded binary payload:", decoded_data)
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Pickle["pickle.loads(untrusted)"] --> RCE["__reduce__ runs arbitrary code"]
+    Safe["JSON, msgpack, protobuf, signed data"] --> OK["Data only, no code"]
 ```
 
 
@@ -980,9 +958,10 @@ async_safe_logger.info("Order processed successfully")
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    App["Async handlers"] --> QH["QueueHandler (non-blocking)"]
+    QH --> Q["Queue"]
+    Q --> QL["QueueListener thread"]
+    QL --> Sink["File / stdout JSON"]
 ```
 
 ---
@@ -1086,10 +1065,9 @@ def process_webhook_event(event: dict) -> str:
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Cmd["match command"] --> C1["case [\"go\", direction]"]
+    Cmd --> C2["case {\"type\": \"click\", \"x\": x}"]
+    Cmd --> C3["case _: default"]
 ```
 
 ---
@@ -1134,9 +1112,9 @@ def test_verify_api_provider_contract():
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Cons["Consumer test generates pact"] --> Broker["Pact Broker"]
+    Broker --> Prov["Provider verifies pact in CI"]
+    Prov --> Gate["can-i-deploy gate"]
 ```
 
 ---
@@ -1199,6 +1177,8 @@ class ProductionAIService:
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Prompt["Clarify requirements + API shape"] --> Skel["Skeleton: models, routes, tests"]
+    Skel --> Core["Implement core flow"]
+    Core --> Edge["Edge cases + error handling"]
+    Edge --> Disc["Discuss scaling + trade-offs"]
 ```
