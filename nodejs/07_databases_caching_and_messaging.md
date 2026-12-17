@@ -31,11 +31,9 @@ If you have 10 Kubernetes Node.js pods with `max: 20`, total connections = 200 (
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    Pods["N Node processes x pool max"] --> PG["PostgreSQL max_connections"]
+    Size["Size: (cores x 2) + spindles; total must fit DB"] -.-> Pods
+    PGB["PgBouncer for many pods"] --> PG
 ```
 
 ---
@@ -76,10 +74,13 @@ async function transferFunds(fromAccount, toAccount, amount) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+sequenceDiagram
+    participant A as App
+    participant DB
+    A->>DB: BEGIN ISOLATION LEVEL REPEATABLE READ
+    A->>DB: statements
+    A->>DB: COMMIT
+    Note over A,DB: try / catch ROLLBACK, release client in finally
 ```
 
 ---
@@ -134,13 +135,9 @@ async function getHotProduct(id) {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Miss["1000 concurrent misses"] --> Mut["Mutex / SingleFlight per key"]
+    Mut --> One["One DB call"]
+    One --> Share["Result shared to all waiters"]
 ```
 
 ---
@@ -182,10 +179,13 @@ class RedisLock {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Cl["Client"] --> R1["Redis 1: SET NX PX"]
+    Cl --> R2["Redis 2"]
+    Cl --> R3["Redis 3"]
+    R1 --> Q{"Majority within validity time"}
+    R2 --> Q
+    R3 --> Q
+    Q --> Lock["Lock held + fencing token"]
 ```
 
 ---
@@ -222,8 +222,8 @@ const postsUser2 = postLoader.load(2); // Batch enqueued
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    List["findMany 100 users"] --> N["+100 queries for posts"]
+    Fix["include / join / DataLoader batch"] --> One["1-2 queries"]
 ```
 
 ---
@@ -265,8 +265,10 @@ worker.on('failed', (job, err) => {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Prod["Producer add(job)"] --> RS[("Redis Streams / lists")]
+    RS --> W["Worker concurrency N"]
+    W --> Ret["Retries + backoff"]
+    Ret --> Dead["Failed set + alerts"]
 ```
 
 ---
@@ -307,9 +309,9 @@ async function exportLargeCsv(req, res) {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    DB[("DB cursor / QueryStream")] --> Tr["Transform to JSON lines"]
+    Tr --> Res["HTTP response stream"]
+    Res --> BP["Backpressure keeps memory flat"]
 ```
 
 
@@ -352,9 +354,10 @@ async function getCachedUser(id) {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Req["Get"] --> L1["L1 in-process (LRU)"]
+    L1 -->|"miss"| L2["L2 Redis"]
+    L2 -->|"miss"| DB[("DB")]
+    Inv["Pub/Sub invalidation to all L1s"] -.-> L1
 ```
 
 ---
@@ -464,13 +467,16 @@ async function processPaymentWithIdempotency(req, res) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant R as Redis / DB
+    C->>A: POST /pay Idempotency-Key: K
+    A->>R: SET K NX (processing)
+    A->>A: charge once
+    A->>R: store response under K
+    C->>A: retry same key
+    A-->>C: stored response
 ```
 
 ---
@@ -504,9 +510,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Acq["pool.connect() without release"] --> Leak["Pool exhausted, requests hang"]
+    Fix["finally: client.release(), pool metrics, query timeouts"] --> OK["Stable"]
 ```
 
 ### Q158: How do you integrate Apache Kafka with Node.js using `kafkajs` for High-Throughput Event Streaming?
@@ -545,10 +550,9 @@ await consumer.run({
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P["Producer: batching + acks=all + idempotent"] --> K["Kafka topic"]
+    K --> C["Consumer group: eachBatch, manual commits"]
+    C --> Idem["Idempotent handler"]
 ```
 
 ---
@@ -640,10 +644,10 @@ await mongoose.connect('mongodb://mongo-1:27017,mongo-2:27017/shop?replicaSet=rs
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    App["Driver"] --> RS["Replica set"]
+    RS --> P["Primary: writes w: majority"]
+    RS --> S["Secondaries: reads by readPreference"]
+    P --> S
 ```
 
 ---
@@ -745,9 +749,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Exp["Expand: add nullable column"] --> Mig["Backfill in batches"]
+    Mig --> Dep["Deploy code using new column"]
+    Dep --> Con["Contract: drop old column later"]
 ```
 
 ### Q165: How do you implement CQRS (Command Query Responsibility Segregation) in Node.js?
@@ -773,10 +777,10 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    Cmd["Command side: validate + write"] --> W[("Write model")]
+    W -->|"events"| Proj["Projector"]
+    Proj --> R[("Read model")]
+    Q["Query side"] --> R
 ```
 

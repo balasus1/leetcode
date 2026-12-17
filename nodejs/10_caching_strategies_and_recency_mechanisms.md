@@ -35,11 +35,11 @@
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    CA["Cache-aside: app loads on miss"] --> A["Most common"]
+    RT["Read-through: cache loads"] --> B["Simpler app code"]
+    WT["Write-through: write both sync"] --> C["Consistent"]
+    WB["Write-behind: async flush"] --> D["Fast writes, risk of loss"]
 ```
 
 ---
@@ -135,11 +135,11 @@ class WriteBehindCache {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    W["Write"] --> C["Cache"]
+    C -->|"Write-through: sync"| DB[("DB")]
+    C -->|"Write-behind: queue + batch"| Q["Flush queue"]
+    Q --> DB
 ```
 
 ---
@@ -175,11 +175,10 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    LRU["LRU: recency"] --> A["General purpose"]
+    LFU["LFU: frequency"] --> B["Stable hot sets"]
+    ARC["2Q / ARC / W-TinyLFU: adaptive"] --> C["Scan resistant, best hit rate"]
 ```
 
 ---
@@ -266,11 +265,10 @@ class DoublyLinkedListLRUCache {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Map["Map key -> node"] --> DLL["Doubly linked list"]
+    Get["get: move to head"] --> DLL
+    Put["put over capacity: remove tail"] --> DLL
 ```
 
 ---
@@ -336,11 +334,10 @@ class LFUCache {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    Key["key -> node(freq)"] --> Buckets["freq -> doubly linked list"]
+    Hit["Access: move to freq+1 bucket"] --> Buckets
+    Evict["Evict from min-freq bucket tail"] --> Buckets
 ```
 
 ---
@@ -372,10 +369,8 @@ class SlidingTTLCache {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Abs["Absolute TTL: expires fixed time after write"] --> A["Bounded staleness"]
+    Sl["Sliding TTL: reset on each read"] --> B["Keep active entries"]
 ```
 
 ---
@@ -399,10 +394,9 @@ await redis.set(`catalog:${categoryId}`, JSON.stringify(data), 'EX', ttl);
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Same["Same TTL for all keys"] --> Cliff["Mass expiry at once"]
+    Cliff --> DB["DB stampede"]
+    Jit["TTL + random jitter"] --> Spread["Staggered expiry"]
 ```
 
 ---
@@ -445,13 +439,9 @@ class XFetchCache {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Hit["Read near expiry"] --> P{"now - delta*beta*ln(rand) >= expiry"}
+    P -->|"Yes"| Rec["One request recomputes early"]
+    P -->|"No"| Serve["Serve cached"]
 ```
 
 ---
@@ -483,11 +473,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Pas["Passive: expire on access"] --> A["Cheap, leaves garbage"]
+    Act["Active: sample keys periodically (Redis ~10x/s)"] --> B["Reclaims memory"]
 ```
 
 ### Q230: How do you implement Multi-Tier Cache Synchronization (L1 Node.js In-Memory + L2 Distributed Redis) with Keyspace Notifications?
@@ -579,10 +566,10 @@ class SWRCache {
 
 ```mermaid
 flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+    Req["Request"] --> Fresh{"Fresh?"}
+    Fresh -->|"Yes"| Hit["Serve"]
+    Fresh -->|"Stale"| Serve["Serve stale instantly"]
+    Serve --> BG["Revalidate in background"]
 ```
 
 ---
@@ -646,9 +633,9 @@ async function warmHotCache(db, redis) {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Dep["New deploy / blue-green"] --> Warm["Pre-warm hot keys from top-N list"]
+    Warm --> Check{"Hit rate healthy?"}
+    Check -->|"Yes"| Switch["Shift traffic"]
 ```
 
 ---
@@ -706,13 +693,10 @@ class ResilientZeroMissCache {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Req["Request"] --> Cache["Cache"]
+    Cache -->|"miss"| SF["SingleFlight load"]
+    SF -->|"fail"| Stale["Fallback: last known stale value"]
+    SF -->|"ok"| Store["Refresh cache"]
 ```
 
 ---
@@ -751,11 +735,8 @@ async function getUserSafely(userId, res) {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Key["Lookup key"] --> Bf{"Bloom / Cuckoo: maybe present?"}
+    Bf -->|"No"| Rej["Reject without DB hit"]
+    Bf -->|"Maybe"| Cache["Cache then DB"]
+    Cuckoo["Cuckoo supports delete"] -.-> Bf
 ```

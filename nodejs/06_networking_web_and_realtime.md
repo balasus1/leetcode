@@ -29,11 +29,9 @@ const req = https.request('https://api.internal-mesh.com/data', {
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    Req["Requests"] --> Ag["http.Agent keepAlive: true, maxSockets"]
+    Ag --> Sock["Reused TCP sockets"]
+    Sock --> Srv["Skip handshake per request"]
 ```
 
 ---
@@ -67,9 +65,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Many["Many short outbound connections"] --> TW["Ports stuck in TIME_WAIT"]
+    TW --> Err["EADDRNOTAVAIL"]
+    Fix["Keep-alive pooling + widen port range"] -.-> Many
 ```
 
 ### Q128: How do HTTP/1.1, HTTP/2, and HTTP/3 (QUIC) differ in Node.js architecture?
@@ -92,9 +90,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    H1["HTTP/1.1: one request per connection, head-of-line blocking"] --> H2["HTTP/2: multiplexed streams over one TCP"]
+    H2 --> H3["HTTP/3: QUIC over UDP, no TCP HOL blocking"]
 ```
 
 ---
@@ -130,9 +127,11 @@ server.listen(8443);
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    Cl["Browser"] --> Conn["One HTTP/2 connection"]
+    Conn --> S1["Stream 1: HTML"]
+    Conn --> S2["Stream 2: JS"]
+    Conn --> S3["Stream 3: CSS"]
+    Push["Server push: mostly deprecated, prefer 103 Early Hints"] -.-> Conn
 ```
 
 ---
@@ -183,14 +182,12 @@ server.listen(3000);
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+sequenceDiagram
+    participant C as Client
+    participant S as http.Server
+    C->>S: GET Upgrade: websocket + Sec-WebSocket-Key
+    S-->>C: 101 Switching Protocols + Accept hash
+    C->>S: frames (full duplex)
 ```
 
 ---
@@ -213,13 +210,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    Cl["1M clients"] --> LB["L4 LB (sticky)"]
+    LB --> N1["Node 1: ~100k sockets"]
+    LB --> N2["Node N"]
+    N1 --> Redis["Redis Pub/Sub adapter"]
+    N2 --> Redis
 ```
 
 ---
@@ -249,9 +244,8 @@ const data = await body.json();
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Und["Undici: custom HTTP/1.1 client"] --> Pool["Connection pools + pipelining"]
+    Pool --> Fast["Less overhead than node:http streams"]
 ```
 
 ---
@@ -315,10 +309,9 @@ server.listen(9000, () => console.log('TCP Server listening on port 9000'));
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Srv["net.createServer(socket => ...)"] --> Data["socket.on(data)"]
+    Cl["net.connect(port)"] --> Write["socket.write()"]
+    Write --> Data
 ```
 
 ---
@@ -355,13 +348,8 @@ http.createServer((req, res) => {
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    SSE["SSE: server to client, plain HTTP, auto-reconnect"] --> A["Feeds, LLM streams"]
+    WS["WebSocket: bidirectional, own protocol"] --> B["Chat, games"]
 ```
 
 ---
@@ -396,9 +384,9 @@ const options = {
 
 ```mermaid
 flowchart LR
-    Client["Concurrent Clients"] --> Loop["Node.js Event Loop (Microtasks + libuv)"]
-    Loop --> Offload["Worker Threads / Streams Backpressure"]
-    Offload --> Store["Pooled DB / Redis / Downstream"]
+    CH["ClientHello: SNI + ALPN list"] --> Srv["tls.createServer"]
+    Srv --> Cert["SNICallback picks certificate by hostname"]
+    Srv --> Proto["ALPN selects h2 or http/1.1"]
 ```
 
 ---
@@ -425,9 +413,8 @@ dnscache({
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Lookup["dns.lookup: threadpool, blocks pool under load"] --> Bad["Pool starvation"]
+    Cache["Cache with TTL / cacheable-lookup, or dns.resolve"] --> OK["Fewer lookups"]
 ```
 
 ---
@@ -459,9 +446,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Front["Proxy parses Content-Length"] --> Diff["Backend parses Transfer-Encoding"]
+    Diff --> Smug["Hidden request smuggled"]
+    Node["llhttp strict parsing, reject ambiguous headers"] -.-> Diff
 ```
 
 ### Q139: How do you implement Graceful Drain for TCP sockets during deployment?
@@ -489,10 +476,13 @@ function gracefulSocketDrain(server) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+sequenceDiagram
+    participant K as Kubernetes
+    participant S as TCP server
+    K->>S: SIGTERM
+    S->>S: server.close (stop accepting)
+    S->>S: wait for active sockets / idle timeout
+    S-->>K: exit
 ```
 
 ---
@@ -532,10 +522,10 @@ class SlidingWindowRateLimiter {
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> W{"Sliding window count < limit?"}
+    W -->|"Yes"| OK["Allow"]
+    W -->|"No"| R429["429"]
+    Leak["Leaky bucket: constant drain rate"] -.-> W
 ```
 
 ---
@@ -567,10 +557,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    End["socket.end(): half-close, flush then FIN"] --> Graceful["Graceful"]
+    Destroy["socket.destroy(): drop immediately"] --> Abrupt["Discard buffered data"]
 ```
 
 ### Q142: How do you handle Cross-Origin Resource Sharing (CORS) preflight requests manually in Node.js core?
@@ -637,10 +625,9 @@ server.listen(SOCKET_PATH, () => {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    A["Container A / Nginx"] --> UDS["Unix socket file on shared volume"]
+    UDS --> B["Node app"]
+    Why["No TCP stack: lower latency, filesystem permissions"] -.-> UDS
 ```
 
 ---
@@ -673,10 +660,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Proto[".proto contract"] --> Gen["Generated stubs"]
+    Gen --> Srv["gRPC server (HTTP/2)"]
+    Gen --> Cl["Client: typed binary calls"]
 ```
 
 ### Q145: How do you implement a Reverse Proxy Gateway with Request Retries and Load Balancing?

@@ -32,10 +32,9 @@ function deepMerge(target, source) {
 
 ```mermaid
 flowchart LR
-    Src["Readable Stream (64KB HighWaterMark)"] -->|"stream.pipeline()"| Dest["Slow Writable Stream"]
-    Dest -->|"Full -> pause()"| Src
-    Dest -->|"drain -> resume()"| Src
-    CPU["Heavy CPU Task"] -->|"Offload"| WT["Worker Thread Pool"]
+    Payload["{\"__proto__\": {...}}"] --> Merge["Recursive merge"]
+    Merge --> Poll["Object.prototype modified"]
+    Poll --> Eff["Every object inherits attacker values"]
 ```
 
 ---
@@ -71,14 +70,8 @@ function secureCompare(userInput, secretToken) {
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Cmp["=== compare token"] --> Leak["Early exit: time reveals prefix"]
+    TS["timingSafeEqual: constant time"] --> OK["No signal"]
 ```
 
 ---
@@ -115,10 +108,9 @@ async function verifyPassword(password, storedHash) {
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Pw["Password"] --> KDF["scrypt / argon2id + unique salt + cost"]
+    KDF --> Store["Store hash"]
+    Login["Login"] --> Ver["Re-derive + timing-safe compare"]
 ```
 
 ---
@@ -142,10 +134,9 @@ evilRegex.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaX'); // Freezes Node process for m
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    Evil["Input aaaa...!"] --> Re["Backtracking regex (a+)+"]
+    Re --> CPU["Exponential time: loop blocked"]
+    Fix["Linear regex (re2), input limits, safe-regex checks"] -.-> Re
 ```
 
 ---
@@ -230,14 +221,9 @@ function verifyPayload(data, signature) {
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Auth["Auth server: private key signs JWT"] --> Tok["RS256 / ES256 token"]
+    Tok --> API["APIs verify with public key (JWKS)"]
+    HS["HS256: shared secret on every verifier"] -.->|"Riskier"| API
 ```
 
 ---
@@ -273,9 +259,9 @@ app.use(helmet({
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Helmet["helmet()"] --> H1["Content-Security-Policy"]
+    Helmet --> H2["Strict-Transport-Security"]
+    Helmet --> H3["X-Content-Type-Options, frame-ancestors"]
 ```
 
 ---
@@ -302,11 +288,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    SQL["SQL: parameterized queries $1"] --> Safe["Input is data"]
+    NoSQL["NoSQL: reject operator objects ($ne, $gt), schema validation"] --> Safe2["Safe"]
 ```
 
 ---
@@ -338,14 +322,8 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Cookie["Session cookie SameSite=Lax/Strict"] --> Block["Not sent on cross-site POST"]
+    Token["Double-submit / synchronizer CSRF token"] --> Verify["Verify on state-changing requests"]
 ```
 
 ### Q175: What is Server-Side Request Forgery (SSRF) and how do you prevent it in Node.js fetch clients?
@@ -376,14 +354,9 @@ async function safeFetch(urlStr) {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    URL["User URL"] --> Parse["Parse + allowlist host"]
+    Parse --> DNS["Resolve and check IP is public"]
+    DNS --> Fetch["Fetch pinned IP, timeout, no redirect"]
 ```
 
 ---
@@ -454,9 +427,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Typo["Typosquat or public package with internal name"] --> Inst["npm install"]
+    Inst --> Mal["Malicious install script"]
+    Fix["Scoped registry, lockfile, npm ci, --ignore-scripts, provenance"] -.-> Inst
 ```
 
 ### Q178: How do you sanitize HTML to prevent Stored & Reflected XSS using `DOMPurify` / `sanitize-html`?
@@ -479,14 +452,9 @@ console.log(clean); // <b>Hello</b> <a>Click</a>
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    In["User HTML"] --> San["DOMPurify / sanitize-html allowlist"]
+    San --> Store["Store / render safe HTML"]
+    Out["Also encode output by context"] -.-> Store
 ```
 
 ---
@@ -509,8 +477,8 @@ Allows enforcing strict cryptographic integrity checks on every loaded module vi
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Policy["--experimental-policy manifest"] --> Int["Integrity hashes per module"]
+    Int --> Deny["Tampered dependency refused"]
 ```
 
 ---
@@ -541,14 +509,9 @@ app.use(session({
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Login["Login"] --> Sess["Server session id"]
+    Sess --> Ck["Cookie: httpOnly + secure + sameSite"]
+    Ck --> Rot["Rotate on privilege change, idle + absolute timeout"]
 ```
 
 ---
@@ -581,9 +544,10 @@ function serveUserFile(filename, res) {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Req["../../etc/passwd"] --> Norm["path.resolve against base"]
+    Norm --> Chk{"startsWith(base)?"}
+    Chk -->|"No"| Rej["403"]
+    Chk -->|"Yes"| Serve["Serve file"]
 ```
 
 ---
@@ -616,14 +580,9 @@ export function exampleHandler() {
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Input["User string"] --> Eval["eval / new Function / vm"]
+    Eval --> RCE["Arbitrary code execution"]
+    Fix["Never evaluate input: parse data, allowlisted ops"] -.-> Eval
 ```
 
 ### Q183: How do you enforce Mutual TLS (mTLS) between Node.js Microservices?
@@ -682,8 +641,8 @@ const randomToken = crypto.randomBytes(32).toString('hex'); // 256-bit cryptogra
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Weak["Math.random / Date.now ids"] --> Pred["Predictable"]
+    Strong["crypto.randomUUID / randomBytes(32)"] --> OK["Unguessable ids + tokens"]
 ```
 
 ---
@@ -711,14 +670,11 @@ export function exampleHandler() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+sequenceDiagram
+    participant S as Server
+    participant B as Browser
+    S->>S: nonce = randomBytes(16) per request
+    S-->>B: CSP script-src nonce-ABC + inline script nonce=ABC
+    B->>B: runs only scripts with matching nonce
 ```
 
