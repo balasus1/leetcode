@@ -101,9 +101,11 @@ public class PaymentService {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    J17["Java 17 LTS"] --> R["Records"]
+    J17 --> S["Sealed classes"]
+    J17 --> T["Text blocks, switch expressions"]
+    J17 --> P["Pattern matching instanceof"]
+    J17 --> G["Stronger encapsulation, new GCs (ZGC, G1 improvements)"]
 ```
 
 ---
@@ -120,11 +122,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    J8["Java 8: older GC, fewer features, EOL concerns"] --> Up["Upgrade"]
+    Up --> J17["Java 17: LTS, performance, security patches, language features"]
 ```
 
 ---
@@ -146,11 +146,11 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    J17["Java 17"] --> A["Better GC + startup"]
+    J17 --> B["Modern syntax: less boilerplate"]
+    J17 --> C["Security + support timeline"]
+    J17 --> D["Container awareness"]
 ```
 
 ---
@@ -171,9 +171,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    J8["Java 8"] --> L["Lambdas"]
+    J8 --> S["Streams"]
+    J8 --> O["Optional"]
+    J8 --> D["Default / static interface methods"]
+    J8 --> T["java.time API"]
 ```
 
 ---
@@ -220,9 +222,8 @@ public class UnifiedPaymentProcessor implements PaymentGatewayA, PaymentGatewayB
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Old["Interface without default: adding a method breaks implementers"] --> Def["default method: body in interface"]
+    Def --> Evo["Evolve APIs (e.g., Collection.stream) without breaking code"]
 ```
 
 ---
@@ -241,9 +242,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    St["static method: belongs to class, no instance"] --> U["Utility / factory methods, interface helpers"]
+    St --> No["Cannot be overridden (hidden)"]
 ```
 
 ---
@@ -262,8 +262,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Src["Collection"] --> S["stream()"]
+    S --> I["Intermediate: filter, map (lazy)"]
+    I --> T["Terminal: collect, reduce"]
 ```
 
 ---
@@ -283,12 +284,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Lam["x -> x.getName()"] --> Ref["Person::getName"]
+    Ref --> Kinds["Static, instance on type, bound instance, constructor ref"]
 ```
 
 ---
@@ -327,8 +324,9 @@ public class PersonSortDemo {
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    List["List of Person"] --> Cmp["Comparator.comparingInt(Person::getAge)"]
+    Cmp --> Sort["list.sort(cmp) / stream.sorted(cmp)"]
+    Sort --> Rev["thenComparing / reversed"]
 ```
 
 ---
@@ -371,8 +369,8 @@ public class MapVsFlatMapDemo {
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Map["map: one-to-one, Stream<Stream<T>> if nested"] --> Nest["Nested"]
+    Flat["flatMap: one-to-many, flattens"] --> Flatten["Single stream"]
 ```
 
 ---
@@ -394,9 +392,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+    Boot["Spring Boot"] --> A["Auto-configuration"]
+    Boot --> B["Starters (dependency bundles)"]
+    Boot --> C["Embedded server"]
+    Boot --> D["Actuator + production defaults"]
 ```
 
 ---
@@ -417,9 +416,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Cp["Classpath + properties"] --> Cond["@Conditional checks"]
+    Cond --> Beans["Auto-configure beans (DataSource, Jackson...)"]
+    User["Your beans override defaults"] -.-> Cond
 ```
 
 ---
@@ -436,9 +435,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
-    JVM --> Data["Transactional Core / Kafka"]
-    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+    SBA["@SpringBootApplication"] --> C1["@Configuration"]
+    SBA --> C2["@EnableAutoConfiguration"]
+    SBA --> C3["@ComponentScan"]
 ```
 
 ---
@@ -454,10 +453,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    CS["@ComponentScan(basePackages)"] --> Find["Find @Component / @Service / @Repository / @Controller"]
+    Find --> Reg["Register as beans"]
+    Pkg["Default: package of main class and below"] -.-> CS
 ```
 
 ---
@@ -477,10 +475,10 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+    CLOSED --> OPEN: failures exceed threshold
+    OPEN --> HALF_OPEN: wait duration
+    HALF_OPEN --> CLOSED: success
+    HALF_OPEN --> OPEN: failure
 ```
 
 ---
@@ -496,9 +494,9 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Sa["Service A"] --> Reg["Registry (Eureka / Consul / K8s DNS)"]
+    Reg --> Sb["Service B instances (dynamic IPs)"]
+    Why["Instances scale + move: no hard-coded URLs"] -.-> Reg
 ```
 
 ---
@@ -535,11 +533,9 @@ eureka:
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    B["Service B starts"] --> Reg["Register name + address + health"]
+    Reg --> HB["Heartbeats"]
+    Cfg["spring.application.name + eureka.client.service-url"] -.-> B
 ```
 
 ---
@@ -568,10 +564,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    DNS["GeoDNS / Anycast IP"] --> L4["L4 NLB (TCP Pass-Through, Ultra-Low Latency)"]
-    L4 --> L7["L7 ALB / Envoy (TLS Terminate, Path Route, WAF, Sticky)"]
-    L7 -->|"Health Probe /healthz"| Back["Healthy App Instances"]
+sequenceDiagram
+    participant A as Service A
+    participant R as Registry
+    participant B as Service B
+    A->>R: Lookup service-b
+    R-->>A: Instances list
+    A->>A: Client-side load balance
+    A->>B: Call chosen instance
 ```
 
 ---
@@ -593,12 +593,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    P["Producers"] --> T["Topic"]
+    T --> C["Consumer groups"]
+    Use["Event streaming, async decoupling, replay"] -.-> T
 ```
 
 ---
@@ -618,10 +615,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    SK["Spring Kafka"] --> KT["KafkaTemplate (producer)"]
+    SK --> KL["@KafkaListener (consumer)"]
+    SK --> Err["Error handlers, retry topics, DLT"]
 ```
 
 ---
@@ -639,10 +635,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Cons["Consumer"] --> Poll["poll() records"]
+    Poll --> Proc["Process"]
+    Proc --> Commit["Commit offset"]
+    Commit --> Poll
 ```
 
 ---
@@ -662,13 +658,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+flowchart LR
+    T["Topic: 4 partitions"] --> C1["Consumer 1: P0, P1"]
+    T --> C2["Consumer 2: P2, P3"]
+    Grp["Same group: each partition to one consumer"] -.-> C1
 ```
 
 ---
@@ -687,13 +680,10 @@ Revoke ONLY Moved Partitions"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+flowchart LR
+    Join["Consumer joins / leaves"] --> Coord["Group coordinator"]
+    Coord --> Assign["Assignor: Range / RoundRobin / CooperativeSticky"]
+    Assign --> Own["Each partition owned by one consumer"]
 ```
 
 ---
@@ -713,10 +703,9 @@ Revoke ONLY Moved Partitions"]
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    P0["Partition 0"] --> G1["Group A consumer"]
+    P0 --> G2["Group B consumer"]
+    Note["Yes: each group has its own offsets, gets all messages"] -.-> P0
 ```
 
 ---
@@ -739,9 +728,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Code["Code + tests"] --> JaCoCo["JaCoCo coverage report"]
+    JaCoCo --> Sonar["SonarQube analysis"]
+    Sonar --> QG["Quality gate: coverage, bugs, smells, vulnerabilities"]
+    QG --> PR["Block merge if failed"]
 ```
 
 ---
@@ -806,11 +796,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Mvn["Maven / Gradle JaCoCo plugin"] --> Agent["Java agent instruments tests"]
+    Agent --> Exec["jacoco.exec"]
+    Exec --> Rep["XML / HTML report"]
+    Rep --> Sonar["Published to SonarQube"]
 ```
 
 ---
@@ -854,14 +843,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+    Sonar["SonarQube"] --> A["Bugs + vulnerabilities"]
+    Sonar --> B["Code smells + duplication"]
+    Sonar --> C["Coverage + security hotspots"]
+    Sonar --> Gate["Quality gate in CI"]
 ```
 
 ---
@@ -884,11 +869,11 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    J8["Java 8 -> 17"] --> Perf["Performance: GC, startup, memory"]
+    J8 --> Sec["Security: TLS 1.3, patched crypto, supported LTS"]
+    Perf --> Cost["Lower cost per request"]
+    Sec --> Comp["Compliance"]
 ```
 
 ---
@@ -912,14 +897,13 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: HTTP Upgrade: websocket
+    S-->>C: 101 Switching Protocols
+    C->>S: frame
+    S-->>C: frame (full duplex)
 ```
 
 ---
@@ -938,10 +922,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Call["V8 Call Stack"] -->|"Empty"| Next["1. process.nextTick Queue"]
-    Next --> Micro["2. Promise Microtask Queue"]
-    Micro --> Phases["libuv Loop: Timers -> Pending -> Poll -> Check -> Close"]
-    Phases -->|"Drain Microtasks After Each Phase"| Next
+    WC["WebClient: non-blocking HTTP client (Reactor)"] --> M["Mono / Flux"]
+    M --> Sub["Subscribe: async result"]
+    WC --> Use["Parallel calls, streaming, backpressure"]
 ```
 
 ---
@@ -998,9 +981,9 @@ public class ReactiveHttpService {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    RT["RestTemplate: blocking, maintenance mode"] --> One["One thread per call"]
+    WC["WebClient: non-blocking, reactive"] --> Few["Few threads, many calls"]
+    RC["RestClient (Boot 3.2+): modern sync fluent"] --> Alt["Replacement for RestTemplate"]
 ```
 
 ---

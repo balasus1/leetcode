@@ -91,11 +91,10 @@ public class ThreadSafeCacheService {
 
 ```mermaid
 flowchart LR
-    Key["Key"] -->|"hash ^ (hash >>> 16)"| Idx["Bucket Index (n - 1) & h"]
-    Idx --> Empty["LinkedList Node (< 8)"]
-    Empty -->|"Count > 8 & Cap >= 64"| Tree["Red-Black TreeNode O(log n)"]
-    CHM["ConcurrentHashMap:
-CAS Empty Bucket + Lock Head Only"] --> Idx
+    T1["Thread 1 put()"] --> HM["HashMap (not thread-safe)"]
+    T2["Thread 2 resize()"] --> HM
+    HM --> Bug["Lost updates, infinite loop (Java 7), corrupted view"]
+    Fix["ConcurrentHashMap / external lock / immutable snapshot"] --> OK["Safe"]
 ```
 
 ---
@@ -168,11 +167,15 @@ public class PaymentProcessingService {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+sequenceDiagram
+    participant A as Request A
+    participant DB
+    participant B as Request B
+    A->>DB: read balance / check processed?
+    B->>DB: read balance / check processed?
+    A->>DB: charge
+    B->>DB: charge (duplicate)
+    Note over A,B: Fix: idempotency key unique constraint + atomic update
 ```
 
 ---
@@ -223,8 +226,9 @@ public class ConcurrencyConfig {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Burst["Thread per task, unbounded"] --> Cpu["Thousands of threads: context switching, memory"]
+    Fix["Bounded ThreadPoolExecutor + queue + rejection policy"] --> Calm["Stable CPU"]
+    VT["Or virtual threads for blocking I/O"] -.-> Fix
 ```
 
 ---
@@ -304,9 +308,11 @@ public class AggregatorService {
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Seq["3 sequential calls: 10 s + 10 s + 10 s"] --> Par["Parallelize with CompletableFuture"]
+    Par --> Cache["Cache stable responses"]
+    Par --> TO["Timeouts + fallbacks"]
+    Cache --> Fast["About 10 s -> under 1-2 s"]
+    TO --> Fast
 ```
 
 ---
@@ -350,11 +356,10 @@ public interface AccountRepository extends JpaRepository<AccountEntity, Long> {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+flowchart TD
+    Q{"Concurrent updates"} -->|"Rare conflicts"| Opt["Optimistic @Version"]
+    Q -->|"Frequent conflicts"| Pes["Pessimistic row lock"]
+    Q -->|"Counters"| Atom["Atomic UPDATE x = x + 1"]
 ```
 
 ---
@@ -397,10 +402,12 @@ management.endpoints.web.exposure.include=health,info,startup
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    Slow["Startup 15 s -> 2 min"] --> Prof["Actuator startup endpoint / -Dlogging debug"]
+    Prof --> Beans["Heavy bean init, component scan size"]
+    Prof --> Conn["Blocking connections at boot (DB, remote)"]
+    Prof --> Cls["Classpath bloat"]
+    Beans --> Fix["Lazy init, narrow scan, async warmup"]
 ```
 
 ---
@@ -450,9 +457,10 @@ public class NotificationService {
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    A["Bean A needs B"] --> B["Bean B needs A"]
+    B --> A
+    Fix1["Redesign: extract shared component"] --> OK["Acyclic graph"]
+    Fix2["Event / @Lazy break (last resort)"] --> OK
 ```
 
 ---
@@ -494,9 +502,9 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Tx["Transaction ends, session closed"] --> Lazy["Controller touches lazy collection"]
+    Lazy --> Err["LazyInitializationException"]
+    Fix["DTO projection / JOIN FETCH / EntityGraph in service layer"] --> OK["Data loaded inside tx"]
 ```
 
 ---
@@ -538,10 +546,9 @@ public class OrderService {
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Ex["Checked exception thrown"] --> Def["@Transactional default: rollback only on unchecked"]
+    Self["Self-invocation or private method"] --> NoTx["No proxy: no transaction"]
+    Fix["rollbackFor = Exception.class, call via another bean"] --> OK["Expected rollback"]
 ```
 
 ---
@@ -574,10 +581,11 @@ java -XX:+UseG1GC \
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    OOM["OutOfMemoryError"] --> Which{"Which area?"}
+    Which -->|"Heap"| H["Heap dump -> MAT dominator tree"]
+    Which -->|"Metaspace"| M["Class leak / redeploy loader leak"]
+    Which -->|"Native / direct"| N["NMT + MaxDirectMemory"]
+    Which -->|"Threads"| T["Too many threads / stack size"]
 ```
 
 ---
@@ -643,12 +651,12 @@ public class ServiceBClient {
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    A["Service A"] --> B["Service B"]
+    B --> C["Service C (down)"]
+    B --> CB["Circuit breaker + timeout"]
+    CB --> Fb["Fallback / cached response"]
+    CB --> BH["Bulkhead isolates B's threads"]
 ```
 
 ---
@@ -689,12 +697,9 @@ public class IdempotencyRepository {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    Pay["Payment request + idempotency key"] --> Chk{"Key seen?"}
+    Chk -->|"Yes"| Ret["Return stored result"]
+    Chk -->|"No"| Do["Process + store key + result in one tx"]
 ```
 
 ---
@@ -714,12 +719,9 @@ ON CONFLICT DO NOTHING"}
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Slow["Slow service X"] --> Pat["Timeouts, bulkheads, circuit breaker, rate limit, async queue, caching"]
+    Pat --> Iso["Failure stays contained"]
 ```
 
 ---
@@ -751,10 +753,12 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    GW["Gateway: traceparent / correlation id"] --> S1["Service 1"]
+    S1 --> S2["Service 2 ... 15"]
+    S1 --> Col["OTel Collector"]
+    S2 --> Col
+    Col --> UI["Jaeger / Tempo"]
+    MDC["trace_id in logs (MDC)"] -.-> S1
 ```
 
 ---
@@ -779,11 +783,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+flowchart TD
+    Q{"Interaction"} -->|"Public / simple CRUD"| R["REST"]
+    Q -->|"Internal low latency, streaming"| G["gRPC"]
+    Q -->|"Async, decoupled, replay"| K["Kafka"]
 ```
 
 ---
@@ -837,10 +840,9 @@ public class OrderEventConsumer {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Msg["Redelivered message"] --> Id{"Already processed? (id in DB)"}
+    Id -->|"Yes"| Skip["Skip + ack"]
+    Id -->|"No"| Do["Process + record id (same tx)"]
 ```
 
 ---
@@ -891,10 +893,12 @@ public class SaltedKeyPartitioner implements Partitioner {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Hot["Hot key to one partition"] --> Fix1["Salt key: key#bucket"]
+    Hot --> Fix2["Custom partitioner"]
+    Hot --> Fix3["More partitions + split heavy tenant"]
+    Fix1 --> Even["Balanced load"]
+    Fix2 --> Even
+    Fix3 --> Even
 ```
 
 ---
@@ -956,10 +960,9 @@ public class KafkaRetryConfig {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Key["Key = customer id"] --> One["Same partition"]
+    One --> Ord["Order preserved"]
+    Cons["Single consumer per partition, max.in.flight=1 or idempotent producer"] -.-> Ord
 ```
 
 ---
@@ -996,11 +999,12 @@ WHERE state != 'idle' AND (now() - pg_stat_activity.query_start) > interval '5 s
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+flowchart TD
+    Slow["50 ms -> 10 s"] --> Plan["EXPLAIN ANALYZE"]
+    Plan --> Idx["Missing / unused index"]
+    Plan --> Stat["Stale statistics, bad row estimates"]
+    Plan --> Lock["Lock waits / bloat"]
+    Idx --> Fix["Fix + verify"]
 ```
 
 ---
@@ -1020,10 +1024,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    CPU["DB CPU 100%"] --> Top["Top queries (pg_stat_statements)"]
+    Top --> Opt["Index / rewrite / cache"]
+    CPU --> Con["Connection storm -> pooler"]
+    CPU --> Read["Offload reads to replicas"]
 ```
 
 ---
@@ -1044,10 +1048,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    T1["Tx 1 update row"] --> Row["Same row"]
+    T2["Tx 2 update row"] --> Row
+    Row --> Opt["Optimistic: version check, retry loser"]
+    Row --> Pes["Pessimistic: second waits for lock"]
 ```
 
 ---
@@ -1127,11 +1131,11 @@ end
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+flowchart TD
+    Q{"Inventory contention"} -->|"Low / many SKUs"| O["Optimistic + retry"]
+    Q -->|"Hot SKU, flash sale"| P["Pessimistic or atomic decrement in Redis + DB reconcile"]
+    O --> Why["No lock waits"]
+    P --> Why2["Avoids retry storms"]
 ```
 
 ---
@@ -1156,10 +1160,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+    Req["100k req/min (about 1,700/s)"] --> LB["Load balancer"]
+    LB --> Pods["Stateless pods + HPA"]
+    Pods --> Cache["Cache"]
+    Pods --> DB[("DB + replicas")]
+    Pods --> Async["Queue for heavy work"]
 ```
 
 ---
@@ -1200,10 +1205,10 @@ spring:
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> Key["Key: API key / user / IP"]
+    Key --> TB["Token bucket (Redis Lua)"]
+    TB -->|"Allowed"| Svc["Service"]
+    TB -->|"Denied"| R429["429 + Retry-After"]
 ```
 
 ---
@@ -1259,13 +1264,10 @@ public class ProductService {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Redis["Redis down"] --> Cb["Circuit breaker"]
+    Cb --> DB["Fall back to DB with load limits"]
+    Cb --> Deg["Degrade features, serve stale"]
+    Rec["Warm cache gradually on recovery (no stampede)"] -.-> DB
 ```
 
 ---
@@ -1313,9 +1315,10 @@ public class AwsS3Config {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    EC2["EC2 instance"] --> Prof["Instance profile (IAM role)"]
+    Prof --> STS["Temporary credentials via IMDSv2"]
+    STS --> S3["S3 with least-privilege policy"]
+    No["No access keys in code or env"] -.-> EC2
 ```
 
 ---
@@ -1337,9 +1340,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Dep["Deploy"] --> Alert["Latency up"]
+    Alert --> Cmp["Compare metrics before / after + traces"]
+    Cmp --> RB["Rollback to previous digest"]
+    RB --> RCA["Root cause in staging, add canary + SLO gate"]
 ```
 
 ---
