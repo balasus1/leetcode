@@ -57,9 +57,10 @@ Most teams treat architecture like a fashion choice—in reality, you are pricin
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Mono["Monolith: simple, one deploy"] --> Pick{"Context"}
+    MS["Microservices: independent scale + teams"] --> Pick
+    SL["Serverless: spiky, no ops, limits"] --> Pick
+    Pick --> Dec["Choose by team size, scaling, ops maturity"]
 ```
 
 ---
@@ -71,10 +72,11 @@ Sporadic latency hides behind averages—if you only check P50, your dashboard l
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    Sym["Sporadic high latency"] --> Trace["Trace outliers by trace_id"]
+    Trace --> Slow["Slow span: service or DB"]
+    Slow --> Corr["Correlate: GC, locks, retries, noisy neighbor"]
+    Corr --> Fix["Fix + alert on p99"]
 ```
 
 ---
@@ -87,13 +89,10 @@ The moment you add WebSockets, you punch a persistent, stateful, bidirectional T
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    WS["WebSocket"] --> Auth["Authenticate at connect (JWT) + origin check"]
+    Auth --> Msg["Validate every message + rate limit"]
+    Msg --> Tls["WSS only, bounded buffers"]
+    Tls --> Mon["Monitor abuse"]
 ```
 
 ---
@@ -106,8 +105,10 @@ Physics sets the rules in multi-region architecture: you cannot beat the speed o
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Need["Consistency + availability"] --> Crit["Strong path: DB transactions for money"]
+    Need --> Ev["Eventual path: events + idempotency"]
+    Crit --> Rec["Reconciliation jobs + audit"]
+    Ev --> Rec
 ```
 
 ---
@@ -120,14 +121,11 @@ In multi-tenant SaaS, a single missing WHERE clause isn't a minor bug—it is an
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Cl["Client"] --> IdP["OIDC login + MFA"]
+    IdP --> Tok["JWT with tenant_id + roles"]
+    Tok --> API["API: verify + RBAC"]
+    API --> DB["Tenant-scoped data (RLS)"]
+    Thr["Mitigate: injection, broken auth, CSRF, IDOR"] -.-> API
 ```
 
 ---
@@ -144,9 +142,10 @@ When two senior engineers disagree on a database, the worst move is pulling rank
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Dis["Disagreement"] --> List["Listen, restate their view"]
+    List --> Data["Shared goals + evidence"]
+    Data --> Opt["Options"]
+    Opt --> Dec["Decide + follow up"]
 ```
 
 ---
@@ -178,9 +177,8 @@ The day a backend refactor crashes a mobile build in staging, you realize verbal
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Br["Communication broke down"] --> Cause["Cause: unclear ownership"]
+    Cause --> Fix["Fix: written decisions, weekly sync, single owner"]
 ```
 
 ---
@@ -197,9 +195,9 @@ In AI Data Ops, the real bottleneck is rarely GPU compute—it is human annotati
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Req["Shifting requirements"] --> Slice["Prioritized increments"]
+    Slice --> Pipe["Model training cadence aligned to releases"]
+    Pipe --> Comm["Transparent stakeholder updates"]
 ```
 
 ---
@@ -212,9 +210,9 @@ The moment an upstream API slips, passive waiting turns their delay into your fa
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Risk["Upstream API slips"] --> Mit["Mock + contract tests to unblock"]
+    Mit --> Esc["Escalate with impact + options"]
+    Esc --> Reset["Reset expectations: scope or date"]
 ```
 
 ---
@@ -227,9 +225,9 @@ Mid-flight scope changes only cause burnout when leaders try to stretch teams in
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Change["Evolving needs"] --> Impact["Impact analysis"]
+    Impact --> Neg["Renegotiate scope, timeline, resources"]
+    Neg --> Doc["Document + re-baseline"]
 ```
 
 ---
@@ -242,9 +240,9 @@ Losing a technical lead two weeks before launch exposes every single point of fa
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Gap["Lead unavailable"] --> KT["Knowledge transfer: runbooks, pairing"]
+    KT --> Own["Redistribute ownership"]
+    Own --> Risk["Reduce scope to critical path"]
 ```
 
 ---
@@ -257,9 +255,9 @@ In multi-country, regulated enterprises, a project tracking tool fails the momen
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Need["Select tracking tool"] --> Crit["Criteria: compliance, integration, multi-country, reporting"]
+    Crit --> Pilot["Pilot"]
+    Pilot --> Roll["Roll out with templates + governance"]
 ```
 
 ---
@@ -276,10 +274,10 @@ Classical physics rests on a comforting rule called local realism: objects hold 
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Ent["Entangled pair"] --> M1["Measure A"]
+    Ent --> M2["Measure B"]
+    M1 --> Corr["Correlations stronger than classical local models allow"]
+    M2 --> Corr
 ```
 
 ---
@@ -292,10 +290,9 @@ For decades, physicists assumed the Bohr-Einstein EPR debate was pure philosophy
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    LHV["Local hidden variables"] --> Bound["Bell inequality: |S| <= 2"]
+    QM["Quantum prediction"] --> Viol["|S| up to 2 sqrt 2"]
+    Exp["Experiments violate the bound"] --> Imp["Nonlocal correlations, no local realism"]
 ```
 
 
@@ -308,20 +305,10 @@ Most people picture gravity as an invisible Newtonian tug-of-war across empty sp
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Mass["Mass-energy"] --> Curv["Curves spacetime"]
+    Curv --> Geo["Objects follow geodesics"]
+    Geo --> Grav["Appears as gravity"]
 ```
 
 ---
@@ -334,10 +321,10 @@ The real gatekeeper of optics and RF engineering isn't bulk material—it's what
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Iface["Interface between media"] --> Bt["Tangential E and normal B continuous"]
+    Iface --> Bn["Normal D jumps by free surface charge"]
+    Iface --> Bh["Tangential H jumps by surface current"]
+    Bn --> Ph["Reflection, refraction, Snell + Fresnel"]
 ```
 
 
@@ -351,9 +338,10 @@ Picture trying to climb a skyscraper by measuring every brick instead of taking 
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    H["Harmonic oscillator H"] --> A["Ladder operators a, a-dagger"]
+    A --> En["Energy spacing hbar omega"]
+    A --> Gs["Ground state: a|0> = 0"]
+    Gs --> Tower["Build all states by raising"]
 ```
 
 ---
