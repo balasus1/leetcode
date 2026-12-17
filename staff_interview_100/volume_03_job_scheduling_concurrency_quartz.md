@@ -43,12 +43,10 @@ org.quartz.dataSource.quartzDS.maxConnections = 15
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Pods["Many pods"] --> Lock["QRTZ_LOCKS: SELECT FOR UPDATE TRIGGER_ACCESS"]
+    Lock --> Wait["Threads WAITING, pool saturated"]
+    Fix1["Batch acquisition + larger idleWaitTime"] --> Less["Fewer lock cycles"]
+    Fix2["Shard triggers / separate scheduler instances per workload"] --> Less
 ```
 
 ---
@@ -63,12 +61,11 @@ FOR UPDATE SKIP LOCKED")]
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Loop["QuartzSchedulerThread"] --> Acq["acquireTriggers (lookahead window, batch)"]
+    Acq --> Lk["Lock rows + update next fire time"]
+    Lk --> Fire["Hand to worker pool"]
+    Fire --> Loop
+    Mis["Misfire threshold + policy"] -.-> Acq
 ```
 
 ---
@@ -128,11 +125,15 @@ public class JobStateMachineService {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+sequenceDiagram
+    participant P1 as Pod 1 (operator Pause)
+    participant DB
+    participant P2 as Pod 2 (finishing job)
+    P1->>DB: UPDATE status=PAUSED WHERE version=7
+    P2->>DB: UPDATE status=COMPLETED WHERE version=7
+    DB-->>P2: 0 rows (version changed)
+    P2->>P2: Re-read state, honour PAUSED
+    Note over DB: Optimistic version or advisory lock guards each transition
 ```
 
 ---
@@ -190,15 +191,13 @@ public class DualChannelJobDispatcher {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    GW["Gateway"] --> Chk{"P99 < 200 ms and errors < 2%?"}
+    Chk -->|"Yes"| HTTP["HTTP REST channel (fast path)"]
+    Chk -->|"No: breaker opens"| Kafka["Kafka channel (async, buffered)"]
+    Kafka --> Idem["Idempotent worker"]
+    HTTP --> Idem
+    Heal["Half-open probes switch back"] -.-> HTTP
 ```
 
 ---
@@ -212,12 +211,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    In["Jobs"] --> Cls{"Classify"}
+    Cls -->|"Fast: 2FA, confirmations"| P1["Pool A (small, low latency)"]
+    Cls -->|"Slow: 45-min PDF export"| P2["Pool B (isolated)"]
+    P2 -.->|"Saturation never touches A"| P1
 ```
 
 ---
@@ -254,11 +252,16 @@ public class GracefulQuartzShutdownConfig {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+sequenceDiagram
+    participant K as Kubernetes
+    participant P as Pod (JVM)
+    participant Q as Quartz
+    K->>P: SIGTERM
+    P->>Q: standby() stop acquiring triggers
+    Q->>Q: Wait for running jobs (graceful window)
+    P->>P: Close pools, flush
+    P-->>K: Exit before terminationGracePeriodSeconds
+    Note over K: SIGKILL only if grace period expires
 ```
 
 ---
@@ -273,12 +276,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Out["DB outage 15 min"] --> Miss["5,000 triggers misfire"]
+    Miss --> Def["Default: fire all at once"]
+    Def --> Aval["Avalanche re-saturates DB"]
+    Miss --> Pol["Per-trigger policy"]
+    Pol --> A["Cron: DO_NOTHING (skip)"]
+    Pol --> B["Critical: FIRE_ONCE_NOW"]
+    Pol --> C["Throttle: staggered recovery queue"]
 ```
 
 ---
@@ -322,10 +326,12 @@ end
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    Req["Request"] --> Lua["Redis Lua (atomic)"]
+    Lua --> Z["ZREMRANGEBYSCORE older than 60 s"]
+    Z --> Cnt{"ZCARD < limit?"}
+    Cnt -->|"Yes"| Add["ZADD now, allow"]
+    Cnt -->|"No"| Deny["429 + Retry-After"]
+    Bug["Fixed window allows 200 across boundary"] -.-> Z
 ```
 
 ---
@@ -340,13 +346,10 @@ Refill Tokens + Check >= 1"]
 
 ```mermaid
 flowchart LR
-    P1["1. EXPAND
-Add nullable new_col"] --> P2["2. DUAL-WRITE
-Write old + new, Backfill"]
-    P2 --> P3["3. SWITCH READS
-Verify parity"]
-    P3 --> P4["4. CONTRACT
-Drop old_col, Add NOT NULL"]
+    P1["1. Expand: add nullable column / new table"] --> P2["2. Dual write + backfill in batches"]
+    P2 --> P3["3. Switch reads, then NOT NULL via CHECK ... NOT VALID + VALIDATE"]
+    P3 --> P4["4. Contract: drop old column"]
+    Idx["CREATE INDEX CONCURRENTLY, lock_timeout 2s"] -.-> P1
 ```
 
 ---
@@ -360,18 +363,10 @@ Drop old_col, Add NOT NULL"]
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    DAG["Job DAG: A -> B -> C"] --> J[("Execution journal in PostgreSQL")]
+    J --> Run["Run step, record result"]
+    Run -->|"C fails"| Comp["Run compensations: B undo, A undo"]
+    Pod["Pod restart"] --> Res["Resume from journal"]
+    Res --> Run
 ```

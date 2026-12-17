@@ -64,9 +64,10 @@ public class SeatReservationService {
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    U["50k users click seat 12A"] --> R["Redis: SET seat:12A user NX PX 600000 (Lua)"]
+    R -->|"1 winner"| Hold["Provisional hold"]
+    R -->|"49,999"| Rej["Instant 'taken' response"]
+    Hold --> Pay["Payment"] --> DB[("Postgres: final booking, unique(seat, show)")]
 ```
 
 ---
@@ -137,19 +138,15 @@ export class BookingSagaCompensationConsumer {
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant B as Booking
+    participant K as Kafka
+    participant P as Payment
+    participant I as Inventory
+    B->>K: PaymentInitiatedEvent
+    K->>P: consume (idempotency gate)
+    P->>K: PaymentFailedEvent
+    K->>B: mark FAILED
+    K->>I: release seats (compensate)
 ```
 
 ---
@@ -164,10 +161,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    E2["Event v2: CANCEL arrives first"] --> Chk{"Entity exists at v1?"}
+    Chk -->|"No"| Tomb["Store tombstone v2"]
+    E1["Event v1: CREATE arrives later"] --> Tomb2{"Tombstone version higher?"}
+    Tomb --> Tomb2
+    Tomb2 -->|"Yes"| Skip["Discard create, state = cancelled"]
 ```
 
 ---
@@ -236,10 +234,12 @@ public class TicketGenerationWorker {
 
 ```mermaid
 flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+    W1["Worker 1: FOR UPDATE SKIP LOCKED LIMIT 10"] --> R1["Rows 1-10"]
+    W2["Worker 2: SKIP LOCKED"] --> R2["Rows 11-20"]
+    W3["Worker 20"] --> R3["Next free rows"]
+    Q[("bookings PENDING_TICKET")] --> W1
+    Q --> W2
+    Q --> W3
 ```
 
 ---
@@ -253,11 +253,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+flowchart TD
+    Pay["Booking confirmed on primary"] --> Tok["Return LSN / version token"]
+    Tok --> Read["Confirmation read"]
+    Read --> T1{"Replica caught up to LSN?"}
+    T1 -->|"Yes"| Rep["Serve from replica"]
+    T1 -->|"No"| Prim["Route to primary (short window)"]
 ```
 
 ---
@@ -335,12 +336,12 @@ public class ResilienceConfig {
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Call["Checkout call"] --> BH["Bulkhead: 20 concurrent"]
+    BH --> TL["TimeLimiter 1.5 s"]
+    TL --> CB["Circuit breaker"]
+    CB --> Rail["External rail API (slow)"]
+    CB -->|"Open"| Fb["Fallback: cached / queued response"]
 ```
 
 ---
@@ -355,13 +356,11 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    GPS["Train position 1/s"] --> Conf["Conflate: keep latest per train"]
+    Conf --> Pub["Redis pub/sub across nodes"]
+    Pub --> WS["WebSocket nodes"]
+    WS --> Fast["Fast clients"]
+    WS -->|"Buffer high-water mark"| Slow["Slow 3G client: drop old frames or disconnect"]
 ```
 
 ---
@@ -376,10 +375,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    GW["API Gateway: traceparent 00-trace-span-01"] --> S1["Service A span"]
+    S1 --> K["Kafka headers"]
+    K --> S2["Service B span"]
+    S1 --> Col["OTel Collector"]
+    S2 --> Col
+    Col --> UI["Tempo / Jaeger"]
 ```
 
 ---
@@ -429,9 +430,15 @@ export function useSeatHoldKeepAlive(trainId: string, seatId: string, token: str
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+sequenceDiagram
+    participant C as Client tab
+    participant API
+    participant R as Redis
+    API->>R: SET seat NX EX 60
+    loop every 20s while tab open
+        C->>API: heartbeat
+        API->>R: EXPIRE seat 60
+    end
+    Note over C: Browser closed
+    R-->>R: Lease expires, seat released in 60 s
 ```

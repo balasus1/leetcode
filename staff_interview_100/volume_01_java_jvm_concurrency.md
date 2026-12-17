@@ -86,9 +86,10 @@ public class HighThroughputBatchIngestor {
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    API["7,000 writes/s across 6 nodes"] --> RB["Bounded ring buffer / ArrayBlockingQueue"]
+    RB --> W["Fixed worker threads: batch 500 per insert"]
+    W --> DB[("PostgreSQL")]
+    RB -->|"Full"| Shed["Backpressure: 429 / caller-runs, never unbounded OOM"]
 ```
 
 ---
@@ -141,9 +142,10 @@ public class OptimizedDataSourceConfig {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Pods["App threads (200)"] --> Pool["Hikari pool = (cores x 2) + spindles, about 20"]
+    Pool --> DB[("DB 8 cores")]
+    Pool -->|"Pool exhausted"| Wait["connectionTimeout fails fast, queue visible"]
+    Mon["Metrics: pending threads, usage time"] -.-> Pool
 ```
 
 ---
@@ -199,10 +201,16 @@ public class LockFreeMetricsCounter {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+sequenceDiagram
+    participant A as Thread A
+    participant M as Main memory
+    participant B as Thread B
+    A->>M: write data
+    A->>M: volatile write ready=true (release)
+    B->>M: volatile read ready (acquire)
+    M-->>B: true: happens-before
+    B->>M: read data: visible
+    Note over A,B: AtomicReference.compareAndSet for lock-free updates
 ```
 
 ---
@@ -249,9 +257,11 @@ public class FalseSharingBenchmark {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    C1["Core 1 updates counter[0]"] --> L["Same 64-byte cache line"]
+    C2["Core 2 updates counter[1]"] --> L
+    L --> MESI["MESI invalidations bounce the line"]
+    MESI --> Slow["16 cores slower than 1"]
+    Fix["@Contended / padding / LongAdder cells"] --> Fast["Each counter owns its line"]
 ```
 
 
@@ -267,10 +277,11 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    Sym["P99 spikes in G1"] --> Hum{"Humongous allocations (> 50% region)?"}
+    Hum -->|"Yes"| R1["Raise region size or chunk payloads"]
+    Sym --> Mix{"Mixed collection evacuation failure?"}
+    Mix -->|"Yes"| R2["Lower IHOP, more headroom"]
+    Sym --> Z["Or move to Generational ZGC: sub-ms pauses"]
 ```
 
 ---
@@ -285,11 +296,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Prod["Production JVM"] --> JFR["JFR: jcmd JFR.start 60s (<1% overhead)"]
+    Prod --> AP["async-profiler: CPU / alloc / lock"]
+    JFR --> Mc["JDK Mission Control"]
+    AP --> FG["Flame graph"]
+    FG --> Fix["Widest frames = hot path to fix"]
 ```
 
 ---
@@ -330,11 +341,10 @@ public class ZeroCopyDirectBuffer {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Heap["On-heap byte[]"] -->|"copy to temp native buffer"| Sock["Socket write (kernel)"]
+    Dir["Direct ByteBuffer / off-heap"] -->|"zero copy"| Sock
+    Dir --> Risk["Manual lifecycle: pooling, MaxDirectMemorySize, leaks"]
 ```
 
 ---
@@ -376,9 +386,10 @@ public class LoomSafeService {
 
 ```mermaid
 flowchart LR
-    VT["100,000 Virtual Threads (Heap Frames)"] -->|"M:N ForkJoinPool"| CT["8 Carrier OS Threads"]
-    CT -->|"I/O Socket Wait: Unmount in ~100ns"| VT
-    Pin["Trap: synchronized + I/O Pins Carrier"] --> Fix["Use ReentrantLock Instead"]
+    VT["Virtual thread"] -->|"Blocking I/O: unmount"| Park["Continuation parked on heap"]
+    Park --> Carrier["Carrier thread freed for others"]
+    Pin["synchronized + blocking (pre Java 24)"] --> Stuck["Pins carrier"]
+    Pin --> Fix["Use ReentrantLock, upgrade JDK"]
 ```
 
 ---
@@ -424,11 +435,11 @@ public class SecurityContextFilter implements Filter {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Req["Request thread (pooled)"] --> TL["ThreadLocal.set(context)"]
+    TL --> Done["Request ends"]
+    Done -->|"No remove()"| Leak["Value stays strongly referenced by long-lived thread"]
+    Fix["try / finally remove(), or ScopedValue"] --> OK["No leak"]
 ```
 
 ---
@@ -475,7 +486,7 @@ public class IsolatedParallelStreamRunner {
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Fork["fork(): push to own deque head (LIFO)"] --> Idle["Idle worker steals from tail (FIFO)"]
+    Blk["Blocking I/O inside common pool"] --> Dead["Starves all parallel streams"]
+    Fix["Use dedicated pool / ManagedBlocker / virtual threads"] -.-> Blk
 ```

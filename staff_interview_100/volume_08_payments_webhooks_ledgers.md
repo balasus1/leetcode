@@ -70,14 +70,12 @@ public class PaymentWebhookController {
 
 ```mermaid
 flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+    Hook["Webhook POST"] --> Sig["Verify HMAC-SHA256 over raw body (constant-time)"]
+    Sig --> Ts{"Timestamp within 5 min?"}
+    Ts -->|"No"| Rej["Reject replay"]
+    Ts -->|"Yes"| Id{"event_id seen?"}
+    Id -->|"Yes"| Ack["200, skip"]
+    Id -->|"No"| Q["Store + enqueue, return 200 fast"]
 ```
 
 ---
@@ -147,13 +145,16 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant C as Client (Idempotency-Key K)
+    participant API
+    participant DB
+    C->>API: POST /charge K
+    API->>DB: INSERT key K status=IN_PROGRESS (unique)
+    API->>API: Charge card
+    API->>DB: UPDATE K COMPLETED + response
+    C->>API: Retry K
+    API-->>C: Stored response, no second charge
 ```
 
 ---
@@ -167,15 +168,16 @@ ON CONFLICT DO NOTHING"}
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Hook["Inbound Webhook
-(X-Signature + X-Timestamp + EventId)"] --> TS{"Age < 300s?"}
-    TS -->|"No (Stale)"| R401["Reject 401"]
-    TS -->|"Yes"| HMAC["Verify HMAC-SHA256 (Constant-Time)"]
-    HMAC -->|"Mismatch"| R401
-    HMAC -->|"Valid"| Dedup{"SETNX EventId in Redis?"}
-    Dedup -->|"Duplicate"| OK["200 OK (No-Op)"]
-    Dedup -->|"First Seen"| Enq["Enqueue Kafka / SQS -> 202 Accepted"]
+sequenceDiagram
+    participant B as Browser
+    participant API
+    participant S as Stripe
+    B->>S: Pay (3DS)
+    S-->>API: Webhook: payment_succeeded (may arrive first)
+    S-->>B: Redirect /checkout/success
+    B->>API: GET order status
+    API-->>B: PENDING -> poll / SSE until webhook confirms
+    API-->>B: PAID
 ```
 
 ---
@@ -228,20 +230,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    TwoPC["2PC: coordinator prepare + commit holds locks"] --> Risk["Blocks on failure, no external gateway support"]
+    Saga["Saga: local transactions + compensations"] --> Ok["No distributed locks, eventual consistency"]
+    Saga --> Steps["Reserve -> Charge -> Confirm; on failure refund + release"]
 ```
 
 ---
@@ -299,10 +291,10 @@ public class DeadlockFreeTransferService {
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    T1["Tx 1: lock A then B"] --> Dead["Opposite order = deadlock"]
+    T2["Tx 2: lock B then A"] --> Dead
+    Fix["Always lock lowest account id first"] --> Safe["No cycle"]
+    Retry["Retry on 40P01 with jitter"] -.-> Safe
 ```
 
 ---
@@ -330,11 +322,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Cron["Daily 02:00 job"] --> Pull["Fetch PSP settlement report"]
+    Cron --> Led["Query internal ledger"]
+    Pull --> Match["Match by transaction id + amount"]
+    Led --> Match
+    Match --> Diff{"Discrepancies?"}
+    Diff -->|"Yes"| Case["Open ticket + auto-fix safe cases"]
+    Diff -->|"No"| OK["Sign-off report"]
 ```
 
 ---
@@ -348,9 +342,9 @@ Swap current <-> workInProgress + DOM"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Opt["Optimistic Locking
-(version column + Retry on Conflict)"] -->|"Low Contention / High Read"| Commit["Commit If version Unchanged"]
-    Pess["Pessimistic Locking
-(SELECT FOR UPDATE / SKIP LOCKED)"] -->|"High Contention / Seat or Inventory"| Serial["Serialize Row Access in DB"]
+flowchart TD
+    Q{"Contention density"} -->|"Low: rare conflicts"| OCC["OCC: UPDATE ... WHERE version = :v, retry"]
+    Q -->|"High: hot wallets"| PL["Pessimistic: SELECT FOR UPDATE, short tx"]
+    OCC --> Cost["Retry storms if hot"]
+    PL --> Cost2["Queueing, deadlock risk"]
 ```

@@ -57,10 +57,10 @@ def start_kafka_spark_streaming():
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    K["Kafka"] --> MB["Micro-batch every 10 s"]
+    MB --> Proc["Process + write HBase / Hive (14 s)"]
+    Proc -->|"processing > interval"| Back["Batches queue up"]
+    Fix["maxOffsetsPerTrigger, backpressure, bigger interval, faster sink"] --> Stable["Stable: processing < interval"]
 ```
 
 ---
@@ -102,11 +102,12 @@ def salted_join_example(large_df_a, large_df_b, salt_factor=10):
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Skew["Hot key: one task gets 90% of rows"] --> S["Salting: key + rand(0..N)"]
+    Skew --> B["Broadcast join for small side"]
+    Skew --> AQE["Adaptive Query Execution splits skewed partitions"]
+    S --> Even["Even tasks, no 45-minute straggler"]
+    B --> Even
+    AQE --> Even
 ```
 
 ---
@@ -121,10 +122,11 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+    Cont["Container limit"] --> Heap["spark.executor.memory (heap)"]
+    Cont --> OH["memoryOverhead: off-heap, Netty, Python"]
+    Cont --> Off["offHeap.size if enabled"]
+    OOM["Killed by YARN / K8s when total RSS exceeds limit"] -.-> Cont
+    Fix["Raise overhead (10-20%), tune cores per executor"] -.-> OH
 ```
 
 ---
@@ -139,11 +141,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    SQL["SQL / DataFrame"] --> Cat["Catalyst: logical plan"]
+    Cat --> Opt["Rules: predicate pushdown, column pruning, join reorder"]
+    Opt --> Phys["Best physical plan (cost-based)"]
+    Phys --> Tun["Tungsten: off-heap binary rows + whole-stage codegen"]
+    Tun --> Fast["Less GC, tight loops"]
 ```
 
 ---
@@ -165,11 +167,10 @@ df.repartition(target_files).write.mode('overwrite').parquet('...')
 
 ```mermaid
 flowchart LR
-    Raw["Kafka / S3 Bronze"] --> Spark["Spark Streaming
-(Salted Keys + Broadcast Small Tables)"]
-    Spark --> Silver["Silver Iceberg / Delta (Z-Order Parquet)"]
-    Silver --> Gold["Gold Aggregated Marts"]
-    Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
+    Stream["Micro-batches every 10 s"] --> Tiny["100,000 tiny files"]
+    Tiny --> Slow["Slow listing + reads, metadata bloat"]
+    Comp["Compaction: OPTIMIZE / rewrite_data_files to 128-512 MB"] --> Good["Fewer, larger files"]
+    Vac["Expire snapshots + vacuum"] -.-> Good
 ```
 
 ---
@@ -206,10 +207,10 @@ spec:
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Prom["Prometheus: queue depth / job lag"] --> Adapter["Prometheus adapter -> custom metric"]
+    Adapter --> HPA["HPA on backlog per pod"]
+    HPA --> Pods["Worker pods scale out"]
+    CPU["CPU 40% looks healthy while SLA burns"] -.->|"Wrong signal"| HPA
 ```
 
 ---
@@ -224,9 +225,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Roll["Rolling: gradual, two versions co-exist"] --> R["Needs backward-compatible schema + API"]
+    BG["Blue-green: full second env, instant switch + rollback"] --> B["2x capacity, DB compatibility"]
+    Can["Canary: 5% -> 100% with metrics"] --> C["Safest, needs telemetry"]
 ```
 
 ---
@@ -258,15 +259,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    Prim[("Primary region")] -->|"WAL streaming replication"| Stby[("Standby region")]
+    Prim --> Arch["WAL archive + base backups in S3"]
+    Arch --> PITR["Point-in-time recovery"]
+    Stby --> Prom["Promote on failover: RTO minutes"]
+    Sync["RPO near 0 with sync replica, seconds with async"] -.-> Stby
 ```
 
 ---
@@ -280,8 +278,10 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    S1["1. Clarify requirements + scale (sizing first)"] --> S2["2. Back-of-envelope: QPS, storage, bandwidth"]
+    S2 --> S3["3. API + data model"]
+    S3 --> S4["4. High-level design + trade-offs"]
+    S4 --> S5["5. Deep dive: bottlenecks, failures, consistency"]
+    S5 --> S6["6. Operate: SLOs, cost, evolution"]
 ```

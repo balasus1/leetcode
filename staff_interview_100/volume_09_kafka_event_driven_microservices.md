@@ -31,13 +31,11 @@ partition.assignment.strategy = org.apache.kafka.clients.consumer.CooperativeSti
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+flowchart LR
+    Slow["Batch takes > max.poll.interval.ms"] --> Kick["Coordinator kicks consumer"]
+    Kick --> Reb["Rebalance: everyone stops"]
+    Reb --> Re["Reprocess, again slow"]
+    Fix["Smaller max.poll.records, async work, static membership, longer timeouts"] --> Stable["Stable group"]
 ```
 
 ---
@@ -51,13 +49,9 @@ Revoke ONLY Moved Partitions"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Lag["Slow Processing > max.poll.interval.ms"] --> Kick["Broker Ejects Consumer"]
-    Kick --> Eager["Eager Rebalance:
-Stop-the-World Revoke ALL Partitions"]
-    Kick --> Coop["CooperativeStickyAssignor:
-Revoke ONLY Moved Partitions"]
-    Coop --> Fix["Lower max.poll.records + Worker Pool"]
+flowchart LR
+    Eager["Eager (Range): revoke ALL partitions, stop the world"] --> Gap["2-minute processing gap on rolling restart"]
+    Coop["CooperativeSticky: incremental, move only needed partitions"] --> Smooth["Others keep consuming"]
 ```
 
 ---
@@ -105,12 +99,11 @@ public class KafkaRetryConfiguration {
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Main["orders topic"] -->|"fail"| R1["orders-retry-1s"]
+    R1 -->|"fail"| R2["orders-retry-10s"]
+    R2 -->|"fail"| R3["orders-retry-60s"]
+    R3 -->|"fail"| DLT["orders-dlt"]
+    Main --> Next["Main partition keeps flowing"]
 ```
 
 ---
@@ -124,13 +117,15 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant P as Producer (idempotent + transactional)
+    participant K as Kafka
+    participant C as Consumer (read_committed)
+    P->>K: initTransactions
+    P->>K: beginTransaction
+    P->>K: send records + sendOffsetsToTransaction
+    P->>K: commitTransaction
+    K-->>C: only committed records visible
 ```
 
 ---
@@ -144,14 +139,12 @@ ON CONFLICT DO NOTHING"}
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    Key["Partition by tenant_id"] --> Hot["Big tenant saturates one partition"]
+    Hot --> Fix1["Composite key: tenant_id + bucket(entity)"]
+    Hot --> Fix2["Custom partitioner for known heavy tenants"]
+    Fix1 --> Even["Even load, per-entity order kept"]
+    Fix2 --> Even
 ```
 
 ---
@@ -166,10 +159,10 @@ USING tenant_id = current_setting('app.tenant_id')")]
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Br["Broker: Log End Offset"] --> Exp["Kafka exporter / Burrow computes lag externally"]
+    Co["Committed group offset"] --> Exp
+    Exp --> Prom["Prometheus"]
+    Prom --> KEDA["KEDA / HPA scale consumers up to partition count"]
 ```
 
 ---
@@ -184,10 +177,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Ev["key=user42 value=v1, v2, v3"] --> Comp["cleanup.policy=compact"]
+    Comp --> Latest["Keeps latest value per key"]
+    Del["key=user42 value=null (tombstone)"] --> Gone["Removed after delete.retention.ms"]
+    Use["Rebuild state tables / caches from topic"] -.-> Latest
 ```
 
 ---
@@ -202,10 +195,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Reg["Schema Registry"] --> B["BACKWARD: new schema reads old data (upgrade consumers first)"]
+    Reg --> F["FORWARD: old schema reads new data (upgrade producers first)"]
+    Reg --> Full["FULL: both"]
+    Rule["Safe: add optional field with default; unsafe: remove / rename / retype"] -.-> Reg
 ```
 
 ---
@@ -265,10 +258,10 @@ public class ReactiveKafkaConsumerService {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    K["Reactive Kafka receiver"] --> Op["flatMap(concurrency 16)"]
+    Op --> DB["Reactive DB call (slow)"]
+    DB -->|"demand signalled via request(n)"| K
+    Note["Backpressure: poll pauses when downstream is slow, no unbounded queue"] -.-> K
 ```
 
 ---
@@ -282,13 +275,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+flowchart LR
+    A["Region A orders"] -->|"MirrorMaker 2"| B["Region B A.orders (prefixed)"]
+    B2["Region B orders"] -->|"MirrorMaker 2"| A2["Region A B.orders (prefixed)"]
+    Pref["Remote-topic prefix prevents echo loops"] -.-> B
+    Off["Offset translation (checkpoints) for consumer failover"] -.-> B
 ```

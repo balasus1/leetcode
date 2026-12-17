@@ -63,11 +63,20 @@ export function usePauseJobMutation() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Input["Rapid User Input"] -->|"AbortController Cancels In-Flight"| Fetch["Deduplicated Query Key"]
-    Opt["Optimistic Cache Patch"] --> UI["Instant UI < 16ms"]
-    Fetch -->|"200 OK"| Sync["Reconcile Server State"]
-    Fetch -->|"Error"| Rollback["Rollback Snapshot + Toast"]
+sequenceDiagram
+    participant U as User
+    participant UI as React UI
+    participant C as Query cache
+    participant API
+    U->>UI: Click Pause
+    UI->>C: onMutate: snapshot + optimistic status=PAUSED
+    UI-->>U: Instant update
+    UI->>API: PATCH pause
+    alt fails
+        API--xUI: Error
+        UI->>C: onError: rollback to snapshot
+    end
+    UI->>C: onSettled: invalidate + refetch
 ```
 
 ---
@@ -85,15 +94,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Srv["Server Components: fetch, secrets, heavy libs"] --> HTML["Stream serialized RSC payload"]
+    HTML --> Cli["Browser: no JS for server parts"]
+    Cc["Client Components: 'use client', state + events"] --> Cli
+    Win["Smaller bundles, fewer waterfalls"] -.-> Srv
 ```
 
 ---
@@ -143,9 +148,10 @@ export function CanvasNodeComponent({ nodeId }: { nodeId: string }) {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Ctx["useContext: any field change re-renders all consumers"] -.->|"Replace"| Zu["Zustand store"]
+    Zu --> Sel["Selectors: useStore(s => s.nodes[id])"]
+    Sel --> Min["Only subscribers of changed slice re-render"]
+    Sh["useShallow for derived objects"] -.-> Sel
 ```
 
 ---
@@ -164,9 +170,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Spec["OpenAPI spec in repo"] --> CI["CI: lint + breaking-change diff"]
+    CI --> Gen["Generate TypeScript SDK (openapi-typescript)"]
+    Gen --> Pub["Publish package / commit types"]
+    Pub --> FE["Frontend compile errors on contract drift"]
 ```
 
 ---
@@ -185,8 +192,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Nodes["5,000 nodes"] --> Vis["onlyRenderVisibleElements: viewport culling"]
+    Nodes --> Memo["Memoized custom nodes"]
+    Nodes --> Sel["Zustand selectors"]
+    Vis --> Fps["Few DOM nodes, less style + layout + paint"]
+    Memo --> Fps
+    Sel --> Fps
 ```
 
 ---
@@ -205,8 +216,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    LCP["LCP slow: hero image + render-blocking JS"] --> F1["Preload + AVIF + priority + SSR"]
+    CLS["CLS: late-loading content jumps"] --> F2["Reserve width/height, font-display, skeletons"]
+    F1 --> Meas["Verify in DevTools + RUM"]
+    F2 --> Meas
 ```
 
 ---
@@ -247,11 +260,11 @@ export function useLiveTrainSocket(trainId: string, onUpdate: (data: any) => voi
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Snap1["Heap snapshot A"] --> Act["Repeat user flow 10x, force GC"]
+    Act --> Snap2["Heap snapshot B"]
+    Snap2 --> Diff["Compare: retained detached DOM, listeners, closures"]
+    Diff --> Fix["Cleanup in useEffect, abort fetch, close WebSocket"]
 ```
 
 ---
@@ -270,11 +283,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Corp["Corporate AD / Workday"] -->|"SCIM 2.0 Provisioning"| Okta["Okta Identity Cloud"]
-    User["Employee Browser"] -->|"SP-Initiated Redirect"| App["SaaS BFF"]
-    App -->|"SAML AuthnRequest / OIDC"| Okta
-    Okta -->|"Signed Assertion / JWT"| App
-    App -->|"Map Groups to Tenant RBAC"| Session["HttpOnly Session"]
+    Shell["Host shell (Module Federation)"] --> Seat["Remote: seat selection"]
+    Shell --> Pay["Remote: payments"]
+    Shared["Shared singletons: react, design system"] -.-> Seat
+    Seat -.->|"Independent deploy + CI"| Pay
 ```
 
 ---
@@ -292,15 +304,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Req["Tenant A request (cookie)"] --> SSR["SSR page"]
+    SSR --> CDN["CDN / Next Data Cache"]
+    Bad["Cache-Control: public, no Vary on tenant"] --> Leak["Tenant B receives A's page"]
+    Fix["private / no-store for personalised, or key by tenant host + Vary"] --> Safe["Isolated caches"]
 ```
 
 ---
@@ -379,7 +387,14 @@ export default apiClient;
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+sequenceDiagram
+    participant W as 5 widgets
+    participant I as Interceptor
+    participant A as Auth server
+    W->>I: 5 requests, all 401
+    I->>I: First 401 starts refresh, others await same Promise
+    I->>A: POST /refresh (once)
+    A-->>I: New access token
+    I-->>W: Replay all 5 with new token
+    Note over I: Refresh fails -> logout once
 ```

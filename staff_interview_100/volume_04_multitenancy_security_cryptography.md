@@ -42,14 +42,15 @@ export async function executeInTenantContext<T>(tenantId: string, action: () => 
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+sequenceDiagram
+    participant C as Client (JWT)
+    participant App as Spring / Node
+    participant DB as PostgreSQL (RLS)
+    C->>App: Request with token
+    App->>App: Extract tenant_id
+    App->>DB: SET LOCAL app.current_tenant = 't42'
+    App->>DB: SELECT * FROM contracts
+    DB-->>App: Only rows where tenant_id = current_setting(...)
 ```
 
 ---
@@ -102,10 +103,11 @@ public class AuditChainEngine {
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    E1["Entry 1: payload + prev=0"] --> H1["HMAC-SHA256(key, payload + prev) = h1"]
+    H1 --> E2["Entry 2: payload + prev=h1"]
+    E2 --> H2["h2"]
+    H2 --> E3["Entry 3: prev=h2"]
+    Tamper["Edit any entry"] --> Break["Chain breaks, verification fails"]
 ```
 
 ---
@@ -120,11 +122,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    Data["Tenant data"] --> DEK["Per-tenant data key (envelope)"]
+    DEK --> Wrapped["Wrapped by tenant CMK in KMS"]
+    Back["Immutable backups hold only ciphertext"] -.-> Data
+    Del["Erasure request: schedule CMK deletion"] --> Shred["Data in all backups unrecoverable"]
 ```
 
 ---
@@ -138,14 +139,13 @@ Ciphertext + Encrypted DEK")]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    Pick{"Tenant tier"} --> A["Shared DB + shared schema + RLS: cheapest, noisy neighbors"]
+    Pick --> B["Schema per tenant: balanced"]
+    Pick --> C["Database per tenant: strongest isolation, highest cost"]
+    A --> Mix["Hybrid: tier customers by risk and price"]
+    B --> Mix
+    C --> Mix
 ```
 
 ---
@@ -160,11 +160,9 @@ USING tenant_id = current_setting('app.tenant_id')")]
 
 ```mermaid
 flowchart LR
-    App["Backend Service"] -->|"1. Request Data Key"| KMS["AWS KMS / CloudHSM (PKCS#11)"]
-    KMS -->|"Plaintext DEK + Encrypted DEK"| App
-    App -->|"2. AES-256-GCM Encrypt + Zeroize RAM"| DB[("RDS / S3
-Ciphertext + Encrypted DEK")]
-    SM["AWS Secrets Manager / Vault (30d Rotation)"] -->|"TLS Pull + Cache Refresh"| App
+    SW["Software JCA (SunJCE): key lives in JVM heap"] --> Risk["Core dump / debugger steals key"]
+    HSM["PKCS#11 provider -> HSM"] --> Op["Sign / decrypt happens inside hardware"]
+    Op --> Safe["Private key never leaves the device"]
 ```
 
 ---
@@ -214,22 +212,12 @@ export class HybridTokenValidator {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+flowchart LR
+    Tok["JWT (TTL 5-15 min)"] --> V["Verify RS256 / ES256 locally via JWKS"]
+    V --> Red{"jti in Redis revocation set?"}
+    Red -->|"No"| OK["Allow"]
+    Red -->|"Yes"| Deny["Reject (terminated user)"]
+    Kill["Logout / termination: add jti until exp"] -.-> Red
 ```
 
 ---
@@ -244,14 +232,13 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Req["Request: user, resource, action, context"] --> PDP["Policy engine (ABAC / OPA)"]
+    PDP --> A1["user.dept == resource.dept"]
+    PDP --> A2["time within business hours"]
+    PDP --> A3["resource.sensitivity <= user.clearance"]
+    A1 --> Dec["Allow / Deny"]
+    A2 --> Dec
+    A3 --> Dec
 ```
 
 ---
@@ -266,13 +253,10 @@ WHERE tenant_id = ctx"]
 
 ```mermaid
 flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+    Gw["1. Gateway: per-tier token bucket"] --> Pool["2. Per-tenant bulkhead / connection share"]
+    Pool --> Q["3. Fair queue / weighted scheduling"]
+    Q --> DB["4. DB: statement timeout + resource groups"]
+    Mon["Per-tenant metrics + auto-throttle"] -.-> Gw
 ```
 
 ---
@@ -320,9 +304,10 @@ public class ApiKeyAuthenticator {
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Key["gc_live_usr99_a8b7c6d5e4 (shown once)"] --> Split["prefix usr99 + secret"]
+    Split --> Store["Store prefix plaintext + hash(secret) (SHA-256 / HMAC with pepper)"]
+    Req["Incoming key"] --> Look["Lookup by prefix"]
+    Look --> Cmp["MessageDigest.isEqual: constant-time compare"]
 ```
 
 ---
@@ -337,8 +322,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Mem["Memories + embeddings + history"] --> Cust["Customer perimeter: self-hosted vector store"]
+    Cust --> Enc["Client-side encryption, customer-held keys"]
+    Agent["Agent runtime"] --> Cust
+    Agent -.->|"Only minimal prompts, or local model"| LLM["LLM"]
+    Out["No raw data to vendor cloud"] -.-> Cust
 ```

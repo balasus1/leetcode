@@ -75,14 +75,17 @@ public class MultiTierCacheService {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+sequenceDiagram
+    participant A as Pod A
+    participant DB as PostgreSQL
+    participant R as Redis L2
+    participant B as Pod B (L1 Caffeine)
+    A->>DB: update user 101
+    A->>R: SET user:101
+    A->>R: PUBLISH invalidate user:101
+    R-->>B: message
+    B->>B: evict L1 user:101
+    B->>R: next read refills L1
 ```
 
 ---
@@ -136,13 +139,11 @@ public class XFetchCacheProtector<T> {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Hit["Read hot key"] --> Rand{"delta x beta x -ln(rand) >= TTL left?"}
+    Rand -->|"No"| Serve["Serve cached"]
+    Rand -->|"Yes (rare)"| Early["One thread refreshes early"]
+    Early --> New["New value, new TTL"]
+    Hard["Hard expiry: thousands hit DB together"] -.->|"Avoided"| Early
 ```
 
 ---
@@ -188,13 +189,11 @@ public class SingleflightCoalescer<T> {
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    R1["Request 1 (miss)"] --> M["In-flight map: key -> CompletableFuture"]
+    R2["Requests 2..5000"] --> M
+    M --> One["Single DB load"]
+    One --> Fut["Complete future"]
+    Fut --> All["All callers receive same result"]
 ```
 
 ---
@@ -209,13 +208,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Req["GET /product/id"] --> BF{"Bloom filter: id exists? (1% FPR)"}
+    BF -->|"No"| Rej["Return 404, skip Redis + DB"]
+    BF -->|"Maybe"| Cache["Redis"]
+    Cache -->|"miss"| DB[("Postgres")]
+    DB -->|"not found"| Neg["Negative cache with short TTL"]
 ```
 
 ---
@@ -234,14 +231,15 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant DNS as Route 53 Health / ARC
-    participant RegA as Region A Primary Active
-    participant RegB as Region B Active / Warm
-    participant Data as Global DB + MSK MirrorMaker2
-    RegA->>Data: Sync Cross-Region Replication (RPO=0/Near-0)
-    Note over DNS,RegA: Region A Health Check Fails
-    DNS->>RegB: Shift Traffic < 30s RTO
-    RegB->>Data: Promote Local Leader + Serve Writes
+    participant C as Client
+    participant A as Master A (isolated)
+    participant R as Replica B
+    C->>A: SET order OK
+    A-->>C: ACK (async replication)
+    Note over A,R: Network partition
+    R->>R: Promoted to master
+    A--xR: Writes on A lost when it rejoins
+    Note over A: Mitigate: min-replicas-to-write, WAIT, node-timeout tuning
 ```
 
 ---
@@ -260,11 +258,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    Mod["hash(key) % N: change N moves almost all keys"] -.->|"Replace"| Ring["Hash ring 0..2^64"]
+    Ring --> V["Each node = 100-200 virtual nodes"]
+    V --> Even["Smooths Poisson arc imbalance (O(ln N) hotspot -> near even)"]
+    Add["Add node: moves about 1/N of keys"] -.-> Ring
 ```
 
 ---
@@ -306,10 +303,13 @@ CREATE INDEX idx_interactions_cust_time_2025m01
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+flowchart TD
+    Parent["customer_interactions PARTITION BY RANGE (created_at)"] --> M1["2026_01 (small index in RAM)"]
+    Parent --> M2["2026_02"]
+    Parent --> M3["2026_03"]
+    Q["Query with created_at filter"] -->|"Partition pruning"| M3
+    Old["Detach / drop old month = instant retention"] -.-> M1
+    Hash["Hash partition when no natural range key"] -.-> Parent
 ```
 
 ---
@@ -327,11 +327,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    LRU["LRU: scan flushes hot data"] --> Bad1["Scan pollution"]
+    LFU["LFU: stale viral key squats"] --> Bad2["Frequency never decays"]
+    W["W-TinyLFU (Caffeine): small window LRU + frequency sketch admission"] --> Good["Best hit rate: new items get a chance, hot items stay"]
 ```
 
 ---
@@ -349,11 +348,10 @@ flowchart TD
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    CA["Cache-Aside: Read Cache -> Miss -> DB -> Populate Cache"]
-    WT["Write-Through: Write Cache -> Sync Write DB -> Ack"]
-    WB["Write-Behind: Write Cache -> Ack Fast -> Async Flush DB"]
-    RA["Refresh-Ahead: Async Reload Hot Keys Before TTL Expiry"]
+flowchart LR
+    CA["Cache-aside: app loads on miss, invalidates on write"] --> P1["Best outage tolerance, stampede risk"]
+    WT["Write-through: write cache + DB synchronously"] --> P2["Consistent, higher write latency"]
+    WB["Write-behind: write cache, flush async"] --> P3["Fastest writes, data-loss risk"]
 ```
 
 ---
@@ -405,9 +403,8 @@ public class SaltedHotspotCacheService {
 
 ```mermaid
 flowchart LR
-    K1["Key Hash 140"] --> Ring["Hash Ring (0 to 2^32 - 1)"]
-    Ring --> V1["vNode A1 -> Shard A"]
-    Ring --> V2["vNode B1 -> Shard B"]
-    Ring --> V3["vNode C1 -> Shard C"]
-    Add["Add Shard D: Only K/N Keys Move"] --> Ring
+    Key["train:schedule:101 (100k reads/s)"] --> Salt["Write: store as key#0..key#9"]
+    Salt --> Nodes["Spread across 10 nodes"]
+    Read["Read: key#rand(0..9)"] --> Nodes
+    Inv["Invalidate: delete all 10 salts"] -.-> Salt
 ```

@@ -51,15 +51,15 @@ export async function generateMultipartUploadUrls(bucket: string, key: string, p
 
 ```mermaid
 sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+    participant C as Client
+    participant API
+    participant S3
+    C->>API: Init upload
+    API->>S3: CreateMultipartUpload
+    API-->>C: Presigned URLs per part
+    C->>S3: PUT parts directly (parallel)
+    C->>API: Complete with ETags
+    API->>S3: CompleteMultipartUpload
 ```
 
 ---
@@ -78,10 +78,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Part["Upload part n"] --> ETag["Store partNumber + ETag (local + server)"]
+    ETag --> Drop["Connection lost at part 85"]
+    Drop --> List["ListParts: which parts exist?"]
+    List --> Resume["Resume from missing parts, retry with backoff"]
+    Resume --> Done["Complete with ordered ETags"]
 ```
 
 ---
@@ -99,16 +100,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    S3["S3 upload event"] --> SQS["SQS queue"]
+    SQS --> W["FFmpeg workers (autoscale on queue depth)"]
+    W --> Out["Renditions to S3"]
+    SQS -->|"Poison pill"| DLQ["DLQ"]
+    W --> DB["Update job status"]
 ```
 
 ---
@@ -134,16 +131,12 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart TD
+    Src["Source video"] --> T["Transcode ladder: 1080p, 720p, 480p, 240p"]
+    T --> Seg["Segment 6 s .ts / fMP4 chunks"]
+    Seg --> Media["Media playlists (.m3u8) per bitrate"]
+    Media --> Master["Master playlist"]
+    Master --> Player["Player switches bitrate by bandwidth"]
 ```
 
 ---
@@ -162,9 +155,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Audio["Long call audio"] --> Chunk["Split by silence into under 25 MB chunks with overlap"]
+    Chunk --> Q["Queue + rate limiter / token bucket"]
+    Q --> STT["Whisper / Transcribe workers"]
+    STT --> Merge["Order by offset, dedupe overlap"]
+    Merge --> Out["Final transcript"]
 ```
 
 ---
@@ -183,12 +178,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Msg["Message received"] --> Vis["Visibility timeout (> max processing time)"]
+    Vis -->|"Success"| Del["Delete"]
+    Vis -->|"Crash"| Re["Reappears, receive count++"]
+    Re -->|"count > maxReceiveCount"| DLQ["DLQ + alarm + redrive"]
 ```
 
 ---
@@ -206,16 +199,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    User["Authorized user"] --> Auth["App issues CloudFront signed cookies (path /video/123/*)"]
+    Auth --> CF["CloudFront"]
+    CF -->|"Master + media playlists + all .ts chunks covered"| OAC["S3 via Origin Access Control"]
+    Note["Signed URL would need signing each chunk"] -.-> Auth
 ```
 
 ---
@@ -233,16 +221,11 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    Video["HTML5 video element events"] --> T["waiting, stalled, progress, canplay"]
+    T --> M["Metrics: rebuffer ratio, startup time, bitrate"]
+    M --> Beacon["navigator.sendBeacon batch"]
+    Beacon --> Dash["Dashboards by region + CDN"]
 ```
 
 ---
@@ -257,10 +240,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Up["PDF upload (presigned)"] --> Q["Queue"]
+    Q --> Parse["Workers: parse + chunk pages"]
+    Parse --> Emb["Embed batches"]
+    Emb --> VS[("Vector DB + metadata")]
+    API["Chat API: 202 + status polling"] -.-> Q
+    VS --> RAG["Retrieve + answer with page citations"]
 ```
 
 ---
@@ -286,14 +271,8 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Client as Browser / Mobile
-    participant API as Upload API
-    participant S3 as Private S3 Bucket
-    participant CDN as CloudFront + OAC
-    Client->>API: Request Multipart Presigned URLs
-    API-->>Client: Signed Part URLs 15m TTL
-    Client->>S3: Parallel Direct PUT Parts
-    Client->>API: Complete Multipart with ETags
-    CDN->>S3: Stream HLS Segments via OAC
+flowchart LR
+    Leak["Abandoned multipart parts keep billing"] --> LC["S3 lifecycle: AbortIncompleteMultipartUpload after 1-7 days"]
+    LC --> Clean["Parts auto-deleted"]
+    Mon["S3 Storage Lens: incomplete upload bytes"] -.-> Leak
 ```
