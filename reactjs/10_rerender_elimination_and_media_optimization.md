@@ -16,12 +16,11 @@ function Card({ user, onItemClick }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+flowchart TD
+    Re["Eliminate re-renders"] --> A["Colocate state"]
+    Re --> B["Lift content up / children as props"]
+    Re --> C["Split context + selectors"]
+    Re --> D["Compiler / memo only where measured"]
 ```
 
 ---
@@ -41,8 +40,8 @@ function SearchInput({ onSearch }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Top["State at form root"] --> All["Whole form re-renders per keystroke"]
+    Col["State inside field component"] --> Only["Only that field re-renders"]
 ```
 
 ---
@@ -62,15 +61,10 @@ export const getCachedProduct = cache(async (id) => {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Comp1["Server comp A: getUser()"] --> RC["React.cache"]
+    Comp2["Server comp B: getUser()"] --> RC
+    RC --> One["One query per request"]
 ```
 
 ---
@@ -102,10 +96,11 @@ export function ProductCatalog() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Nav["Navigation / search"] --> UT["useTransition keeps old UI"]
+    UT --> Pending["isPending subtle indicator"]
+    UDV["useDeferredValue: stale results until new ready"] -.-> UT
+    UT --> NoSpin["No spinner flash"]
 ```
 
 ---
@@ -135,8 +130,9 @@ export function OptimizedImage({ publicId, alt, width, height, isHero = false })
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Img["Original image"] --> CDN["Cloudinary: f_auto, q_auto, responsive w_"]
+    CDN --> Srcset["srcset + sizes"]
+    Srcset --> LCP["Smaller bytes, better LCP, width/height prevent CLS"]
 ```
 
 ---
@@ -164,10 +160,10 @@ export function ProgressiveImage({ publicId, alt, width, height }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Tiny["Tiny blurred placeholder (e_blur, w_20)"] --> Show["Shown instantly (inline base64)"]
+    Show --> Full["Full image loads"]
+    Full --> Fade["Fade in, no layout shift"]
 ```
 
 ---
@@ -234,9 +230,9 @@ export function HeroBanner({ publicId }) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Hero["Hero image URL known early"] --> Pre["preload(url, { as: image })"]
+    Origin["API origin"] --> PC["preconnect(origin)"]
+    Pre --> Fast["Earlier fetch, better LCP"]
 ```
 
 ---
@@ -312,8 +308,8 @@ export function FastUncontrolledInput({ onSearch }) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Ctrl["Controlled: setState per keystroke"] --> Re["Re-render every key"]
+    Unc["Uncontrolled + ref / FormData"] --> None["Zero keystroke re-renders, read on submit"]
 ```
 
 ---
@@ -339,9 +335,8 @@ export function Provider({ children }) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Mono["One big context"] --> All["Any change re-renders all consumers"]
+    Split["State context + dispatch context + domain contexts"] --> Few["Only relevant consumers re-render"]
 ```
 
 ---
@@ -366,10 +361,9 @@ export function TabContainer() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Tab["Switch tab"] --> Old["Old way: unmount, lose state"]
+    Act["<Activity mode=hidden>"] --> Keep["Preserve state + scroll, no remount"]
 ```
 
 ---
@@ -391,8 +385,9 @@ export function useEvent(handler) {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Handler["Latest handler in ref (useEvent pattern)"] --> Stable["Stable function identity"]
+    Stable --> Memo["Memoized children never re-render"]
+    Stable --> Eff["Not an effect dependency"]
 ```
 
 ---
@@ -413,9 +408,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Banner["Dynamic banner loads late"] --> Shift["Pushes content: CLS"]
+    Fix["Reserve min-height / aspect ratio, or overlay"] --> OK["No shift"]
 ```
 
 ---
@@ -432,8 +426,9 @@ const userAvatar = useUserStore(s => s.user.avatarUrl); // Re-renders ONLY on av
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Drill["Prop drilling: re-render chain, explicit"] --> A["Cheap for shallow trees"]
+    Ctx["Context: all consumers re-render"] --> B["Medium"]
+    Zus["Zustand selectors: subscribe to slice"] --> C["Best for frequent updates"]
 ```
 
 ---
@@ -457,9 +452,14 @@ export async function uploadToCloudinary(file) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+sequenceDiagram
+    participant B as Browser
+    participant API as Your API
+    participant C as Cloudinary
+    B->>API: Request signature (timestamp, folder)
+    API-->>B: Signed params (no secret)
+    B->>C: Direct upload with signature
+    C-->>B: secure_url + public_id
 ```
 
 ---
@@ -478,9 +478,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Fallback["Suspense skeleton"] --> Lock["Lock width / height to final dimensions"]
+    Lock --> Swap["Content replaces skeleton: no CLS"]
 ```
 
 ---
@@ -499,11 +498,10 @@ window.addEventListener('scroll', () => {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Resize["resize / scroll events"] --> Th["Throttle with rAF"]
+    Th --> Ref["Store in ref / CSS variable"]
+    Ref --> Cheap["No setState per event"]
+    Alt["matchMedia / IntersectionObserver instead of raw resize"] -.-> Resize
 ```
 
 ---
@@ -530,9 +528,14 @@ export function ImageLikeButton({ initialLikes, imageId, likeAction }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+sequenceDiagram
+    participant U as User
+    participant UI
+    participant API
+    U->>UI: Like image
+    UI->>UI: useOptimistic: heart filled + count + 1
+    UI->>API: save like
+    API-->>UI: ok -> keep, error -> revert
 ```
 
 ---
@@ -552,6 +555,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    CL["Zero-waste checklist"] --> A["Measure with Profiler + Web Vitals"]
+    CL --> B["Colocate, split, lift content"]
+    CL --> C["Images: CDN, LQIP, dimensions"]
+    CL --> D["Cache + dedupe server data"]
 ```

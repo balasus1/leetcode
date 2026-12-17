@@ -83,12 +83,9 @@ export function useFetchDeduplicated<T>(url: string, ttlMs: number = 60000) {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    C1["Component A: useFetch(url)"] --> Map["Map<url, Promise>"]
+    C2["Component B: useFetch(url)"] --> Map
+    Map --> One["One network call, shared result"]
 ```
 
 ---
@@ -167,9 +164,9 @@ export function OffsetPaginationTable() {
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    URL["?page=3&size=20"] --> Hook["useSearchParams"]
+    Hook --> Query["Fetch page 3"]
+    Query --> Nav["Prev / Next update URL: shareable + back button works"]
 ```
 
 ---
@@ -231,9 +228,9 @@ export function CursorFeedList() {
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Cursor["cursor = last item id"] --> API["WHERE id < cursor ORDER BY id DESC LIMIT n"]
+    API --> Next["nextCursor in response"]
+    Fix["Stable under inserts: no skipped / duplicate rows"] -.-> API
 ```
 
 ---
@@ -310,8 +307,9 @@ export function InfiniteUserScroll() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Sentinel["Bottom sentinel"] --> IO["IntersectionObserver"]
+    IO --> Fetch["fetchNextPage (useInfiniteQuery)"]
+    Fetch --> Append["Append page, hasNextPage guards"]
 ```
 
 ---
@@ -351,9 +349,9 @@ export function PaginationButton({ pageNumber, children }) {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Hover["onMouseEnter link"] --> Prefetch["queryClient.prefetchQuery"]
+    Prefetch --> Cache["Cache warm"]
+    Click["Click"] --> Instant["Renders from cache: ~0 ms"]
 ```
 
 ---
@@ -386,8 +384,9 @@ export const queryClient = new QueryClient({
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Focus["refetchOnWindowFocus"] --> Fresh["Refetch only if stale"]
+    Recon["refetchOnReconnect"] --> Fresh
+    Tune["Disable for static data, use staleTime for noisy refetch"] -.-> Focus
 ```
 
 ---
@@ -616,8 +615,9 @@ export function VirtualInfiniteTable() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Data["Pages of data"] --> Virt["useVirtualizer rows"]
+    Virt --> Near{"Last visible index near end?"}
+    Near -->|"Yes"| More["fetchNextPage"]
 ```
 
 ---
@@ -665,15 +665,10 @@ export function UserDashboard({ userId }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Hydrate["SWRConfig fallback from server"] --> Cache["SWR cache pre-filled"]
+    Cache --> View["Instant render, then revalidate"]
+    Mutate["mutate(key, data, revalidate)"] --> Cache
 ```
 
 ---
@@ -724,8 +719,8 @@ export function useOfflineQueue() {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Offline["useNetwork: offline"] --> Queue["Queue mutations (persist)"]
+    Online["Back online"] --> Replay["Replay in order + dedupe"]
 ```
 
 ---
@@ -762,8 +757,9 @@ export function UserOrganizationView({ email }) {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    UserQ["useQuery(user)"] --> Id["user.id"]
+    Id --> Dep["useQuery(orders, enabled: !!id)"]
+    Dep --> Seq["Sequential only where truly dependent"]
 ```
 
 ---
@@ -802,8 +798,8 @@ export function MultiUserCards({ userIds }) {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Ids["Dynamic list of ids"] --> UQ["useQueries({ queries: ids.map(...) })"]
+    UQ --> Par["Parallel requests, each cached"]
 ```
 
 ---
@@ -833,8 +829,8 @@ export function StrictModeSafeFetch() {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    SM["StrictMode mount, unmount, mount"] --> Two["Two effect runs in dev"]
+    Fix["Query library dedupe / AbortController / cache"] --> One["One real request"]
 ```
 
 ---
@@ -911,9 +907,9 @@ export function PaginationSync() {
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Back["Browser back / forward"] --> URL["Page from URL (source of truth)"]
+    URL --> State["Derive page state from URL"]
+    State --> Cache["Cached page shown instantly"]
 ```
 
 ---
@@ -961,8 +957,9 @@ export function VirtualGrid({ items, columnCount = 4 }) {
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Grid["2D grid"] --> RV["Row + column virtualizers"]
+    RV --> Vis["Render visible cells only"]
+    Vis --> Edge["Edge reached: fetch next page"]
 ```
 
 ---
@@ -1020,9 +1017,8 @@ async function fetchKeysetPage(lastSeenId, limit = 20) {
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Offset["OFFSET N: scans and skips N rows, drifts under writes"] --> Slow["Slow deep pages"]
+    Keyset["WHERE (created_at, id) < last: index seek"] --> Fast["Constant time, stable"]
 ```
 
 ---
@@ -1046,7 +1042,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    CL["Resilient fetching checklist"] --> A["Timeouts + AbortController"]
+    CL --> B["Retry with backoff, dedupe, cache"]
+    CL --> C["Cursor pagination, error + empty states"]
+    CL --> D["Offline + stale policies"]
 ```

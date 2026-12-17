@@ -40,11 +40,8 @@ const fiberNode = {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Stack["Stack reconciler: recursive, cannot pause"] --> Block["Blocks main thread"]
+    Fiber["Fiber: linked list work units"] --> Pause["Pause, resume, prioritize, abort"]
 ```
 
 ---
@@ -70,11 +67,9 @@ function commitRoot(root) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Cur["current tree (painted)"] --> WIP["workInProgress (alternate)"]
+    WIP -->|"commit: root.current = WIP"| New["Becomes current"]
+    New --> Next["Old current reused as next WIP"]
 ```
 
 ---
@@ -104,11 +99,9 @@ function commitPhase(finishedWork) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Render["Render phase: pure, interruptible, may restart"] --> Commit["Commit phase: synchronous"]
+    Commit --> Mut["Before mutation, mutation, layout"]
+    Mut --> Passive["Passive effects after paint"]
 ```
 
 ---
@@ -133,10 +126,9 @@ const highestPriorityLane = pendingLanes & -pendingLanes; // O(1) isolation of l
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Update["Update"] --> Lane["Lane = 1 bit in 31-bit mask"]
+    Lane --> Merge["Bitwise OR to merge, AND to test"]
+    Merge --> Pick["Pick highest priority lane (lowest set bit)"]
 ```
 
 ---
@@ -209,11 +201,9 @@ function reconcileChildren(current, workInProgress, nextChildren) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    H1["Different element types -> rebuild subtree"] --> Diff["O(n) diff"]
+    H2["Same type -> update props, recurse"] --> Diff
+    H3["Keys identify stable children across renders"] --> Diff
 ```
 
 ---
@@ -238,11 +228,9 @@ Swap current <-> workInProgress + DOM"]
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    List["[A, B, C] keys = index 0,1,2"] --> Insert["Insert X at front"]
+    Insert --> Shift["Keys shift: state + inputs attach to wrong item"]
+    Fix["Stable unique ids"] -.-> List
 ```
 
 ---
@@ -281,11 +269,9 @@ function reconcileChildrenArray(returnFiber, currentFirstChild, newChildren) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Single["Single child: compare type + key"] --> Reuse["Reuse or replace fiber"]
+    Array["Array children: reconcileChildrenArray"] --> Pass1["Pass 1: matching prefix by key"]
+    Pass1 --> Pass2["Pass 2: map remaining by key, move"]
 ```
 
 ---
@@ -308,11 +294,9 @@ export const OffscreenComponent = 22; // <Activity mode="hidden">
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    HR["HostRoot: root fiber"] --> HC["HostComponent: DOM element (div)"]
+    HC --> Txt["HostText: text node"]
+    FC["FunctionComponent / ClassComponent"] --> Logic["Logic fibers, no DOM"]
 ```
 
 ---
@@ -340,11 +324,8 @@ function workLoopConcurrent() {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Sync["workLoopSync: runs until done"] --> A["Urgent updates"]
+    Conc["workLoopConcurrent: while (!shouldYield())"] --> B["Time-sliced, yields to browser ~5ms"]
 ```
 
 ---
@@ -373,12 +354,12 @@ function performUnitOfWork(unitOfWork) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+flowchart TD
+    Root["Root"] --> BW1["beginWork(A): descend to child"]
+    BW1 --> BW2["beginWork(B)"]
+    BW2 --> CW2["completeWork(B): leaf done, bubble flags"]
+    CW2 --> Sib["Sibling or return to parent"]
+    Sib --> CW1["completeWork(A)"]
 ```
 
 ---
@@ -404,15 +385,10 @@ function dispatchDiscreteEvent(domEvent) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Html["Server HTML visible"] --> Click["User clicks un-hydrated part"]
+    Click --> Pri["React hydrates that Suspense boundary first (high priority)"]
+    Pri --> Replay["Replays the event after hydrating"]
 ```
 
 ---
@@ -434,8 +410,8 @@ export const Layout          = 0b00000000000001000000; // useLayoutEffect callba
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Eff["Fiber.flags: Placement, Update, Deletion, Passive..."] --> Walk["Commit walks flagged fibers"]
+    Walk --> DOM["Apply DOM mutations"]
 ```
 
 ---
@@ -476,10 +452,10 @@ export function ThemeWatcher() {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Store["External mutable store"] --> Read1["Component A reads v1"]
+    Store --> Read2["Component B reads v2 mid-render"]
+    Read2 --> Tear["Tearing: inconsistent UI"]
+    USES["useSyncExternalStore forces sync consistent snapshot"] -.-> Tear
 ```
 
 ---
@@ -517,10 +493,10 @@ export function SearchDashboard({ fullData }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Debounce["Debounce: fixed delay timer"] --> Wait["Waits even on fast devices"]
+    UT["useTransition: mark setState low priority"] --> Int["Interruptible"]
+    UDV["useDeferredValue: lagging copy of a value"] --> Int
 ```
 
 ---
@@ -548,11 +524,8 @@ const hook = {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Fiber["fiber.memoizedState"] --> H1["Hook 1"] --> H2["Hook 2"] --> H3["Hook 3"]
+    Rule["Same order every render, no conditionals"] -.-> Fiber
 ```
 
 ---
@@ -588,8 +561,9 @@ export function TabSwitcher() {
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Act["<Activity mode=hidden>"] --> Keep["Keep state + DOM, hide UI"]
+    Keep --> Low["Effects cleaned, renders at low priority"]
+    Visible["mode=visible"] --> Restore["Instant restore"]
 ```
 
 ---
@@ -612,9 +586,9 @@ function listenToAllSupportedEvents(rootContainerElement) {
 
 ```mermaid
 flowchart LR
-    Act["User Interaction"] --> State["Colocated State / Server Cache"]
-    State --> Fiber["React Fiber Render + Diff"]
-    Fiber --> DOM["Minimal DOM Commit (60fps)"]
+    Native["Native DOM event"] --> Root["Single listener at root container"]
+    Root --> Synth["React synthetic event dispatch to handlers"]
+    Synth --> Prior["Event priority assigned (discrete, continuous)"]
 ```
 
 ---
@@ -644,10 +618,10 @@ export function AutoScrollChat() {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Auto["Automatic batching: defer to end of tick"] --> A["One render"]
+    flush["flushSync(() => setX())"] --> B["Render + commit synchronously now"]
+    Use["Rare: read DOM right after update"] -.-> flush
 ```
 
 ---
@@ -687,15 +661,10 @@ export class GlobalErrorBoundary extends React.Component {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Render["Error in render / lifecycle / child tree"] --> EB["Error Boundary catches"]
+    Async["Error in setTimeout / promise / event handler"] --> Not["Not caught"]
+    Fix["try/catch, or setState(() => { throw e })"] -.-> Async
 ```
 
 ---
@@ -731,10 +700,10 @@ export function TooltipPositioner({ targetRect }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Hook["Render #N"] --> Slots["Fiber MemoizedState List (Fixed Call Order)"]
-    RC["React Compiler"] -->|"Auto-Cache References"| Skip["Skip Redundant Child Re-Renders"]
-    Clean["useEffect Cleanup -> abort / clearTimer"] -->|"Prevents Leaks"| Slots
+flowchart LR
+    Commit["DOM mutations done"] --> LE["useLayoutEffect: sync before paint"]
+    LE --> Paint["Browser paint"]
+    Paint --> UE["useEffect: after paint"]
 ```
 
 ---
@@ -765,12 +734,9 @@ function processUpdateQueue(workInProgress, props, queue, renderLanes) {
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    s1["setA(1)"] --> Q["Same lane queue"]
+    s2["setA(2)"] --> Q
+    Q --> Once["One render with final state"]
 ```
 
 ---
@@ -826,11 +792,8 @@ function ensureRootIsScheduled(root) {
 
 ```mermaid
 flowchart LR
-    State["setState / Input"] --> Sched["Scheduler (Sync vs Transition Lane)"]
-    Sched --> Render["Render Phase (Interruptible)
-Build workInProgress Tree"]
-    Render --> Commit["Commit Phase (Sync)
-Swap current <-> workInProgress + DOM"]
+    Loop["setState in render / effect without deps"] --> Count["Nested update counter > 50"]
+    Count --> Err["Maximum update depth exceeded"]
 ```
 
 ---
@@ -857,7 +820,7 @@ function requestUpdateLane(fiber) {
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Input["Discrete input (click, key)"] --> High["SyncLane / InputContinuous"]
+    Fetch["Data fetch render (transition)"] --> Low["TransitionLane"]
+    High --> Preempt["Interrupts low-priority render"]
 ```

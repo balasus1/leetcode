@@ -16,15 +16,11 @@
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    CSR["CSR: empty HTML, JS renders"] --> A["Slow first paint, SEO risk"]
+    SSR["SSR: HTML per request"] --> B["Fast first paint, TTFB cost"]
+    SSG["SSG / ISR: prebuilt HTML"] --> C["Fastest, static"]
+    RSC["RSC + streaming + PPR"] --> D["Mix per component"]
 ```
 
 ---
@@ -51,14 +47,12 @@ app.get('/', (req, res) => {
 
 ```mermaid
 sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+    participant B as Browser
+    participant S as Node (renderToPipeableStream)
+    B->>S: GET /page
+    S-->>B: Shell HTML immediately
+    S-->>B: Suspense chunks as data resolves + inline script swaps
+    Note over B: Progressive paint, selective hydration
 ```
 
 ---
@@ -75,15 +69,10 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    SC["Server Components tree"] --> Flight["Flight payload: row-based serialized tree"]
+    Flight --> Refs["Client component references + props + promises"]
+    Refs --> Client["Client reconstructs React tree"]
 ```
 
 ---
@@ -101,15 +90,10 @@ export const PRIVATE_API_KEY = process.env.STRIPE_SECRET_KEY;
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Secret["Server-only code (DB, secrets)"] --> Leak["Imported by a client module"]
+    Leak --> Bad["Leaked into bundle"]
+    Guard["import 'server-only'"] --> Err["Build fails if reached from client"]
 ```
 
 ---
@@ -133,15 +117,10 @@ export function SafeClientTime() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    HTML["Server HTML"] --> Hyd["Hydrate: attach events + compare"]
+    Hyd --> Mis{"Matches client render?"}
+    Mis -->|"No: Date, Math.random, window, extension injected nodes"| Err["Hydration mismatch"]
 ```
 
 ---
@@ -162,15 +141,10 @@ export function DynamicTimestamp() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Intent["Intentional difference (timestamp, theme)"] --> Sup["suppressHydrationWarning on that element only"]
+    Sup --> Safe["One level deep, text/attribute only"]
+    Better["Or render after mount (useEffect)"] -.-> Intent
 ```
 
 ---
@@ -189,15 +163,9 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Island["Astro / Fresh islands: static HTML + small interactive islands"] --> A["Hydrate only islands"]
+    RSC["React Server Components: component-level server/client split"] --> B["Single React tree, streaming"]
 ```
 
 ---
@@ -219,15 +187,10 @@ export default async function Page() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    SC["Server Component"] -->|"props"| CC["Client Component"]
+    Props["Must be serializable: JSON-ish, Date, Map, Set, Promise, Server Actions"] --> OK["Allowed"]
+    No["Functions, class instances, symbols"] --> Err["Not allowed"]
 ```
 
 ---
@@ -252,15 +215,10 @@ export function ClientAccordion({ children }) {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    CCwrap["Client Component (state, interaction)"] --> Slot["{children}"]
+    SCin["Server Component passed as children"] --> Slot
+    Slot --> Render["Server part stays server-rendered inside client wrapper"]
 ```
 
 ---
@@ -314,9 +272,9 @@ export async function updateArticle(id, data) {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Req["Request after revalidate window"] --> Stale["Serve cached static page"]
+    Stale --> BG["Regenerate in background"]
+    OD["revalidatePath / revalidateTag: on-demand"] --> BG
 ```
 
 ---
@@ -339,15 +297,10 @@ export default async function DashboardPage() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Seq["await A, then await B (waterfall)"] --> Slow["Latency adds up"]
+    Par["Promise.all or start promises early, pass down"] --> Fast["Parallel"]
+    Pre["Preload pattern + React.cache"] -.-> Par
 ```
 
 ---
@@ -365,15 +318,9 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Srv["Server Suspense: streams HTML chunk when ready"] --> A["Server data fallback"]
+    Cli["Client Suspense: fallback while lazy code / use() pending"] --> B["Client-side loading"]
 ```
 
 ---
@@ -393,15 +340,11 @@ export const getSiteConfig = cache(async () => {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Call1["getUser() in Header"] --> RC["React.cache (per request)"]
+    Call2["getUser() in Sidebar"] --> RC
+    RC --> One["One DB call per render pass"]
+    Scope["Cache lives for one request only"] -.-> RC
 ```
 
 ---
@@ -417,15 +360,10 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Stream["Streaming chunks"] --> CSS["Render-blocking CSS in <head> early"]
+    CSS --> Crit["Inline critical CSS in shell"]
+    Crit --> Paint["No FOUC as chunks arrive"]
 ```
 
 ---
@@ -448,15 +386,10 @@ export default async function ProfileServerComponent() {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Req["Request with cookie"] --> RSC["cookies() / headers() in Server Component"]
+    RSC --> Verify["Verify session on server"]
+    Verify --> Render["Render user-specific UI (makes route dynamic)"]
 ```
 
 ---
@@ -475,9 +408,9 @@ export async function generateStaticParams() {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    gsp["generateStaticParams()"] --> List["Param list: /blog/a, /blog/b"]
+    List --> Build["Build static pages"]
+    Miss["dynamicParams: unknown slugs on demand"] -.-> Build
 ```
 
 ---
@@ -495,12 +428,9 @@ const res = await fetch('https://api.domain.com/user', { next: { revalidate: 360
 
 ```mermaid
 flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+    f1["fetch(url) in component A"] --> Memo["Request memoization by URL + options"]
+    f2["fetch(url) in component B"] --> Memo
+    Memo --> One["Single network call per render"]
 ```
 
 ---
@@ -518,15 +448,10 @@ import Link from 'next/link';
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Link["Click link"] --> Fetch["Fetch RSC payload for new route"]
+    Fetch --> Diff["Merge: keep layouts + client state"]
+    Diff --> Fast["No full page reload, only changed segments"]
 ```
 
 ---
@@ -544,15 +469,9 @@ sequenceDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Late["Streamed content pops in late"] --> Shift["Layout shift"]
+    Fix["Skeleton with reserved dimensions + stable shell"] --> OK["CLS near 0"]
 ```
 
 ---
@@ -572,9 +491,8 @@ module.exports = {
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Export["output: export"] --> Static["Pure static files on CDN, no server features"]
+    Server["Server runtime"] --> Dyn["SSR, ISR, middleware, actions, image optimization"]
 ```
 
 ---
@@ -604,10 +522,9 @@ export async function GET(request) {
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Route["opengraph-image route"] --> Satori["ImageResponse (JSX -> PNG)"]
+    Satori --> Meta["Dynamic og:image per page"]
+    Meta --> Share["Rich previews on social"]
 ```
 
 ---
@@ -627,8 +544,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Form["<form action={serverAction}>"] --> NoJS["Works before JS loads (POST)"]
+    NoJS --> Hyd["After hydration: enhanced, no reload"]
 ```
 
 ---
@@ -648,15 +565,10 @@ const stream = renderToPipeableStream(<App />, {
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Bot["Crawler / social bot"] --> Detect["Detect via user-agent"]
+    Detect --> All["Wait for allReady: full HTML, not partial stream"]
+    All --> SEO["Complete metadata + content indexed"]
 ```
 
 ---
@@ -676,7 +588,6 @@ export async function executeDistributedAction(rpcPayload) {
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Today["Server Functions over HTTP"] --> Future["Pluggable transports: WebSocket, gRPC"]
+    Future --> Stream["Bidirectional + streaming RPC"]
 ```
