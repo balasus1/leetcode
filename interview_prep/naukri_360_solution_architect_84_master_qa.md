@@ -160,10 +160,11 @@ agentic AI workflows.
 
 ```mermaid
 flowchart LR
-    Req["Tenant API Request"] --> Lua["Atomic Redis Lua Script
-Refill Tokens + Check >= 1"]
-    Lua -->|"Allowed"| Up["Upstream + X-RateLimit-Remaining"]
-    Lua -->|"Empty"| R429["429 Too Many Requests + Retry-After"]
+    U["User request"] --> RL["Per-user rate limit (Redis)"]
+    RL --> Cache["Semantic / answer cache"]
+    Cache -->|"miss"| Orch["Orchestrator: retrieve, rerank, prompt"]
+    Orch --> LLM["LLM with retries + fallback model"]
+    LLM --> Out["Answer + citations, metrics"]
 ```
 
 
@@ -231,9 +232,11 @@ performance under load, and rapid iteration without compromising system stabilit
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Dev["Commit"] --> CI["GitHub Actions: test + build image"]
+    CI --> Reg["Registry (digest)"]
+    Reg --> Argo["Argo CD / Helm deploy"]
+    Argo --> K8s["Kubernetes: Java services + React (CDN / SSR)"]
+    K8s --> Probe["Probes + canary + rollback"]
 ```
 
 
@@ -300,11 +303,17 @@ issues.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+sequenceDiagram
+    participant Op as Operator
+    participant API
+    participant DB
+    participant W as Worker
+    Op->>API: Pause job
+    API->>DB: SELECT ... FOR UPDATE row, check allowed transition
+    DB-->>API: lock held (short)
+    API->>DB: UPDATE state=PAUSED, commit
+    W->>DB: Re-read state before next step
+    Note over W: Retries are idempotent
 ```
 
 
@@ -372,9 +381,11 @@ required topics/queues exist. That reduces runtime failures and makes rollbacks 
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Cfg["Config in Git (non-secret)"] --> Pipe["CI/CD"]
+    Sec["Secrets in Vault / Secrets Manager"] --> ESO["External Secrets Operator"]
+    FF["Feature flags service"] --> App["Services: Kafka, Redis, JWT validation"]
+    Pipe --> App
+    ESO --> App
 ```
 
 
@@ -444,9 +455,10 @@ That feedback loop helps me keep the plan realistic and reduces surprises.
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Tasks["All tasks"] --> Pri["Prioritize by impact + deadline (Eisenhower)"]
+    Pri --> Block["Time-block deep work + comms windows"]
+    Block --> Track["Track in board, weekly review"]
+    Track --> Pri
 ```
 
 
@@ -512,14 +524,10 @@ from serving requests.
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Img["Multi-stage, non-root image"] --> Cfg["Config via env + ConfigMap"]
+    Sec["Secrets via mounted secret store"] --> Pod["Pod"]
+    Cfg --> Pod
+    Pod --> Auth["JWT validate + RBAC claims, tenant from token"]
 ```
 
 
@@ -569,9 +577,11 @@ based fallback) to reduce concurrent transition frequency.
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Req["Transition request"] --> Tx["Short tx: SELECT FOR UPDATE only the job row"]
+    Tx --> Chk["Validate state machine"]
+    Chk --> Upd["Update + commit fast"]
+    Upd --> Free["Release lock; long work outside tx"]
+    Tune["Index on PK, lock timeout, SKIP LOCKED for pollers"] -.-> Tx
 ```
 
 
@@ -624,10 +634,11 @@ optimization, or concurrency tuning—rather than making broad changes.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+flowchart TD
+    Sig["Indicators: p99, CPU, GC pause, thread states, pool wait, slow queries"] --> Q{"What dominates?"}
+    Q -->|"Threads blocked / pool wait"| T["Tune thread + connection pools, remove contention"]
+    Q -->|"DB slow"| D["Index / query / replica"]
+    Q -->|"GC"| G["Heap + collector"]
 ```
 
 
@@ -679,12 +690,10 @@ trace IDs. This enables troubleshooting across the distributed system when somet
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Msg["Message"] --> Idem["Idempotent consumer (dedupe key)"]
+    Idem -->|"fail transient"| Retry["Retry topic with backoff"]
+    Retry -->|"exhausted"| DLQ["DLQ + alert"]
+    Idem --> Ack["Commit offset after success"]
 ```
 
 
@@ -747,11 +756,17 @@ from partial failures safely.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+sequenceDiagram
+    participant B as Booking
+    participant K as Kafka
+    participant I as Seat service
+    participant P as Payment
+    B->>K: BookingRequested
+    K->>I: hold seat (TTL)
+    I->>K: SeatHeld
+    K->>P: charge
+    P->>K: PaymentFailed
+    K->>I: release hold (compensation)
 ```
 
 
@@ -807,10 +822,10 @@ exceeded.
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Pod["Kafka consumer pod"] --> Rd["Readiness: connected + warmed"]
+    Pod --> Lv["Liveness: process only"]
+    Lag["Consumer lag"] --> KEDA["KEDA ScaledObject (IaC)"]
+    KEDA --> HPA["Scale pods up to partitions"]
 ```
 
 
@@ -864,10 +879,12 @@ asynchronous consumers failing after retries.
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Svc["Services (OTel)"] --> Tr["Traces"]
+    Svc --> Lg["Structured logs with trace_id"]
+    Svc --> Me["Metrics: lag, p99, SSR time"]
+    Tr --> Dash["Grafana / Kibana dashboards"]
+    Lg --> Dash
+    Me --> Dash
 ```
 
 
@@ -925,10 +942,10 @@ strategy, executor sizing, or query structure to restore stable execution.
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Raw["Raw data"] --> Part["Partition by date / key (prune)"]
+    Part --> SQL["Spark SQL: predicate pushdown, broadcast joins"]
+    SQL --> Cache["Cache hot intermediate DataFrames"]
+    Cache --> Out["Consistent, faster ETL"]
 ```
 
 
@@ -990,10 +1007,9 @@ repeated reconnection loops.
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Img["Redis client in image"] --> Cfg["TTL + endpoints from ConfigMap"]
+    Cfg --> Roll["Rolling update keeps config consistent"]
+    Pods["Replicas share Redis Cluster"] --> TTL["Same TTL policy via shared library"]
 ```
 
 
@@ -1064,12 +1080,12 @@ risk and ensures tuning changes don't regress correctness.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+flowchart TD
+    Sym["Latency / CPU issue"] --> Prof["JFR / async-profiler"]
+    Prof --> Thr["Thread dump: BLOCKED?"]
+    Prof --> GC["GC logs"]
+    Thr --> Fix["Reduce lock scope, pool sizes"]
+    GC --> Fix2["Heap / collector tuning"]
 ```
 
 
@@ -1133,9 +1149,9 @@ slower queries due to suboptimal partitioning or table layout choices.
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    RDD["RDD: low-level, custom control, no optimizer"] --> Use1["Rare: custom ingestion logic"]
+    DF["DataFrame / Dataset: Catalyst + Tungsten"] --> Use2["Default for ETL"]
+    Slow["Underperforming UDF / RDD step"] --> Replace["Replace with built-in functions or custom source"]
 ```
 
 
@@ -1194,10 +1210,10 @@ diverge from prod. That reduces "works in staging" surprises when replaying Saga
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    TF["Terraform / Strimzi KafkaTopic CRDs in Git"] --> Top["Topics: partitions, retention, cleanup"]
+    TF --> DLQ["Retry + DLQ topics per consumer"]
+    TF --> ACL["ACLs"]
+    Env["Same module across dev, stage, prod"] -.-> TF
 ```
 
 
@@ -1265,14 +1281,10 @@ verify that RBAC is consistently enforced across microservices.
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Req["Request + JWT (tenant_id, roles)"] --> GW["Gateway: validate"]
+    GW --> Svc["Service: RBAC check"]
+    Svc --> Data["Tenant-scoped queries (RLS)"]
+    Quota["Per-tenant rate limits + bulkheads"] -.-> GW
 ```
 
 
@@ -1342,12 +1354,10 @@ compatibility with event-driven state reconciliation.
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Comp["Reusable component"] --> Props["Typed props: data + callbacks, no API calls inside"]
+    Props --> Hook["Data via hooks / container layer"]
+    Hook --> API["Backend (swappable)"]
+    Story["Storybook + tests"] -.-> Comp
 ```
 
 
@@ -1415,10 +1425,10 @@ under failures and retries.
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    K["Kafka"] --> SS["Spark Streaming"]
+    SS --> BP["Backpressure: maxOffsetsPerTrigger"]
+    SS --> Bat["Right-sized micro-batches"]
+    SS --> Cp["Checkpoint + idempotent sink: replay safe"]
 ```
 
 
@@ -1486,10 +1496,10 @@ still meeting high-throughput processing requirements.
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Ev["Business event"] --> Fast["Fast path returns"]
+    Ev --> Aud["Async audit event to Kafka"]
+    Aud --> Store[("Append-only audit store")]
+    Store --> Rpt["Compliance queries"]
 ```
 
 
@@ -1551,9 +1561,11 @@ React rendering didn't cause redundant fetch cycles.
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Many["Many small calls per page"] --> BFF["BFF / aggregated endpoint + GraphQL-style fields"]
+    BFF --> Cache["HTTP cache + ETags"]
+    Many --> Split["Code splitting + SSR prefetch"]
+    Cache --> Win["80% fewer requests"]
+    Split --> Win
 ```
 
 
@@ -1678,9 +1690,10 @@ CI/CD improvements.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["PR"] --> CI["Build, test, scan, image"]
+    CI --> CD["Deploy: canary on K8s"]
+    CD --> Obs["Grafana / Kibana SLO check"]
+    Obs -->|"Regression"| RB["Auto rollback"]
 ```
 
 
@@ -1738,9 +1751,10 @@ geography teams where structured documentation and async communication are key.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Dep["Deployment"] --> Gate["Post-deploy analysis: error rate, p99, saturation"]
+    Gate -->|"OK"| Prom["Promote"]
+    Gate -->|"Breach"| Roll["Rollback + alert"]
+    Dash["Grafana / CloudWatch metrics"] --> Gate
 ```
 
 
@@ -1812,14 +1826,10 @@ attacks or misconfigurations are detected quickly, not days later.
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Cl["Client"] --> GW["API gateway: validate JWT, rate limit"]
+    GW --> S1["Service A"]
+    S1 -->|"Token exchange / client credentials (aud scoped)"| S2["Service B"]
+    Rot["Key rotation via JWKS, short TTL, denylist for revocation"] -.-> GW
 ```
 
 
@@ -1883,10 +1893,12 @@ measurement.
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Job["Spark job"] --> Ser["Kryo serialization"]
+    Job --> Par["Right partitions (2-4 x cores)"]
+    Job --> Mem["Executor cores 4-5, memory + overhead"]
+    Par --> Fast["Balanced tasks, less spill"]
+    Mem --> Fast
+    Ser --> Fast
 ```
 
 
@@ -1940,10 +1952,10 @@ transformations to avoid unnecessary wide shuﬄes.
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    K["Kafka partitions"] --> SS["Spark streaming executors"]
+    SS --> CP["Checkpoint (offsets + state)"]
+    SS --> Sink["Idempotent sink"]
+    CP --> Rec["Recover and replay on failure"]
 ```
 
 
@@ -1993,9 +2005,12 @@ idempotent consumer behavior so reprocessing during rollback doesn't cause dupli
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Commit["Commit"] --> Test["Unit + contract + integration"]
+    Test --> Img["Immutable image"]
+    Img --> Stg["Staging smoke"]
+    Stg --> Can["Canary rollout"]
+    Can --> SLO["SLO analysis"]
+    SLO --> Full["Full rollout / rollback"]
 ```
 
 
@@ -2065,14 +2080,10 @@ synchronous authorization calls.
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Tok["JWT: tenant_id + roles"] --> Edge["Gateway validation"]
+    Edge --> Svc["Each service enforces RBAC locally"]
+    Svc --> DB["Tenant filter / RLS"]
+    Ind["Independent scaling: stateless services"] -.-> Svc
 ```
 
 
@@ -2123,14 +2134,11 @@ perceived reliability without sacrificing correctness for critical updates.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Req["Request + JWT (tenant_id=t_123)"] --> GW["Gateway Sets Signed X-Tenant-Id"]
-    GW --> App["Service Interceptor
-SET LOCAL app.tenant_id = 't_123'"]
-    App --> Pool["HikariCP Connection (Reset on Return)"]
-    Pool --> DB[("PostgreSQL RLS Policy
-USING tenant_id = current_setting('app.tenant_id')")]
-    DB -->|"Zero Cross-Tenant Leak"| Res["Isolated Tenant Rows"]
+flowchart LR
+    Req["List request"] --> Page["Cursor pagination"]
+    Page --> Fld["Field selection / sparse payloads"]
+    Fld --> Cmp["Compression + ETag / CDN cache (per tenant key)"]
+    Cmp --> Win["Smaller, faster responses"]
 ```
 
 
@@ -2188,10 +2196,10 @@ or sink writes, then apply either a controlled replay or a compensating batch re
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    K["Kafka events (retries, late)"] --> SS["Spark: event-time + watermark"]
+    SS --> Dd["Dedupe by key"]
+    Dd --> Mrg["MERGE / upsert into lakehouse (Hudi / Delta)"]
+    Mrg --> HB["HBase / Hive views consistent"]
 ```
 
 
@@ -2258,12 +2266,12 @@ guesswork.
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Call["Service call"] --> TL["Timeout"]
+    TL --> CB["Circuit breaker"]
+    CB --> Rt["Retry with backoff (idempotent only)"]
+    Rt --> BH["Bulkhead"]
+    GW["API gateway + versioned contracts"] -.-> Call
 ```
 
 
@@ -2334,10 +2342,11 @@ and shortened time to recovery.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+flowchart TD
+    Inc["Cascading failure"] --> M["Metrics: which service saturates first?"]
+    M --> T["Traces: slow dependency"]
+    T --> L["Container logs filtered by trace_id"]
+    L --> Fix["Isolate: breaker, bulkhead, scale, rollback"]
 ```
 
 
@@ -2399,9 +2408,10 @@ to verify outcomes post-release.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["Front-end PR"] --> Lint["Lint + type check + unit"]
+    Lint --> Build["Build MFE bundles, pinned deps"]
+    Build --> Con["Contract + integration tests with shell"]
+    Con --> Dep["Versioned deploy + CDN"]
 ```
 
 
@@ -2470,20 +2480,11 @@ contention problem.
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Key["Key = booking id: ordered per booking"] --> Cons["Consumer"]
+    Cons -->|"fail"| Retry["Retry with backoff"]
+    Cons -->|"business failure"| Comp["Compensation: release seat, refund"]
+    Retry -->|"exhausted"| DLQ["DLQ"]
 ```
 
 
@@ -2543,9 +2544,10 @@ deterministic per container, reducing the chance of "green pods" that are actual
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    S1["Service A"] --> D1[("DB A")]
+    S2["Service B"] --> D2[("DB B")]
+    S1 -->|"Events / APIs only"| S2
+    Dep["Independent deploys: expand-contract migrations per service"] -.-> S1
 ```
 
 
@@ -2606,15 +2608,11 @@ without dramatically increasing rendering costs.
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Dyn["Dynamic business content"] --> SSR["SSR: fast first paint, SEO, server cost"]
+    Dyn --> CSR["CSR: cheap server, slower first paint"]
+    SSR --> Pick["Hybrid: SSR + stream + cache shell, CSR for interaction"]
+    CSR --> Pick
 ```
 
 
@@ -2676,8 +2674,10 @@ performance under peak traﬃc.
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Pass["1M users/day"] --> Pay["Trim payloads + paginate"]
+    Pay --> Spl["Code split + lazy routes"]
+    Spl --> Cdn["CDN + HTTP caching"]
+    Cdn --> TTFB["Lower TTFB + load time"]
 ```
 
 
@@ -2736,13 +2736,11 @@ system remains stable as data volume grows and as schemas evolve.
 
 ```mermaid
 flowchart LR
-    U1["User A"] -->|"WSS"| GW1["WS Gateway 1"]
-    GW1 -->|"WSS"| U1
-    U2["User B"] -->|"WSS"| GW2["WS Gateway 2"]
-    GW2 -->|"WSS"| U2
-    GW1 -->|"Publish"| Pub["Redis Pub/Sub / Kafka"]
-    Pub -->|"Deliver"| GW2
-    GW1 --> MsgDB[("Cassandra Message History")]
+    Ev["Events"] --> K["Kafka"]
+    K --> SS["Spark streaming"]
+    SS --> LH["Lakehouse"]
+    SS --> Obs["Metrics: lag, batch time, DLQ, data quality"]
+    Obs --> Al["Alerts + runbooks"]
 ```
 
 
@@ -2805,10 +2803,11 @@ idempotent sink writes.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+flowchart TD
+    Drop["Throughput drop"] --> L{"Where is lag?"}
+    L -->|"Broker / producer metrics"| K["Kafka: ISR, request latency"]
+    L -->|"Consumer lag + batch duration"| S["Spark: skew, GC, shuffle"]
+    L -->|"Sink latency / errors"| Sink["DB / lake write bottleneck"]
 ```
 
 
@@ -2864,9 +2863,10 @@ both latency and stability for production users.
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Req["Many API calls"] --> SSR["SSR prefetch + route-level data loading"]
+    SSR --> Batch["Batch endpoints, dedupe requests"]
+    Batch --> Cache["Client + CDN cache"]
+    Cache --> Cut["80% fewer HTTP requests"]
 ```
 
 
@@ -2926,10 +2926,10 @@ and avoids "silent data corruption" that's harder to detect later.
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    New["New Avro schema"] --> SR["Schema Registry compat check"]
+    SR --> Spark["Spark reads by schema id, handles added fields"]
+    Spark --> Hive["Hive table: ALTER ADD COLUMN, defaults"]
+    Hive --> Down["Downstream stays compatible"]
 ```
 
 
@@ -2987,10 +2987,10 @@ error rates and latency, then refine container settings based on real production
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    Img["Slim container images"] --> OS["OpenShift: non-root SCC, Routes"]
+    OS --> HPA["Stateless pods + HPA"]
+    OS --> Cfg["ConfigMaps / Secrets externalized"]
+    HPA --> Scale["Horizontal scaling + fast startup"]
 ```
 
 
@@ -3105,9 +3105,10 @@ approvals, but keep it automated by default to reduce process overhead.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["PR (peer review required)"] --> Lint["Lint"]
+    Lint --> Test["Tests + coverage gate"]
+    Test --> Build["Reproducible build (pinned deps, digest)"]
+    Build --> Merge["Merge allowed only if green"]
 ```
 
 
@@ -3162,12 +3163,10 @@ resilience.
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Git["Policy as code in Terraform / Helm values"] --> Def["Default timeouts, retries, bulkheads per service"]
+    Def --> Over["Overrides reviewed via PR"]
+    Over --> Rt["Runtime config (Resilience4j)"]
 ```
 
 
@@ -3234,11 +3233,10 @@ building ETL/validation frameworks, and designing resilient asynchronous pipelin
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    App["App Services"] -->|"Cache Miss"| Redis["ElastiCache Redis / Valkey"]
-    App -->|"Writes"| Primary[("Aurora Primary (Multi-AZ)")]
-    App -->|"Heavy Reads"| Replica[("Aurora Read Replicas")]
-    Primary -->|"Async Storage Log Shipping"| Replica
+flowchart TD
+    Q{"Need"} -->|"ACID, money"| PG["PostgreSQL / Oracle transactions"]
+    Q -->|"Flexible documents, scale"| Mongo["MongoDB, eventual consistency"]
+    Q -->|"Full history, audit"| ES["Event sourcing + projections"]
 ```
 
 
@@ -3302,14 +3300,10 @@ transformations I led.
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Req["Request + JWT"] --> RS["Resource server: scopes + RBAC"]
+    RS --> Svc["Service"]
+    Svc --> K["Kafka publish (outbox)"]
+    Svc --> Res["Resilience4j: breaker, retry, bulkhead"]
 ```
 
 
@@ -3357,10 +3351,11 @@ are slow, SSR falls back to cached/stale content rather than timing out and fail
 
 ```mermaid
 flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+    Pg["Dynamic page"] --> Split{"Personalized?"}
+    Split -->|"No"| SSR["SSR + CDN cache, small payload"]
+    Split -->|"Yes"| CSR["Client fetch after shell"]
+    SSR --> Win["Fast + lean"]
+    CSR --> Win
 ```
 
 
@@ -3424,9 +3419,10 @@ and UI request shaping—kept correctness while still improving latency.
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Ev["Seat / booking change"] --> Pub["Event"]
+    Pub --> Inv["Invalidate cache keys + push to UI"]
+    Inv --> UI["UI refetch / WebSocket update"]
+    TTL["Short TTL + version tokens as backstop"] -.-> Inv
 ```
 
 
@@ -3494,9 +3490,10 @@ every deployment.
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Mig["Schema change"] --> Exp["Expand: backward compatible"]
+    Exp --> Dep["Deploy app version N+1"]
+    Dep --> Con["Contract later"]
+    CI["CI runs Liquibase on test DB + compatibility tests"] -.-> Exp
 ```
 
 
@@ -3560,10 +3557,10 @@ expected from such systems.
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Src["Kafka (key = vehicle / train)"] --> Ord["Per-key ordering"]
+    Ord --> Ex["Executor pool with bounded queue"]
+    Ex --> WS["WebSocket fan-out, conflate latest"]
+    Idem["Idempotent updates (version check)"] -.-> Ex
 ```
 
 
@@ -3630,11 +3627,13 @@ CPU/memory graphs with latency and error rates.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JVM["JVM Process (cgroups v2 Limit)"] --> Heap["Heap: Young + Old (-XX:MaxRAMPercentage=75%)"]
-    JVM --> NonHeap["Metaspace + CodeCache + DirectBuffers"]
-    G1["G1GC: Regional STW (~10-50ms pauses)"]
-    ZGC["Generational ZGC: Load Barriers (< 1ms pauses)"]
+flowchart LR
+    Cont["Container limits"] --> Heap["MaxRAMPercentage"]
+    Cont --> Pool["Hikari pool sized to cores"]
+    Heap --> GC["GC choice + monitoring"]
+    Pool --> Q["Query tuning + indexes"]
+    GC --> Win["Less contention + memory pressure"]
+    Q --> Win
 ```
 
 
@@ -3702,9 +3701,11 @@ releases.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    CI["CI build + scan"] --> Stg["Stage"]
+    Stg --> Roll["Rolling / canary with maxUnavailable 0"]
+    Roll --> Probe["Readiness gates + PDB"]
+    Probe --> An["Metric analysis"]
+    An -->|"Bad"| RB["Auto rollback"]
 ```
 
 
@@ -3728,9 +3729,10 @@ In CI, treat the front-end and back-end as independently deployable units with s
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Mono["Front-end + back-end changes"] --> Pipe["Coordinated pipelines"]
+    Pipe --> Con["Contract tests (OpenAPI)"]
+    Con --> Dep["Deploy back-end first, then front-end (backward compatible)"]
+    Dep --> Flag["Feature flags"]
 ```
 
 
@@ -3755,13 +3757,15 @@ example, a commandId / requestId) and persist a minimal "command receipt" record
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Client["Client + Idempotency-Key"] --> API["API Service"]
-    API --> Lock{"INSERT idempotency_keys
-ON CONFLICT DO NOTHING"}
-    Lock -->|"Inserted (New)"| Work["Execute TX + Save Response"]
-    Lock -->|"Conflict (Retry)"| Cached["Return Saved Response (No Duplicate)"]
-    Kafka["Kafka (acks=all, enable.idempotence=true)"] -->|"PID + Seq #"| Broker["Broker Deduplicates Retries"]
+sequenceDiagram
+    participant J as Scheduler
+    participant R as REST worker
+    participant K as Kafka
+    J->>R: Dispatch job (idempotency key)
+    R--xJ: Timeout / breaker open
+    J->>K: Publish same command + key
+    K->>R: Worker consumes
+    R->>R: Dedupe by key, run once
 ```
 
 
@@ -3787,10 +3791,10 @@ distinguish "slow because servers are slow" from "slow because CDN caches are co
 
 ```mermaid
 flowchart LR
-    Shell["Host App Shell (Auth + Router)"] -->|"Dynamic import()"| Chunk1["Lazy Route Chunk"]
-    Shell -->|"remoteEntry.js"| MFE["Independent Remote MFE"]
-    Shared["Shared React + UI Singleton"] --> Shell
-    Shared --> MFE
+    MFE["Micro-frontends"] --> RUM["RUM: LCP, INP, bundle size, cache-hit ratio"]
+    RUM --> Dash["Dashboards"]
+    Dash --> Al["Alerts on regression thresholds"]
+    CI["Bundle-size budget in CI"] -.-> MFE
 ```
 
 
@@ -3855,9 +3859,11 @@ performance without hurting correctness.
 
 ```mermaid
 flowchart LR
-    User["Global User"] --> Edge["CDN Edge PoP (< 20ms RTT)"]
-    Edge -->|"Cache Hit (Cache-Control: immutable)"| User
-    Edge -->|"Origin Shield Miss + OAC"| Origin["Private S3 / ALB Origin"]
+    Br["Browser cache"] --> CDN["CDN edge (Cache-Control, stale-while-revalidate)"]
+    CDN --> API["REST API: ETag, short TTL"]
+    API --> Redis["Redis"]
+    Redis --> DB[("DB")]
+    Inv["Event-based invalidation + purge by tag"] -.-> CDN
 ```
 
 
@@ -3927,12 +3933,10 @@ ensure the reconciliation logic converges to correct states.
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Node["Quartz nodes on OpenShift"] --> Lock["DB lock on triggers (clustered)"]
+    Lock --> Run["Execute job, heartbeat"]
+    Run --> Rec["Reconcile stuck jobs via lease expiry"]
+    Crash["Pod crash"] --> Rec
 ```
 
 
@@ -3992,9 +3996,10 @@ fetch latency rises, the team gets notified and can revert TTLs or routing rules
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    TF["Terraform / Helm: CloudFront + cache policies"] --> TTL["TTL per path class"]
+    TTL --> Pl["Policy review in PR"]
+    Pl --> Stage["Test in staging distribution"]
+    Stage --> Prod["Promote with invalidation plan"]
 ```
 
 
@@ -4054,9 +4059,10 @@ dashboards/metrics endpoints. If anomalies appear, the pipeline can automaticall
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Svc["Per-service pipeline"] --> Build["Build + test + image"]
+    Build --> Dep["Deploy independently"]
+    Dep --> Can["Canary + health checks"]
+    Can -->|"Fail"| RB["Fast rollback to previous digest"]
 ```
 
 
@@ -4119,15 +4125,10 @@ images purpose-specific, and validating SSR behavior under real traﬃc within K
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+flowchart LR
+    Java["Java image: JRE slim, JVM flags"] --> Cfg["Env-based config"]
+    React["React/SSR image: Node runtime, built assets"] --> Cfg
+    Cfg --> Run["Same pattern across both: non-root, health endpoints"]
 ```
 
 
@@ -4191,14 +4192,10 @@ distributed teams.
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    PR["Security change PR"] --> Unit["Policy unit tests: roles x endpoints matrix"]
+    Unit --> Int["Integration tests with real JWTs per tenant"]
+    Int --> Neg["Negative tests: cross-tenant access denied"]
+    Neg --> Gate["Block merge on failure"]
 ```
 
 
@@ -4257,12 +4254,11 @@ metrics drift (e.g., latency spike, increased error rate), CI fails and stops pr
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Pact["Consumer-driven contracts (Pact)"] --> CI["CI"]
+    Emb["Embedded Kafka / Testcontainers"] --> CI
+    Chaos["Fault injection tests: breaker + retry paths"] --> CI
+    CI --> Gate["Deploy gate"]
 ```
 
 
@@ -4326,19 +4322,14 @@ critical for production operations.
 
 ```mermaid
 sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+    participant B as Booking
+    participant K as Kafka
+    participant S as Services
+    B->>K: BookingCreated (key=id)
+    K->>S: Seat + payment steps
+    S--xK: Step fails
+    K->>S: Compensation events
+    Note over K,S: Idempotent handlers + retry topics
 ```
 
 
@@ -4399,12 +4390,11 @@ the degradation. This makes the architecture both resilient and debuggable.
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    S["Service"] --> Own["Owns its DB"]
+    S --> Rule["Only events / APIs cross boundary"]
+    S --> CB["Circuit breaker + bulkhead per dependency"]
+    Rule --> Safe["No shared tables, no cascading failure"]
 ```
 
 
@@ -4468,9 +4458,11 @@ deployments were stable, predictable, and easier to debug when problems occurred
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Push["Push"] --> Build["GitHub Actions: build + test"]
+    Build --> Img["Push image by digest"]
+    Img --> Deploy["Helm upgrade to K8s / OpenShift"]
+    Deploy --> Roll["Rolling + readiness"]
+    Roll --> RB["helm rollback on failure"]
 ```
 
 
@@ -4534,10 +4526,9 @@ team immediately sees the impact through the same dashboards and alert rules eve
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    IaC["Terraform: Grafana dashboards, alert rules, synthetic checks"] --> Obs["Grafana / CloudWatch"]
+    JM["JMeter load test in pipeline"] --> Obs
+    Obs --> Gate["Deploy gate on SLO"]
 ```
 
 
@@ -4611,9 +4602,10 @@ improvements.
 
 ```mermaid
 flowchart LR
-    Biz["Business Goals & NFRs"] -->|"Back-of-Envelope + Trade-Offs"| ADR["Signed ADR & Thin-Slice PoC"]
-    ADR -->|"Paved Road CI/CD Guardrails"| Teams["Squads Build & Ship"]
-    Teams -->|"OTel + Blameless Postmortems"| SLO["Verified SLO Outcomes"]
+    Mono["Monolith assessment"] --> SRS["SRS: functional + NFRs"]
+    SRS --> ADR["ADRs: strangler, data split, messaging"]
+    ADR --> Plan["Phased roadmap"]
+    Plan --> Gov["Review gates + metrics"]
 ```
 
 
@@ -4681,12 +4673,10 @@ consumer lag, DLQ size, and error rates to detect regressions quickly.
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Ev["Event (id)"] --> Chk{"Seen before?"}
+    Chk -->|"No"| Do["Process + store id (same tx)"]
+    Chk -->|"Yes"| Skip["Skip"]
+    Do -->|"fail"| Retry["Retry topic -> DLQ"]
 ```
 
 
@@ -4735,20 +4725,11 @@ system from getting stuck while still preserving correctness.
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Ev["Event v1 arrives after v2"] --> Ver{"version > stored?"}
+    Ver -->|"No"| Drop["Ignore stale"]
+    Ver -->|"Yes"| Apply["Apply"]
+    Cancel["Cancel before create"] --> Tomb["Tombstone, discard later create"]
 ```
 
 
@@ -4818,11 +4799,10 @@ monitoring provides immediate visibility into which downstream is responsible.
 
 ```mermaid
 flowchart LR
-    Src[".java Source"] -->|"javac"| Byte[".class Bytecode"]
-    Byte --> CL["JVM ClassLoader
-(Bootstrap -> Platform -> App)"]
-    CL --> Exec["Execution Engine (Interpreter + JIT C1/C2)"]
-    Exec --> Runtime["Runtime Data Areas (Heap + Metaspace + Stacks)"]
+    Lat["Latency"] --> Cache["Redis cache + TTL tuning"]
+    Lat --> Lock["Remove lock contention"]
+    Lat --> JVM["Profile JVM hot paths"]
+    Lat --> Async["Async Kafka for non-critical work"]
 ```
 
 
@@ -4945,20 +4925,11 @@ consistent even when services experience partial outages or delayed processing.
 #### Visual Architecture / Flow
 
 ```mermaid
-sequenceDiagram
-    participant Orch as Saga Orchestrator
-    participant Inv as Inventory / Seat Service
-    participant Pay as Payment Service
-    Orch->>Inv: 1. Hold Seat Provisional
-    Inv-->>Orch: SeatHeld
-    Orch->>Pay: 2. Authorize Charge with Idempotency-Key
-    alt Payment Succeeds
-        Pay-->>Orch: PaymentCaptured
-        Orch->>Inv: 3. Confirm Seat Booking
-    else Payment Fails or Timeout
-        Pay-->>Orch: PaymentFailed
-        Orch->>Inv: Compensate Release Seat Hold
-    end
+flowchart LR
+    Cmd["Booking state change"] --> Key["Partition key = booking id"]
+    Key --> Cons["Idempotent consumer + version check"]
+    Cons --> Retry["Retry with backoff"]
+    Retry --> DLQ["DLQ"]
 ```
 
 
@@ -5016,9 +4987,9 @@ inconsistency.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Dig["Image digests"] --> Helm["Helm chart + values pinned"]
+    Helm --> TF["Terraform state + modules versioned"]
+    TF --> Repro["Reproducible environments"]
 ```
 
 
@@ -5082,9 +5053,10 @@ DLQ growth, and error rates; automatic rollback triggers can use those signals.
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    V1["Consumer v1"] --> Dual["Dual-run v1 and v2 consumers (different group)"]
+    Dual --> Cmp["Compare outputs"]
+    Cmp --> Cut["Cut over"]
+    Cut --> RB["Rollback: offsets preserved, switch group back"]
 ```
 
 
@@ -5222,12 +5194,10 @@ dependency failures, and tuned for high-throughput workload stability.
 
 ```mermaid
 flowchart LR
-    Sched["Quartz Clustered Scheduler"] -->|"Acquire Batch Triggers"| DB[("Postgres QRTZ_* Tables
-FOR UPDATE SKIP LOCKED")]
-    Sched -->|"Channel 1: Fast Control Path"| REST["REST Webhook Dispatch"]
-    Sched -->|"Channel 2: Heavy Payload"| Kafka["Kafka Job-Execution Topic"]
-    Kafka --> Workers["Autoscaling Worker Pool"]
-    Workers -->|"Async Status Heartbeat"| DB
+    Nodes["Quartz nodes (K8s)"] --> Batch["Batch trigger acquisition, tuned idleWaitTime"]
+    Batch --> Short["Short row locks"]
+    Short --> State["State machine guarded by version"]
+    Shard["Shard schedulers by workload"] -.-> Nodes
 ```
 
 
@@ -5289,12 +5259,11 @@ throughput and that retries/dead-lettering behaved as designed.
 
 ```mermaid
 flowchart LR
-    Main["orders.v1 Partition"] --> Cons["Consumer"]
-    Cons -->|"Transient 503"| R1["orders.retry-5s"]
-    R1 -->|"Still Failing"| R2["orders.retry-1m"]
-    Cons -->|"Deserialization Error"| DLQ["orders.dlq"]
-    R2 -->|"Max Retries Exhausted"| DLQ
-    DLQ --> Ops["Alert + Replay Tooling"]
+    Msg["Kafka message"] --> Con["Consumer in container"]
+    Con --> Idem["Idempotency"]
+    Con -->|"fail"| Retry["Retry topics"]
+    Retry --> DLQ["DLQ"]
+    Pod["Graceful shutdown: finish batch, commit offsets"] -.-> Con
 ```
 
 
@@ -5345,15 +5314,15 @@ remain correct while minimizing latency.
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+sequenceDiagram
+    participant C as Client
+    participant GW as Gateway
+    participant S as Service
+    C->>GW: Request + JWT
+    GW->>GW: Verify signature, exp, aud
+    GW->>S: Forward + claims
+    S->>S: RBAC + tenant check
+    S-->>C: Tenant-scoped data
 ```
 
 
@@ -5419,10 +5388,11 @@ consumer, identify if it's an idempotency failure, DLQ routing issue, or a DB wr
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Svc["Services (OTel)"] --> M["Metrics: consumer lag, error rate"]
+    Svc --> T["Traces across Kafka"]
+    M --> Graf["Grafana / CloudWatch"]
+    T --> Graf
+    Graf --> Rca["Root cause: slow consumer vs broker vs sink"]
 ```
 
 
@@ -5486,9 +5456,10 @@ a UI that stays responsive while remaining trustworthy for booking decisions.
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Ev["Seat event"] --> Store["Client store (Zustand / Query cache)"]
+    Store --> Mem["Memoized selectors"]
+    Ev --> Ver["Version check: ignore stale updates"]
+    WS["WebSocket updates invalidate affected seats only"] -.-> Store
 ```
 
 
@@ -5566,9 +5537,11 @@ load testing.
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Need["High throughput + consistency"] --> Split["Strong path: DB transaction"]
+    Need --> Ev["Eventual path: Kafka + cache"]
+    Split --> Pol["Per-use-case consistency policy"]
+    Ev --> Pol
+    Pol --> Meas["Measure p99 + staleness SLO"]
 ```
 
 
