@@ -66,21 +66,15 @@
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as Browser SPA
-    participant BFF as API Gateway / BFF
-    participant IdP as Okta / IdP
-    participant API as Resource Service
-    User->>BFF: GET /auth/login
-    BFF->>IdP: Redirect with code_challenge S256 and state
-    IdP-->>User: Login and MFA then return auth code
-    User->>BFF: GET /callback with code and state
-    BFF->>IdP: POST /token with code, code_verifier and client_secret
-    IdP-->>BFF: ID Token, Access JWT and Refresh Token
-    BFF-->>User: Set-Cookie __Host-sid HttpOnly Secure SameSite=Lax
-    User->>BFF: API Request with HttpOnly Cookie
-    BFF->>API: Forward with Authorization Bearer AccessJWT
-    API->>API: Verify JWKS signature, iss, aud, exp and tenant_id
+    participant U as User
+    participant SPA as React SPA
+    participant IdP as OIDC Provider
+    participant API as Spring resource server
+    U->>SPA: Login
+    SPA->>IdP: Auth code + PKCE
+    IdP-->>SPA: ID + access token
+    SPA->>API: Bearer JWT
+    API->>API: Validate via JWKS, scopes, tenant claim
 ```
 
 ---
@@ -110,8 +104,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    UI["React + TypeScript"] --> Stream["Streaming render: SSE tokens -> state batches"]
+    UI --> Virt["Virtualized message list"]
+    UI --> Memo["Memoized markdown / code blocks"]
+    UI --> Q["TanStack Query for history + mutations"]
+    Types["Generated API types"] -.-> UI
 ```
 
 
@@ -147,12 +144,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Ctl["Controller (transport: REST / SSE)"] --> UC["Use case service"]
+    UC --> Port["AiPort interface"]
+    Port --> A1["LangChain4j / Spring AI adapter"]
+    Port --> A2["Vendor SDK adapter"]
+    UC --> Dom["Domain logic, no AI imports"]
 ```
 
 ---
@@ -181,11 +177,12 @@ Optimal Stack / Queue"]
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    Need{"Access Pattern?"}
-    Need -->|"Complex Joins + ACID Money"| SQL["PostgreSQL / Aurora"]
-    Need -->|"Predictable Key-Value / Single-Digit ms Scale"| NoSQL["DynamoDB / Cassandra"]
-    Need -->|"Global Multi-Region ACID"| NewSQL["CockroachDB / Spanner"]
+flowchart LR
+    App["Spring service"] --> PG[("PostgreSQL: transactions, metadata")]
+    App --> Red[("Redis: cache, rate limits, semantic cache")]
+    App --> Vec[("pgvector / vector DB: embeddings")]
+    PG -->|"CDC"| Vec
+    Note["One source of truth, derived stores rebuildable"] -.-> PG
 ```
 
 ---
@@ -221,10 +218,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Call["Caller"] --> Px["Spring AOP proxy (JDK / CGLIB)"]
+    Px --> Adv["Advice: audit, auth, rate limit, metrics, retry"]
+    Adv --> Bean["Target bean"]
+    Self["Self-invocation skips proxy"] -.-> Px
 ```
 
 ---
@@ -258,10 +255,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    subgraph Pod["Pod"]
+      App["App container"]
+      Side["Sidecar: proxy / auth / log shipper / AI gateway"]
+    end
+    App <-->|"localhost"| Side
+    Side --> Ext["External service / LLM"]
+    Note["Shared lifecycle + network namespace"] -.-> Pod
 ```
 
 ---
@@ -300,10 +300,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    UI["React + services + agents (OTel SDK)"] --> Col["OTel Collector"]
+    Col --> Prom["Prometheus: metrics"]
+    Col --> Jg["Jaeger: traces"]
+    Col --> Logs["Logs backend"]
+    Prom --> Graf["Grafana dashboards + alerts"]
+    Jg --> Graf
 ```
 
 ---
@@ -326,10 +328,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["App Services (traceparent)"] -->|"OTLP"| Col["OTel Collector (Tail Sample + PII Scrub)"]
-    Col --> Metrics["Prometheus (RED + Burn-Rate Alerts)"]
-    Col --> Traces["Tempo / Jaeger Span Waterfall"]
-    Logs["Fluent Bit"] --> Loki["Loki / OpenSearch Logs"]
+    Click["React click: traceparent in fetch"] --> API["Spring API span"]
+    API --> Ag["Agent span: plan"]
+    Ag --> Tool["Tool span: LLM / DB call"]
+    Tool --> DB["DB commit span"]
+    Corr["Same trace_id in logs + audit record"] -.-> API
 ```
 
 ---
@@ -390,12 +393,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+flowchart TD
+    SRS["SRS for mission-critical AI"] --> Fr["Functional requirements + user stories"]
+    SRS --> Nfr["NFRs with numbers: latency, availability, cost"]
+    SRS --> Ai["AI-specific: accuracy, safety, eval criteria, data policy"]
+    SRS --> Cn["Constraints + compliance"]
+    SRS --> Ac["Acceptance criteria + traceability"]
 ```
 
 ---
@@ -422,10 +425,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Prop["RFC / Blueprint"] --> Trade["Trade-Off Matrix (Cost, Latency, Security)"]
-    Trade --> ARB["Architecture Review Board"]
-    ARB --> ADR["Immutable Git ADR"]
-    ADR --> Guard["Fitness Functions (ArchUnit, OPA, SLO)"]
+    T["Title + status"] --> C["Context"]
+    C --> O["Options considered"]
+    O --> D["Decision + rationale"]
+    D --> Co["Consequences + trade-offs"]
+    Co --> R["Review date / supersedes"]
 ```
 
 ---
@@ -449,9 +453,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    Build["Build"] --> Syft["Generate SBOM: CycloneDX / SPDX"]
+    Syft --> Sign["Sign + attach to image"]
+    Sign --> Scan["Grype / Dependency-Track: match CVEs"]
+    Scan --> Gate["Policy gate: block critical"]
+    Gate --> Store["Archive for audits + incident response"]
 ```
 
 ## Module 3: Capacity Planning, Volumetrics & Back-of-the-Envelope Estimations (Q13–Q17)
@@ -480,9 +486,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    DAU["1M DAU x 10 requests"] --> Avg["10M/day = 115 rps avg"]
+    Avg --> Peak["x 5 peak = about 600 rps"]
+    Peak --> LLM["x tokens per request = token throughput need"]
+    Peak --> Pods["App pods at 150 rps each + headroom"]
+    LLM --> Cost["GPU / API budget"]
 ```
 
 ---
@@ -512,10 +520,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Chunks["10M chunks"] --> Dim["x 1536 dims x 4 B = about 61 GB raw"]
+    Dim --> Idx["HNSW overhead x 1.5-2 = about 100-120 GB RAM"]
+    Idx --> Opt["Quantize (int8 / PQ) to cut 4-8x"]
+    Meta["+ metadata + replicas"] -.-> Idx
 ```
 
 ---
@@ -545,9 +553,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    DAU["1. DAU & Actions/Day"] -->|"Peak = 3x Avg"| QPS["2. Avg & Peak QPS (div 86,400)"]
-    QPS -->|"x Payload Bytes"| BW["3. Network Ingress/Egress Gbps"]
-    DAU -->|"x Retention Days x 3x Replicas"| Disk["4. Total Storage TB + RAM 20% Hot Cache"]
+    Users["Concurrent users"] --> Tps["Tokens/s needed = users x tokens per answer / seconds"]
+    Tps --> GPU["GPU decode is memory-bandwidth bound"]
+    GPU --> Batch["Continuous batching raises tokens/s per GPU"]
+    Batch --> Net["Network: SSE connections held open"]
 ```
 
 ---
@@ -570,9 +579,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Hot Path"] -->|"JFR Flamegraph + Thread Dump"| Root{"Bottleneck?"}
-    Root -->|"Lock Contention"| Fix1["Partition State / StampedLock / ConcurrentMap"]
-    Root -->|"GC Pause Spike"| Fix2["Off-Heap Buffer / Primitive Reuse / ZGC"]
+    P99["P99 spikes"] --> Pool["Pool too big or too small?"]
+    Pool --> Size["Size = (cores x 2) + spindles"]
+    Size --> Thr["Thread pool vs pool alignment"]
+    Thr --> Obs["Monitor pending threads, acquire time"]
+    Obs --> Fix["Fix slow queries, timeouts, bulkheads"]
 ```
 
 ---
@@ -600,10 +611,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+    API["Cloud API: pay per token, no ops"] --> L["Low volume, best quality"]
+    Self["Self-hosted GPU: fixed cost, ops"] --> H["High steady volume, data control"]
+    L --> BE["Break-even = monthly tokens x price vs GPU cost / utilization"]
+    H --> BE
 ```
 
 ---
@@ -642,10 +653,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Prompt["Prompt tokens"] --> Pre["Prefill: parallel, compute-bound -> TTFT"]
+    Pre --> KV["KV cache built"]
+    KV --> Dec["Decode: one token at a time, memory-bound -> tokens/s"]
+    Dec --> Out["Stream output"]
 ```
 
 ---
@@ -685,11 +696,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Prompt (System Prefix + Query)"] --> Radix{"KV Prefix Hit?"}
-    Radix -->|"Yes"| Skip["Reuse Pre-Computed KV Blocks"]
-    Radix -->|"No"| Prefill["Prefill Phase -> Paged KV Blocks"]
-    Skip --> Decode["Decode Phase (Continuous Batching)"]
-    Prefill --> Decode
+    KV["KV cache grows with sequence x layers x heads"] --> Frag["Contiguous allocation fragments GPU memory"]
+    PA["PagedAttention (vLLM): fixed-size blocks like OS paging"] --> Eff["Near-zero waste, sharing for prefixes"]
+    Eff --> Thr["Higher batch size + throughput"]
 ```
 
 ---
@@ -712,10 +721,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    MHA["MHA: separate K,V per head"] --> Big["Largest KV cache"]
+    GQA["GQA: groups of heads share K,V"] --> Mid["Balanced quality + memory"]
+    MQA["MQA: all heads share one K,V"] --> Small["Smallest cache, some quality loss"]
 ```
 
 ---
@@ -741,11 +749,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Prompt (System Prefix + Query)"] --> Radix{"KV Prefix Hit?"}
-    Radix -->|"Yes"| Skip["Reuse Pre-Computed KV Blocks"]
-    Radix -->|"No"| Prefill["Prefill Phase -> Paged KV Blocks"]
-    Skip --> Decode["Decode Phase (Continuous Batching)"]
-    Prefill --> Decode
+    FP16["FP16: baseline"] --> I8["INT8: ~2x smaller"]
+    I8 --> I4["INT4 AWQ / GPTQ: ~4x smaller"]
+    I4 --> Serve["Serve with vLLM (server) / Ollama (local)"]
+    Chk["Validate quality on your eval set after quantizing"] -.-> I4
 ```
 
 ---
@@ -769,10 +776,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Long["Long prompt"] --> Lost["Lost in the middle: facts mid-context ignored"]
+    Lost --> Fix["Put key info at start/end, rerank + trim, fewer chunks"]
+    Stable["Stable prefix: system prompt + docs"] --> PC["Prompt caching: reuse prefix KV, cheaper + faster"]
 ```
 
 ---
@@ -800,14 +806,15 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant Browser
-    participant Server as Next.js Node/Edge Server
-    participant DB as Backend / DB
-    Browser->>Server: GET /dashboard
-    Server->>DB: Server Component Query 0KB Client Bundle
-    Server-->>Browser: Stream Shell HTML + RSC Payload
-    Server-->>Browser: Stream Suspense Widget Chunk
-    Browser->>Browser: Selective Hydration on User Interaction
+    participant R as React
+    participant S as Spring (SseEmitter / Flux)
+    participant L as LLM
+    R->>S: POST /chat (EventSource / fetch stream)
+    S->>L: stream request
+    L-->>S: token deltas
+    S-->>R: SSE data events + heartbeat
+    R->>S: abort (close)
+    S->>L: cancel generation
 ```
 
 ## Module 5: Advanced RAG, Vector Databases & Semantic Search (Q24–Q31)
@@ -851,10 +858,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    PDF["Complex PDF"] --> Par["Layout-aware parse (tables, code, images)"]
+    Par --> Ocr["OCR + table to markdown, caption images"]
+    Ocr --> Chunk["Structure-aware chunking"]
+    Chunk --> Emb["Embed + metadata"]
+    Emb --> Vec[("Vector DB")]
 ```
 
 ---
@@ -883,9 +891,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Doc["Docs Loader -> Split -> Embed"] -->|"Upsert w/ doc_id + hash"| VDB["Vector Index (Cosine / Dot Product)"]
-    Q["User Query"] -->|"Query Rewrite / HyDE"| Ret["Top-K + MMR Diversity Selection"]
-    Ret -->|"Check Recall vs Faithfulness"| Gen["Diagnose Retrieval Gap vs LLM Error"]
+    Cos["Cosine: direction only"] --> A["Standard for text embeddings"]
+    Dot["Dot product: direction + length"] --> B["Equivalent if normalized, fastest"]
+    L2["Euclidean L2: absolute distance"] --> C["Clusters / image embeddings"]
 ```
 
 ---
@@ -904,11 +912,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+flowchart TD
+    Q{"Need"} -->|"Managed, scale, filters"| Pine["Pinecone"]
+    Q -->|"Library, in-process, research"| Fa["FAISS"]
+    Q -->|"Open source hybrid search"| We["Weaviate"]
+    Q -->|"Azure ecosystem"| Az["Azure AI Search"]
+    Q -->|"Already Postgres, moderate scale"| Pg["pgvector"]
 ```
 
 ---
@@ -944,12 +953,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Flat["Flat: exact, scans all"] --> S1["Small data"]
+    IVF["IVF: cluster, search nearest lists"] --> S2["Large data, tune nprobe"]
+    HNSW["HNSW: layered small-world graph"] --> S3["Best recall/latency, more RAM"]
 ```
 
 ---
@@ -974,10 +980,11 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> BM["BM25 (exact terms, IDs)"]
+    Q --> Vec["Dense vectors (meaning)"]
+    BM --> RRF["Reciprocal Rank Fusion"]
+    Vec --> RRF
+    RRF --> Top["Fused results, no blind spots"]
 ```
 
 ---
@@ -1002,10 +1009,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Ret["Retrieve top 50"] --> CE["Cross-encoder scores (query, doc) pairs"]
+    CE --> Top["Keep top 5"]
+    Opt["Optimize: small distilled model, batch on GPU, cache, limit candidates"] -.-> CE
 ```
 
 ---
@@ -1028,10 +1034,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    HyDE["HyDE: generate hypothetical answer, embed that"] --> Ret["Retrieve"]
+    Self["Self-RAG: model critiques retrieval + answer"] --> Ret
+    CRAG["CRAG: grade docs, fallback to web / rewrite"] --> Ret
+    Ret --> Ans["Grounded answer"]
 ```
 
 ---
@@ -1060,10 +1066,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Ing["Chunk + tenant_id + ACL groups"] --> V[("Vector DB namespaces")]
+    Q["Query + user groups from JWT"] --> F["Mandatory pre-filter"]
+    F --> V
+    V --> R["Permitted chunks only"]
+    Aud["Audit every retrieval"] -.-> R
 ```
 
 ---
@@ -1115,10 +1122,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    Goal["Goal"] --> Th["Thought: reason"]
+    Th --> Act["Action: tool call"]
+    Act --> Obs["Observation"]
+    Obs --> Th
+    Th --> Fin["Final answer"]
+    Mem["Memory + planner + guardrails"] -.-> Th
 ```
 
 ---
@@ -1139,13 +1148,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+flowchart TD
+    Q{"Need"} -->|"Quick chains, many integrations"| LC["LangChain"]
+    Q -->|"Stateful multi-step agents, cycles, checkpoints"| LG["LangGraph"]
+    Q -->|".NET / enterprise plugins"| SK["Semantic Kernel"]
 ```
 
 ---
@@ -1168,12 +1174,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+    S["Typed state"] --> N1["Node: plan"]
+    N1 --> N2["Node: tool"]
+    N2 --> Cond{"Done?"}
+    Cond -->|"No"| N1
+    Cond -->|"Yes"| End["END"]
+    CP[("Checkpointer: Postgres")] -.->|"Resume after crash / human review"| N2
 ```
 
 ---
@@ -1226,10 +1232,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    E1["Event N-1"] -->|"Hash H(N-1)"| E2["Event N Payload + Timestamp + Actor"]
-    HSM["KMS / HMAC Key"] --> E2
-    E2 -->|"H(N) = HMAC(H(N-1) || Payload)"| WORM[("Append-Only WORM Ledger / S3 Object Lock")]
-    WORM --> Ver["Nightly Verifier Walks Chain"]
+    Mem["Agent memory"] --> Enc["Encrypt per tenant"]
+    Enc --> PG[("PostgreSQL + pgvector")]
+    Mem --> Hash["HMAC hash chain audit"]
+    Hash --> PG
+    Recall["Recall locally, minimal data to LLM"] -.-> PG
 ```
 
 ---
@@ -1248,9 +1255,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Hist["Multi-Turn History"] -->|"Trim / Summarize State (Redis)"| Budget["Token Budget Enforcer (System + Top Chunks + Recent Turns)"]
-    Budget -->|"Route Simple -> Small Model"| LLM["Cost-Bounded LLM"]
-    LLM -->|"Validated Tool Schema + RBAC Check"| Tool["Scoped Tool Call (Zero Escalation)"]
+    Agent["Agent"] --> Tok["Scoped per-user token"]
+    Tok --> GW["Tool gateway: allow-list + schema validation"]
+    GW --> Pol["Authorize with the user's permissions"]
+    Pol --> Tool["Tool"]
+    GW --> Aud["Audit trail"]
 ```
 
 ---
@@ -1274,12 +1283,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Task Input"] --> Router["Classifier / Semantic Cache"]
-    Router -->|"Simple (70%)"| Fast["Small Fast Model"]
-    Router -->|"Complex (30%)"| Orch["LangGraph State Machine (Max 6 Steps)"]
-    Orch -->|"Side-Effect Tool?"| HITL{"High-Risk?"}
-    HITL -->|"Yes"| Approve["Pause State -> Human Approval"]
-    HITL -->|"No"| Tool["Sandboxed Execution"]
+    Act["Proposed action"] --> Risk{"Risk"}
+    Risk -->|"Low"| Auto["Execute"]
+    Risk -->|"High"| Q["Approval queue (Slack / UI)"]
+    Q -->|"Approve"| Exec["Execute + log"]
+    Q -->|"Reject / timeout"| Stop["Cancel + inform agent"]
 ```
 
 ## Module 7: AI Reliability, Hallucination Defense & Guardrails (Q39–Q44)
@@ -1299,11 +1307,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    Q["Question"] --> Ret["Retrieve + score"]
+    Ret --> Th{"Confidence above threshold?"}
+    Th -->|"Yes"| Gen["Generate with citations"]
+    Th -->|"No"| Fb["Fallback: 'I don't know' / human handoff / FAQ lookup"]
+    Gen --> Ver["Verify claims vs sources"]
 ```
 
 ---
@@ -1341,9 +1349,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Commit["Git Commit / PR"] -->|"SAST + Unit + Build Container"| Scan["Trivy / SBOM + Sign (Cosign)"]
-    Scan -->|"Deploy Staging + Integration Tests"| Stage["Staging Verified"]
-    Stage -->|"Canary Rollout (Argo / CodeDeploy)"| Prod["Prod (Auto-Rollback on Error Spike)"]
+    PR["Prompt / pipeline change"] --> Ev["CI: Ragas / DeepEval on golden set"]
+    Ev --> J["LLM-as-judge + thresholds"]
+    J -->|"Below threshold"| Fail["Fail build"]
+    J -->|"Pass"| Dep["Deploy"]
 ```
 
 ---
@@ -1368,12 +1377,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    Q["Query"] --> Emb["Embed"]
+    Emb --> RV[("Redis vector search")]
+    RV --> Sim{"Cosine > 0.95 and same tenant?"}
+    Sim -->|"Yes"| Hit["Cached answer < 20 ms"]
+    Sim -->|"No"| LLM["LLM call, then store with TTL"]
 ```
 
 ---
@@ -1414,11 +1422,11 @@ Optimal Stack / Queue"]
 
 ```mermaid
 flowchart LR
-    In["Prompt"] --> InG["Input Guardrail: PII + Injection Check"]
-    InG --> LLM["LLM (Temp=0, JSON Schema)"]
-    LLM --> OutG["Output Faithfulness Check vs Chunks"]
-    OutG -->|"Grounded"| User["Cited Response"]
-    OutG -->|"Unsupported"| Abstain["Abstain / Escalate"]
+    In["User input"] --> I1["Input rails: Llama-Guard, PII, jailbreak"]
+    I1 --> LLM["LLM"]
+    LLM --> O1["Output rails: toxicity, policy, grounding"]
+    O1 --> Out["Response"]
+    NeMo["NeMo Guardrails dialogue flows"] -.-> LLM
 ```
 
 ---
@@ -1438,15 +1446,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Internet["Internet Traffic"] --> Shield["AWS Shield Edge DDoS"]
-    Shield --> WAF["AWS WAF (SQLi, XSS, Bot Rules)"]
-    WAF --> ALB["ALB + Rate Limiter"]
-    ALB --> App["CSP + HttpOnly Cookie + Parameterized SQL"]
-    App --> Out{"Outbound Call?"}
-    Out -->|"SSRF Allowlist
-Block 169.254.169.254"| SafeExt["Approved External API"]
-    App -->|"BOLA Object Ownership Check"| DB[("Encrypted DB")]
+flowchart TD
+    OW["OWASP LLM Top 10"] --> PI["Prompt injection: isolate untrusted content, least privilege"]
+    OW --> SI["Sensitive info disclosure: redaction, ACL retrieval"]
+    OW --> Ex["Excessive agency: approvals, scoped tools"]
+    OW --> Sup["Supply chain: SBOM, model provenance"]
 ```
 
 ---
@@ -1469,12 +1473,13 @@ Block 169.254.169.254"| SafeExt["Approved External API"]
 #### Visual Architecture / Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: Failure rate exceeds 50 percent
-    OPEN --> HALF_OPEN: Wait duration elapsed
-    HALF_OPEN --> CLOSED: Permitted probes pass
-    HALF_OPEN --> OPEN: Probes fail
+flowchart LR
+    Req["Request"] --> Cls["Complexity classifier"]
+    Cls -->|"Simple"| SLM["SLM"]
+    Cls -->|"Complex"| LLM["Frontier LLM"]
+    SLM --> CB["Resilience4j breaker + fallback"]
+    LLM --> CB
+    CB --> Resp["Response"]
 ```
 
 ---
@@ -1527,8 +1532,12 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    UI["React"] --> API["Spring Boot gateway"]
+    API --> Agent["LangGraph agent service"]
+    Agent --> Vec[("Vector DB")]
+    Agent --> LLM["LLM / SLM"]
+    API --> PG[("PostgreSQL")]
+    API --> Obs["OTel + Prometheus"]
 ```
 
 ---
@@ -1548,8 +1557,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ctrl["Controlled: React State Owns Value -> Instant Validation + Re-Render"]
-    Unctrl["Uncontrolled: DOM + ref Owns Value -> Zero Keystroke Re-Render (Submit Read)"]
+    Canvas["Conversational canvas"] --> Stream["Streaming markdown renderer"]
+    Stream --> Code["Syntax highlight (lazy), code blocks"]
+    Canvas --> Virt["Virtualized history"]
+    Canvas --> Opt["Optimistic send + retry"]
+    Stream --> A11y["Accessible live regions"]
 ```
 
 
@@ -1572,11 +1584,12 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Git["Git Repo (Helm / Kustomize)"] -->|"Pull Sync"| Argo["Argo CD + Rollouts"]
-    Argo -->|"Canary 10% -> 50% -> 100%"| GW["K8s Gateway API (HTTPRoute)"]
-    GW --> Pods["EKS Pods (PreStop + ReadinessProbe)"]
-    HPA["HPA / KEDA Lag"] -->|"Pending Pods"| Karp["Karpenter Spot/On-Demand Node"]
+flowchart TD
+    Q{"AI workload"} -->|"Spiky, small models / APIs"| SL["Serverless"]
+    Q -->|"Steady services + sidecars"| K8s["Kubernetes (EKS / AKS / OpenShift)"]
+    Q -->|"Large model inference"| GPU["GPU pools: vLLM, Karpenter / node pools"]
+    K8s --> Hy["Pick cloud by data residency, skills, GPU availability"]
+    GPU --> Hy
 ```
 
 ---
@@ -1614,10 +1627,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Src["Enterprise data changes"] --> CDC["CDC / Kafka"]
+    CDC --> Emb["Embedding workers (idempotent)"]
+    Emb --> VDB[("Vector DB upsert / delete")]
+    Del["Tombstones remove stale vectors"] -.-> VDB
 ```
 
 ---
@@ -1641,10 +1654,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Cust["Customer message"] --> PII["PII redaction + region routing"]
+    PII --> Ret["RAG on KB + ticket history (tenant ACL)"]
+    Ret --> LLM["Model (EU region, no retention)"]
+    LLM --> Out["Reply < 1 s via cache + streaming"]
+    Out --> Esc["Escalate to human + create ticket"]
+    Gdpr["Erase on request: crypto-shredding"] -.-> Ret
 ```
 
 ---
@@ -1665,11 +1680,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    AL["ArrayList (Contiguous Array)
-O(1) Random Access + CPU Cache Hit"]
-    LL["LinkedList (Doubly Linked Nodes)
-O(n) Seek + Pointer Overhead"]
-    AD["ArrayDeque (Circular Buffer)
-Optimal Stack / Queue"]
+    D1["Day 1-30: audit platform, quick wins, eval baseline"] --> D2["Day 31-60: gateway, guardrails, observability"]
+    D2 --> D3["Day 61-90: ship flagship use case + FinOps"]
+    D3 --> Beyond["Scale: CoE, golden paths, mentoring"]
 ```
 
