@@ -55,9 +55,10 @@ public class AsyncConfig {
 
 ```mermaid
 flowchart LR
-    Ingest["7,000 req/s Ingest"] -->|"Bounded RingBuffer / Queue"| Workers["ThreadPoolExecutor (CallerRunsPolicy)"]
-    Workers -->|"Async Fan-Out"| CF["CompletableFuture.allOf().orTimeout(250ms)"]
-    CF --> Agg["Non-Blocking Merge"]
+    Caller["Caller thread"] --> Px["@Async proxy"]
+    Px --> Ex["TaskExecutor (bounded pool)"]
+    Ex --> Run["Method runs on pool thread"]
+    Caller --> Ret["Returns immediately (Future / void)"]
 ```
 
 ---
@@ -76,13 +77,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["App Request"] --> L1{"L1: Caffeine Local Cache?"}
-    L1 -->|"Hit"| Ret["Return < 1ms"]
-    L1 -->|"Miss"| L2{"L2: Redis / Valkey
-+ Singleflight / XFetch?"}
-    L2 -->|"Hit"| Ret
-    L2 -->|"1 Winner Rebuilds"| DB[("Primary DB")]
-    DB -->|"Write + Redis Pub/Sub Invalidation"| L1
+    Req["Request"] --> Px["Cache proxy"]
+    Px --> Hit{"In Redis?"}
+    Hit -->|"Yes"| Ret["Return cached"]
+    Hit -->|"No"| M["Method + @Cacheable store"]
+    Ev["@CacheEvict on write"] -.-> Hit
 ```
 
 ---
@@ -96,9 +95,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Req["Request"] --> JVM["JVM / Spring Container (Bounded Pool)"]
-    JVM --> Data["Transactional Core / Kafka"]
-    JVM --> GC["Tuned ZGC / G1 + Micrometer OTel"]
+    Auto["@Autowired by type"] --> Many{"Multiple candidates?"}
+    Many -->|"No"| Inject["Inject"]
+    Many -->|"Yes"| Q["@Qualifier(name) picks one"]
 ```
 
 ---
@@ -116,9 +115,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Iface["PaymentService (2 beans)"] --> P["@Primary: default choice"]
+    Iface --> Q["@Qualifier: explicit choice"]
+    Iface --> List["Inject List / Map of all beans"]
 ```
 
 ---
@@ -135,9 +134,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    B1["Bean 'cache' in config A"] --> Conf["Same name"]
+    B2["Bean 'cache' in config B"] --> Conf
+    Conf --> R["Override (Boot 2.1+ disabled by default) or BeanDefinitionOverrideException"]
 ```
 
 ---
@@ -154,20 +153,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    BF["BeanFactory: lazy, basic DI"] --> AC["ApplicationContext: eager singletons"]
+    AC --> X["Events, i18n, AOP, env, resource loading"]
 ```
 
 ---
@@ -186,11 +174,10 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    App["40 EKS Pods (HikariCP Max=10)"] -->|"400 App Conns"| Proxy["AWS RDS Proxy / PgBouncer
-(Transaction Multiplexing)"]
-    Proxy -->|"40-80 Persistent DB Conns
-(2*Cores + Spindles)"| RDS[("Aurora PostgreSQL Primary")]
-    App -->|"Hold TX ONLY During SQL"| Note["Never Wrap HTTP Calls Inside @Transactional"]
+    App["Spring Boot app"] --> Act["Actuator"]
+    Act --> H["/health: liveness + readiness"]
+    Act --> M["/metrics: Micrometer to Prometheus"]
+    Act --> I["/info, /env, /loggers, /threaddump"]
 ```
 
 ---
@@ -205,9 +192,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Ext["External Web/Mobile"] -->|"REST /v1 or GraphQL + DataLoader"| BFF["API Gateway / BFF"]
-    BFF -->|"Internal gRPC (Protobuf HTTP/2)"| Core["Backend Microservices"]
-    Core -->|"Cursor Seek WHERE (ts, id) < (:cur)"| DB[("Database")]
+    Ctl["Controller"] --> RE["ResponseEntity<T>"]
+    RE --> S["Status code"]
+    RE --> Hd["Headers (Location, ETag)"]
+    RE --> B["Body"]
 ```
 
 ---
@@ -225,11 +213,17 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+sequenceDiagram
+    participant C as Caller
+    participant P as Proxy (AOP)
+    participant T as TxManager
+    participant S as Service bean
+    C->>P: service.pay()
+    P->>T: begin
+    P->>S: pay()
+    S-->>P: result / exception
+    P->>T: commit or rollback
+    P-->>C: result
 ```
 
 ---
@@ -249,10 +243,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Out["Outside call"] --> Px["Proxy: tx applied"]
+    Px --> A["methodA()"]
+    A -->|"this.methodB()"| B["methodB() @Transactional ignored"]
+    Fix["Move B to another bean / inject self / TransactionTemplate"] -.-> B
 ```
 
 ---
@@ -269,10 +263,11 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+flowchart TD
+    Ex["Exception thrown"] --> Q{"Type?"}
+    Q -->|"RuntimeException / Error"| RB["Rollback (default)"]
+    Q -->|"Checked exception"| Commit["Commit (default!)"]
+    Commit --> Fix["rollbackFor = Exception.class"]
 ```
 
 ---
@@ -287,10 +282,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Outer["Outer tx"] --> R["REQUIRED: joins outer"]
+    Outer --> RN["REQUIRES_NEW: suspends outer, new independent tx"]
+    RN --> Use["Audit log survives outer rollback"]
 ```
 
 ---
@@ -312,10 +306,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    RU["READ UNCOMMITTED: dirty reads"] --> RC["READ COMMITTED: non-repeatable reads"]
+    RC --> RR["REPEATABLE READ: phantoms (engine-dependent)"]
+    RR --> SER["SERIALIZABLE: none, lowest concurrency"]
 ```
 
 ---
@@ -334,8 +327,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Tx["@Transactional method"] --> DB["DB connection held"]
+    Tx --> API["Slow HTTP call inside"]
+    API --> Pool["Connection pool exhausted + locks held"]
+    Fix["Call API outside tx, or use outbox"] --> OK["Short transactions"]
 ```

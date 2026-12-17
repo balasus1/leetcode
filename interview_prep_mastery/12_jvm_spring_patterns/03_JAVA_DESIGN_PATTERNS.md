@@ -72,20 +72,9 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    FM["Factory Method: one product, subclass decides"] --> P1["createPayment()"]
+    AF["Abstract Factory: families of related products"] --> P2["UI toolkit: Button + Checkbox per theme"]
 ```
 
 ---
@@ -99,8 +88,8 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Many["Constructor with 10+ params, optional fields"] --> B["Builder: fluent steps"]
+    B --> Obj["build() validates, returns object"]
 ```
 
 ---
@@ -147,10 +136,10 @@ public final class DatabaseConfig {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart TD
-    JMM["Java Memory Model (Happens-Before)"] --> Vol["volatile: Visibility Barrier (No Compound Atomicity)"]
-    JMM --> CAS["Atomic / VarHandle: Hardware CMPXCHG Loop"]
-    JMM --> Locks["ReentrantLock / StampedLock: Optimistic Read + Fair Lock"]
+flowchart LR
+    B["Builder collects mutable state"] --> Build["build()"]
+    Build --> Imm["Immutable object, final fields"]
+    Imm --> Safe["Thread-safe + readable"]
 ```
 
 ---
@@ -199,20 +188,10 @@ public enum EnumSingleton {
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Enum["enum Singleton (simplest, serialization-safe)"] --> OK["One instance"]
+    Holder["Initialization-on-demand holder (lazy)"] --> OK
+    DCL["Double-checked locking + volatile"] --> OK
 ```
 
 ---
@@ -225,20 +204,11 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    S["Singleton"] --> D1["Hidden global state"]
+    S --> D2["Hard to test / mock"]
+    S --> D3["Tight coupling"]
+    Fix["Let DI container manage scope"] --> OK["Testable singleton-scoped beans"]
 ```
 
 ---
@@ -286,20 +256,10 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Subj["Subject (state change)"] --> O1["Observer 1"]
+    Subj --> O2["Observer 2"]
+    Subj --> O3["Observer 3"]
 ```
 
 ---
@@ -313,11 +273,10 @@ classDiagram
 
 ```mermaid
 flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+    Pub["Publisher"] --> Bus["Event bus / Kafka"]
+    Bus --> S1["Subscriber A"]
+    Bus --> S2["Subscriber B"]
+    Note["Decoupled: publisher unaware of consumers"] -.-> Bus
 ```
 
 ---
@@ -338,20 +297,9 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    AD["Adapter: changes interface"] --> Old["Legacy API to expected interface"]
+    DEC["Decorator: same interface, adds behaviour"] --> Wrap["Logging / caching wrapper"]
 ```
 
 ---
@@ -364,20 +312,10 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Client["Client"] --> Px["Proxy (same interface)"]
+    Px --> Real["Real subject"]
+    Px --> Uses["Lazy load, access control, caching, @Transactional AOP"]
 ```
 
 ---
@@ -390,20 +328,9 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    TM["Template Method: fixed skeleton, subclass overrides steps (inheritance)"] --> Algo["One algorithm shape"]
+    ST["Strategy: swap whole algorithm at runtime (composition)"] --> Many["Interchangeable algorithms"]
 ```
 
 ---
@@ -416,20 +343,10 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Ctr["Container creates dependencies"] --> Inj["Inject via constructor"]
+    Inj --> Cls["Class depends on interface"]
+    Pat["Inversion of Control, Dependency Inversion Principle"] -.-> Ctr
 ```
 
 ---
@@ -442,20 +359,12 @@ classDiagram
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Spring["Spring"] --> Sg["Singleton: beans"]
+    Spring --> F["Factory: BeanFactory"]
+    Spring --> Pr["Proxy: AOP, @Transactional"]
+    Spring --> T["Template: JdbcTemplate"]
+    Spring --> O["Observer: ApplicationEvent"]
 ```
 
 ---

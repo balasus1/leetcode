@@ -99,11 +99,11 @@ public class OrderService {
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+flowchart TD
+    NoTx["@Transactional ignored"] --> A["Self-invocation (no proxy)"]
+    NoTx --> B["private / final method"]
+    NoTx --> C["Checked exception without rollbackFor"]
+    NoTx --> D["Not a Spring bean"]
 ```
 
 ---
@@ -124,9 +124,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    RT["RuntimeException, Error"] --> RB["Rollback"]
+    CH["Checked exception"] --> CM["Commit"]
+    Opt["rollbackFor / noRollbackFor"] -.-> RB
 ```
 
 ---
@@ -173,10 +173,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    REQ["REQUIRED: join or create"] --> RN["REQUIRES_NEW: always new"]
+    RN --> NES["NESTED: savepoint"]
+    NES --> SUP["SUPPORTS / NOT_SUPPORTED / MANDATORY / NEVER"]
 ```
 
 ---
@@ -190,10 +189,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    T1["Tx 1"] --> Data["Shared rows"]
+    T2["Tx 2"] --> Data
+    Data --> Iso["Isolation controls what each sees: dirty, non-repeatable, phantom"]
 ```
 
 ---
@@ -217,10 +215,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+    RU["READ UNCOMMITTED"] --> RC["READ COMMITTED"] --> RR["REPEATABLE READ"] --> SR["SERIALIZABLE"]
+    RU -.-> A1["Dirty reads possible"]
+    RR -.-> A2["Phantoms (PostgreSQL snapshot prevents)"]
 ```
 
 ---
@@ -233,11 +230,14 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Query["SELECT ... WHERE tenant_id=? AND status='OPEN'"] --> Opt["Postgres Query Planner"]
-    Opt -->|"No Index"| Seq["Seq Scan (High Disk I/O)"]
-    Opt -->|"Partial Covering Index"| Idx["Index Only Scan (Fast)"]
-    MVCC["MVCC Tuples (xmin/xmax)"] -->|"Autovacuum Reclaims Dead Tuples"| Opt
+sequenceDiagram
+    participant T1
+    participant DB
+    participant T2
+    T1->>DB: UPDATE balance = 500 (uncommitted)
+    T2->>DB: SELECT balance -> 500 (dirty)
+    T1->>DB: ROLLBACK
+    Note over T2: Acted on data that never existed
 ```
 
 ---
@@ -250,11 +250,13 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+sequenceDiagram
+    participant T1
+    participant DB
+    participant T2
+    T1->>DB: SELECT count WHERE x -> 10
+    T2->>DB: INSERT matching row, COMMIT
+    T1->>DB: SELECT count WHERE x -> 11 (phantom)
 ```
 
 ---
@@ -295,9 +297,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    Svc["Domain Service"] -->|"Throws Unchecked DomainException"| Advice["@RestControllerAdvice Boundary"]
-    Advice -->|"Maps Once"| RFC["RFC 9457 ProblemDetail JSON + Log Once"]
-    TWR["try (Resource r = ...)"] -->|"Guaranteed close() Order"| Clean["No Leaked Sockets / Streams"]
+    Outer["Outer tx"] --> SP["Savepoint (NESTED)"]
+    SP --> Inner["Inner work"]
+    Inner -->|"Fails"| RBsp["Roll back to savepoint only"]
+    Outer --> Cm["Commit outer"]
 ```
 
 ---
@@ -327,10 +330,9 @@ public void createOrder(Order order) {
 
 ```mermaid
 flowchart LR
-    Prod["Producer (Avro / Protobuf)"] -->|"Fetch Schema ID"| SR["Schema Registry (BACKWARD)"]
-    Prod -->|"hash(key) % N"| B["Broker Leader Partition (Page Cache)"]
-    B -->|"ISR Sync acks=all"| Rep["Follower Brokers"]
-    B -->|"sendfile() Zero-Copy -> NIC"| Cons["Consumer Group"]
+    Tx["Active transaction"] --> Sync["TransactionSynchronization"]
+    Sync --> AC["afterCommit: publish event / send email"]
+    Sync --> AR["afterCompletion: cleanup"]
 ```
 
 ---
@@ -343,11 +345,10 @@ flowchart LR
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    In["Python Object / Expression"] --> DS{"Data Model?"}
-    DS -->|"Tuple / List"| Seq["Tuple Immutable Compact vs List Dynamic Over-Allocated Array"]
-    DS -->|"Dict / Set"| HT["Open-Addressing Hash Table O(1) Lookup"]
-    DS -->|"Generator (yield)"| Gen["Lazy State Machine O(1) Memory"]
+flowchart TD
+    Bug["Unexpected tx behaviour"] --> Log["Enable TRACE: org.springframework.transaction"]
+    Log --> Check["Is a proxy involved? Is there an active tx?"]
+    Check --> Cause["Self-invocation, wrong propagation, swallowed exception"]
 ```
 
 ---
@@ -383,10 +384,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Ctx["Context creates proxy (JDK / CGLIB)"] --> Px["TransactionInterceptor"]
+    Px --> TM["PlatformTransactionManager"]
+    TM --> Conn["Connection bound to thread (ThreadLocal)"]
 ```
 
 ---

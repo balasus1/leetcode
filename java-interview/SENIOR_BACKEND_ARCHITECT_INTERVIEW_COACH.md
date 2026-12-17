@@ -24,10 +24,9 @@ Imagine you want to build a LEGO spaceship. Instead of you driving to five diffe
 
 ```mermaid
 flowchart LR
-    Caller["Controller"] -->|"Calls Proxy"| Proxy["TransactionInterceptor (Begin/Commit)"]
-    Proxy --> Target["Service Target Bean"]
-    Target -->|"this.inner() BYPASSES Proxy"| Pitfall["REQUIRES_NEW Ignored"]
-    Fix["Extract Helper Bean"] --> Proxy
+    Ctr["Spring container (IoC)"] --> Create["Creates + wires beans"]
+    Create --> Obj["Your class receives dependencies"]
+    Old["new inside class: tight coupling"] -.->|"Inverted"| Ctr
 ```
 
 ---
@@ -54,8 +53,8 @@ List<Item> allItems = orders.stream()
 
 ```mermaid
 flowchart LR
-    Src["Collection Source"] -->|"Lazy Intermediate: filter / map / flatMap"| Pipe["Pipeline Fusion (No Output Yet)"]
-    Pipe -->|"Terminal Op: collect / reduce / findFirst"| Out["Materialized Result / Optional"]
+    Map["map: 1 to 1"] --> NS["Stream<List<T>>"]
+    FMap["flatMap: 1 to many, flattened"] --> FS["Stream<T>"]
 ```
 
 ---
@@ -81,14 +80,10 @@ Authentication is the security guard checking your student ID card at the school
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    Cl["Client"] --> F["Security filter chain"]
+    F --> A["Authentication (JWT / OIDC)"]
+    A --> Z["Authorization (roles, method security)"]
+    Z --> C["Controller"]
 ```
 
 ---
@@ -112,20 +107,9 @@ Permitted subclasses must reside in the same package (or module) and must explic
 #### Visual Architecture / Flow
 
 ```mermaid
-classDiagram
-    class PaymentRouter {
-        -Map strategies
-        +route(type, order)
-    }
-    class PaymentStrategy {
-        <<interface>>
-        +execute(order)
-    }
-    class CardStrategy
-    class AchStrategy
-    PaymentRouter --> PaymentStrategy
-    PaymentStrategy <|.. CardStrategy
-    PaymentStrategy <|.. AchStrategy
+flowchart LR
+    Sealed["sealed interface Shape permits Circle, Square"] --> Cl["Closed set of subtypes"]
+    Cl --> Sw["Exhaustive switch, no default needed"]
 ```
 
 ---
@@ -150,11 +134,8 @@ Synchronous is ordering food at a drive-thru window where your car waits until t
 
 ```mermaid
 flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+    Sync["Sync REST: caller waits, simple, coupled"] --> Use1["Need immediate answer"]
+    Async["Async events: caller moves on, resilient"] --> Use2["Workflows, fan-out, spikes"]
 ```
 
 ---
@@ -180,10 +161,11 @@ An LLM is like a student taking a closed-book history test who occasionally make
 
 ```mermaid
 flowchart LR
-    Q["Query + Tenant ACL"] --> Hyb["Hybrid Search: BM25 + HNSW Vector"]
-    Hyb --> RRF["Reciprocal Rank Fusion (Top-50)"]
-    RRF --> Rerank["Cross-Encoder Reranker (Top-5)"]
-    Rerank --> LLM["Grounded Prompt + Citations"]
+    Q["Query"] --> G1["Input guardrails"]
+    G1 --> Ret["Retrieve (ACL filter)"]
+    Ret --> LLM["LLM"]
+    LLM --> G2["Output guardrails"]
+    G2 --> Cost["Cache + route to cheaper models"]
 ```
 
 ---
@@ -206,14 +188,8 @@ Both are casually abbreviated as "auth," creating a classic interview trap. Auth
 
 ```mermaid
 flowchart LR
-    Req["Incoming Request with Bearer JWT"] -->|"1. AuthN (Who)"| GW["API Gateway
-Verify JWKS + exp + iss"]
-    GW -->|"Inject X-Tenant-Id + Roles"| PEP["Service AuthZ Filter (PEP)"]
-    PEP -->|"2. AuthZ (What Action)"| PDP["OPA / Cedar / SpEL (PDP)
-subject + resource + action"]
-    PDP -->|"Allow"| DB["Postgres / Service
-WHERE tenant_id = ctx"]
-    PDP -->|"Deny"| E403["403 Forbidden + Audit Log"]
+    AuthN["Authentication: who are you? (401)"] --> AuthZ["Authorization: what can you do? (403)"]
+    AuthZ --> Trap["Valid login does not imply permission"]
 ```
 
 ---
@@ -235,12 +211,11 @@ REST is mailing a standard letter in plain English. gRPC is sending a compressed
 #### Visual Architecture / Flow
 
 ```mermaid
-flowchart LR
-    Prod["Order Service"] -->|"Domain Event"| SNS["SNS Topic / EventBridge"]
-    SNS -->|"Filter: ORDER_PAID"| Q1["SQS: Billing Worker"]
-    SNS -->|"Filter: all events"| Q2["SQS: Notification Worker"]
-    SNS -->|"Archive Rule"| S3[("S3 Audit Lake")]
-    Q1 -->|"Failure > 3x"| DLQ["SQS DLQ + Alarm"]
+flowchart TD
+    Q{"Communication"} -->|"Public, simple"| REST["REST / HTTP"]
+    Q -->|"Internal, fast, typed"| GRPC["gRPC"]
+    Q -->|"Async, decoupled"| MSG["Kafka / SQS"]
+    Q -->|"Flexible client queries"| GQL["GraphQL"]
 ```
 
 ---
@@ -264,9 +239,8 @@ Hooks are like keeping notes in your personal pocket notebook. Redux is like a g
 
 ```mermaid
 flowchart LR
-    UI["React Component"] -->|"Batch / GraphQL / Aggregated BFF"| Net["Deduplicated Network Call (-80% Requests)"]
-    Net --> Cache["TanStack Query Server Cache (TTL + Tag Invalidate)"]
-    Local["Zustand Minimal UI Store"] --> UI
+    Hooks["React Hooks (useState, useContext, useReducer): local + simple shared state"] --> S["Small apps"]
+    Redux["Redux Toolkit: global store, devtools, middleware"] --> L["Large complex state"]
 ```
 
 ---
@@ -325,8 +299,9 @@ If you set a recurring alarm for 5:30 in India, it doesn't ring at 5:30 in Londo
 
 ```mermaid
 flowchart LR
-    In["Input Stream / Array"] -->|"Choose Optimal Strategy"| Algo["Track Invariant / Window / Heap / Visited Set"]
-    Algo -->|"Maintain Optimal Bounds"| Res["Target Answer in O(n) or O(n log n)"]
+    Sched["Scheduler (India origin, IST)"] --> UTC["Store + trigger in UTC / Instant"]
+    UTC --> Conv["Convert to user zone at the edge"]
+    Conv --> DST["Handle DST with ZoneId, not fixed offsets"]
 ```
 
 ---
