@@ -13,6 +13,8 @@
 
 ## Basic
 
+> Full migration playbook (strangler fig, modular monolith, data migration, cutover) and distributed-systems challenges: [system-design/13](../system-design/13_legacy_modernization_strangler_fig_modular_monolith_and_distributed_challenges.md).
+
 ### B1. Monolith vs modular monolith vs microservices?
 🎤 "Think of these three as **a studio apartment, a townhouse with locked suites, and separate houses**. A monolith shares one deployable and tangled internals; a **modular monolith** keeps one deployable while enforcing strict package and database schema boundaries via ArchUnit; **microservices** split into independently deployed services owning private data. Microservices buy independent scaling and team autonomy, at the steep tax of network failures, eventual consistency, and operational overhead. I start with a modular monolith while domains evolve or teams are small, extracting microservices only when scaling or team ownership diverges—like Search versus Booking in ticketing."
 

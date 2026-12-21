@@ -21,6 +21,8 @@ A comprehensive, production-grade knowledge base designed to clear Staff / Princ
 | **[Part 09](file:///Volumes/Workspace/dev/github/personal/balasus1/leetcode/system-design/09_graph_systems_algorithms_and_search_engines.md)** | Graph Systems & Search Engines | Index-Free Adjacency, BFS/DFS 2nd-degree friends, Dijkstra, PageRank, Elasticsearch Inverted Index, BM25. |
 | **[Part 10](file:///Volumes/Workspace/bala/interview-prep/leetcode/system-design/10_top_faang_system_design_case_studies.md)** | Top FAANG Case Studies | WhatsApp Real-Time Chat, Twitter Hybrid Newsfeed, Uber H3 Hexagonal Dispatch, YouTube Transcoding. |
 | **[Part 11](file:///Volumes/Workspace/bala/interview-prep/leetcode/system-design/11_system_design_estimations_and_infra_sizing_playbook.md)** | Estimations & Infra Sizing Playbook | Little's Law, Worker Thread Pools, Redis Sizing, Kafka Partitions, 10 Case Studies (URL Shortener, Rate Limiter, KV Store, Chat, Newsfeed, Crawler, Payments, Task Scheduler, Booking). |
+| **[Part 12](12_centralized_job_scheduler_end_to_end_hld_lld.md)** | Centralized Job Scheduler: End-to-End HLD/LLD | State machine, schema, class and sequence design, circuit breaker + retry policy matrix, Kafka topic design, DB replication and read-replica routing, API gateway, FE→BE and BE→BE authn/authz, 5 spoken answers. |
+| **[Part 13](13_legacy_modernization_strangler_fig_modular_monolith_and_distributed_challenges.md)** | Legacy Modernization & Distributed-Systems Challenges | 7-phase migration playbook, strangler fig, modular monolith, ACL, branch by abstraction, CDC/outbox data migration, shadow/canary cutover, 16 distributed challenges with fixes, 5-6 min talk track, 10 Q&A. |
 
 ---
 

@@ -16,6 +16,8 @@
 | Security | OAuth2/JWT, RBAC, tenant-aware audit (`tenant_id`, `api_key_id`) | Kafka + OAuth2/JWT + RBAC; getConsenso audit |
 | Observability | OpenTelemetry → Prometheus / Loki / Grafana | Skills + getConsenso |
 
+> Full HLD/LLD of the base platform (state machine, schema, circuit breaker and retries, Kafka, replication, gateway, authn/authz): [system-design/12](../system-design/12_centralized_job_scheduler_end_to_end_hld_lld.md).
+
 ### Why the scheduler is a good GenAI anchor
 - It produces **rich, structured telemetry** (job definitions, run history, stack traces, retries). That is a perfect RAG corpus.
 - Its operations are **side-effecting and dangerous** (stop, delete, re-run a payment batch). That makes it a strong place to show **agent permissioning, HITL and guardrails**.

@@ -220,6 +220,8 @@ flowchart LR
 
 ## Advanced
 
+> Deeper component write-ups, LLD, data and security flows for the scheduler: [system-design/12](../system-design/12_centralized_job_scheduler_end_to_end_hld_lld.md).
+
 ### A1. Walk through the C4 model of the centralized job scheduler ✅
 
 🎤 (~2 min) "Think of the C4 model for our centralized job scheduler like zooming a map from country to street level. At **Level 1 Context**, the Scheduler Platform serves operations engineers and product developers via an admin console and APIs, connecting to downstream billing, reporting, and data-sync microservices, the corporate IdP for SSO, Kafka, monitoring, and an audit store. At **Level 2 Containers**, a React SPA on a CDN or Route calls a Spring Boot OAuth2 Scheduler API, while clustered Spring Boot and Quartz worker pods run on OpenShift. PostgreSQL holds Quartz JDBC state, job definitions, runs, and audits, paired with a Redis metadata cache and invalidation pub/sub, Kafka for async commands and events, plus Prometheus, Grafana, and an OTel collector. Inside **Level 3 Workers**, a Trigger Manager, lock-scoped Job State Machine, Channel Selector, Resilience4j Downstream Invoker with breaker, bulkhead, and timeouts, Outbox Publisher, Audit Publisher, and Metadata Cache isolate failure—plus dynamic failover views to Kafka and a three-zone OpenShift deployment with primary-standby Postgres."

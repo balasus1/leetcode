@@ -2,6 +2,8 @@
 *Targeting Staff / Principal Full-Stack Interviews (Mercor, micro1, FAANG)*
 *Candidate Context: Balasubramanian Shanmugham (Quartz Distributed Schedulers, Red Hat OpenShift, Pessimistic Locking, State Machines)*
 
+> **End-to-end view:** HLD, LLD, resilience policy, Kafka, DB replication, gateway and authn/authz for this project are consolidated in [system-design/12](../system-design/12_centralized_job_scheduler_end_to_end_hld_lld.md).
+
 ---
 
 ## Question 21: Remediating Lock Contention on Quartz `QRTZ_LOCKS` Tables
