@@ -23,6 +23,7 @@ A comprehensive, production-grade knowledge base designed to clear Staff / Princ
 | **[Part 11](file:///Volumes/Workspace/bala/interview-prep/leetcode/system-design/11_system_design_estimations_and_infra_sizing_playbook.md)** | Estimations & Infra Sizing Playbook | Little's Law, Worker Thread Pools, Redis Sizing, Kafka Partitions, 10 Case Studies (URL Shortener, Rate Limiter, KV Store, Chat, Newsfeed, Crawler, Payments, Task Scheduler, Booking). |
 | **[Part 12](12_centralized_job_scheduler_end_to_end_hld_lld.md)** | Centralized Job Scheduler: End-to-End HLD/LLD | State machine, schema, class and sequence design, circuit breaker + retry policy matrix, Kafka topic design, DB replication and read-replica routing, API gateway, FE→BE and BE→BE authn/authz, 5 spoken answers. |
 | **[Part 13](13_legacy_modernization_strangler_fig_modular_monolith_and_distributed_challenges.md)** | Legacy Modernization & Distributed-Systems Challenges | 7-phase migration playbook, strangler fig, modular monolith, ACL, branch by abstraction, CDC/outbox data migration, shadow/canary cutover, 16 distributed challenges with fixes, 5-6 min talk track, 10 Q&A. |
+| **[Part 14](14_ten_production_engineering_systems_hld_lld_aws.md)** | **10 Production Systems: HLD, LLD, 1M Sizing, Open-Source & AWS** | Redis Lua Rate Limiter (10k conc), LSM-Tree KV, Raft Consensus, Outbox CDC, Postgres `SKIP LOCKED` Queue, 100M-Row Zero-Downtime Migration, OTel N+1 Tracing, `k6`+Flamegraphs @ 3k RPS, Multi-Tenant Auth + RLS, Toxiproxy Chaos Harness. |
 
 ---
 
