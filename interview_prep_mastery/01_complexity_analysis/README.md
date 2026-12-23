@@ -152,3 +152,130 @@ flowchart LR
     On --> Onlogn["O(n log n) Merge / Heap Sort"]
     Onlogn --> On2["O(n^2) Nested Loop (Avoid > 10^4)"]
 ```
+
+---
+
+## 5. Problem-by-Problem Deep Dive
+
+### Challenge 1: Nested Loop with Addition (`challenge1_NestedAddition`)
+- **Approach**: Two independent linear loops (`i = 0..n-1` and `j = 0..n-1`) multiply their iteration counts.
+- **Step-by-Step**:
+  1. Return `0` immediately if `n <= 0`.
+  2. Iterate outer index `i` from `0` to `n - 1`.
+  3. For each `i`, iterate inner index `j` from `0` to `n - 1` and increment `stepCount`.
+  4. Total steps equal `n * n`.
+- **Time & Space Complexity**: Time $O(n^2)$, Space $O(1)$.
+
+```mermaid
+flowchart TD
+    C1A["Start: n > 0"] --> C1B["Outer loop: i = 0 to n - 1 (n steps)"]
+    C1B --> C1C["Inner loop: j = 0 to n - 1 (n steps each)"]
+    C1C --> C1D["Total work = n * n = O(n^2)"]
+```
+
+---
+
+### Challenge 2: Nested Loop with Subtraction / Dependent Bound (`challenge2_NestedSubtraction`)
+- **Approach**: The inner loop starts at `j = i`, forming a triangular matrix of iterations.
+- **Step-by-Step**:
+  1. Return `0` if `n <= 0`.
+  2. Iterate `i` from `0` to `n - 1`.
+  3. Iterate `j` from `i` to `n - 1`, executing `n - i` times per outer step.
+  4. Sum `n + (n - 1) + ... + 1 = n(n + 1) / 2`.
+- **Time & Space Complexity**: Time $O(n^2)$, Space $O(1)$.
+
+```mermaid
+flowchart TD
+    C2A["i = 0 -> n inner steps"] --> C2B["i = 1 -> n - 1 inner steps"]
+    C2B --> C2C["i = n - 1 -> 1 inner step"]
+    C2C --> C2D["Sum = n(n + 1) / 2 = O(n^2)"]
+```
+
+---
+
+### Challenge 3: Nested Loop with Multiplication (`challenge3_NestedMultiplication`)
+- **Approach**: Linear outer loop paired with a doubling inner loop (`j *= 2`).
+- **Step-by-Step**:
+  1. Return `0` if `n <= 0`.
+  2. Run outer loop `i = 1..n` (`n` iterations).
+  3. Double `j` (`1, 2, 4, ..., <= n`) for `floor(log2(n)) + 1` inner steps per `i`.
+  4. Multiply `n * (floor(log2(n)) + 1)`.
+- **Time & Space Complexity**: Time $O(n \log n)$, Space $O(1)$.
+
+```mermaid
+flowchart LR
+    C3A["Outer: i = 1..n (Linear n)"] --> C3B["Inner: j = 1, 2, 4, ... <= n (log n)"]
+    C3B --> C3C["Product = O(n log n)"]
+```
+
+---
+
+### Challenge 4: Nested Loop with Multiplication - Basic (`challenge4_MultiplicationBasic`)
+- **Approach**: Both outer and inner loops double their index each step (`i *= 2`, `j *= 2`).
+- **Step-by-Step**:
+  1. Return `0` if `n <= 0`.
+  2. Outer loop runs `floor(log2(n)) + 1` times.
+  3. Inner loop independently runs `floor(log2(n)) + 1` times per outer step.
+  4. Total steps equal `(log2(n) + 1)^2`.
+- **Time & Space Complexity**: Time $O(\log^2 n)$, Space $O(1)$.
+
+```mermaid
+flowchart LR
+    C4A["Outer: i *= 2 (log n steps)"] --> C4B["Inner: j *= 2 (log n steps)"]
+    C4B --> C4C["Total = (log n)^2 = O(log^2 n)"]
+```
+
+---
+
+### Challenge 5: Nested Loop with Multiplication - Intermediate (`challenge5_MultiplicationIntermediate`)
+- **Approach**: Outer loop doubles `i`, and inner loop runs `i` times, producing a convergent geometric series.
+- **Step-by-Step**:
+  1. Return `0` if `n <= 0`.
+  2. Outer `i` takes values `1, 2, 4, ..., 2^k <= n`.
+  3. Inner `j` runs `1..i` times for each `i`.
+  4. Sum `1 + 2 + 4 + ... + 2^k = 2^(k+1) - 1 < 2n`.
+- **Time & Space Complexity**: Time $O(n)$, Space $O(1)$.
+
+```mermaid
+flowchart TD
+    C5A["i = 1 (1 step)"] --> C5B["i = 2 (2 steps)"]
+    C5B --> C5C["i = 4 (4 steps)"]
+    C5C --> C5D["i = 2^k <= n (2^k steps)"]
+    C5D --> C5E["Geometric Sum < 2n -> O(n)"]
+```
+
+---
+
+### Challenge 6: Nested Loop with Multiplication - Advanced (`challenge6_MultiplicationAdvanced`)
+- **Approach**: Outer loop halves `i` (`n, n/2, n/4, ..., 1`), and inner loop runs `i` times.
+- **Step-by-Step**:
+  1. Return `0` if `n <= 0`.
+  2. Outer `i` starts at `n` and divides by `2` until `0`.
+  3. Inner `j` runs `0..i-1` times per outer step.
+  4. Sum `n + n/2 + n/4 + ... + 1 <= 2n`.
+- **Time & Space Complexity**: Time $O(n)$, Space $O(1)$.
+
+```mermaid
+flowchart TD
+    C6A["i = n (n steps)"] --> C6B["i = n/2 (n/2 steps)"]
+    C6B --> C6C["i = n/4 (n/4 steps)"]
+    C6C --> C6D["Inverse Geometric Sum <= 2n -> O(n)"]
+```
+
+---
+
+### Challenge 7: Nested Loop with Multiplication - Pro (`challenge7_MultiplicationPro`)
+- **Approach**: Outer loop squares `i` (`i = i * i`), reaching `n` in `O(log log n)` steps, while inner loop runs `n` times.
+- **Step-by-Step**:
+  1. Return `0` if `n <= 1` (since `i` starts at `2`).
+  2. Outer `i` progresses `2, 4, 16, 256, ..., 2^(2^k) <= n` (`O(log log n)` steps).
+  3. Inner `j` runs `1..n` times for each outer step.
+  4. Total work is `n * (log2(log2(n)) + 1)`.
+- **Time & Space Complexity**: Time $O(n \log \log n)$, Space $O(1)$.
+
+```mermaid
+flowchart LR
+    C7A["Outer: i = 2, 4, 16, 256, ... <= n"] --> C7B["2^(2^k) <= n -> O(log log n) steps"]
+    C7B --> C7C["Inner: j = 1..n (n steps each)"]
+    C7C --> C7D["Total = O(n log log n)"]
+```

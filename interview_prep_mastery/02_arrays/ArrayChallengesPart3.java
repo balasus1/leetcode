@@ -18,13 +18,17 @@ public class ArrayChallengesPart3 {
     /**
      * Invariant: Element x should be placed at index (x - 1).
      *
-     * Complexity:
-     * - Time: O(n) (Each element is swapped at most once into its correct position)
-     * - Space: O(1) in-place
+     * Approach:
+     * - In-place cyclic sort: swap nums[i] to its target index (nums[i] - 1) until index i holds the right value.
+     *
+     * Time Complexity: O(n) (Each element is swapped at most once into its correct position)
+     * Space Complexity: O(1) in-place
      */
     public static void cyclicSort(int[] nums) {
+        // Step 1: Guard against trivial arrays
         if (nums == null || nums.length <= 1) return;
         int i = 0;
+        // Step 2: Swap misplaced elements to their correct index (nums[i] - 1)
         while (i < nums.length) {
             int correctIndex = nums[i] - 1;
             if (nums[i] > 0 && nums[i] <= nums.length && nums[i] != nums[correctIndex]) {
@@ -33,6 +37,7 @@ public class ArrayChallengesPart3 {
                 nums[i] = nums[correctIndex];
                 nums[correctIndex] = temp;
             } else {
+                // Step 3: Advance only when current index has its expected value (or is out of range)
                 i++;
             }
         }
@@ -42,18 +47,23 @@ public class ArrayChallengesPart3 {
     // 2. Maximum Sum Subarray of Size K (Fixed Sliding Window)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1)
+     * Approach:
+     * - Fixed-size sliding window maintaining the running sum of k consecutive elements.
+     *
+     * Time Complexity: O(n)
+     * Space Complexity: O(1)
      */
     public static int findMaxSumSubArrayOfSizeK(int k, int[] arr) {
+        // Step 1: Validate array length and window size
         if (arr == null || arr.length < k || k <= 0) return 0;
         int windowSum = 0;
         int maxSum = Integer.MIN_VALUE;
         int windowStart = 0;
 
+        // Step 2: Expand window by adding arr[windowEnd]
         for (int windowEnd = 0; windowEnd < arr.length; windowEnd++) {
             windowSum += arr[windowEnd];
+            // Step 3: Once window reaches size k, update maxSum and slide windowStart forward
             if (windowEnd >= k - 1) {
                 maxSum = Math.max(maxSum, windowSum);
                 windowSum -= arr[windowStart++];
@@ -66,18 +76,23 @@ public class ArrayChallengesPart3 {
     // 3. Smallest Subarray With a Greater/Equal Sum (Dynamic Sliding Window)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n) (Each element enters and exits window at most once)
-     * - Space: O(1)
+     * Approach:
+     * - Dynamic sliding window: expand right until windowSum >= S, then shrink left as much as possible.
+     *
+     * Time Complexity: O(n) (Each element enters and exits window at most once)
+     * Space Complexity: O(1)
      */
     public static int findMinSubArrayLen(int S, int[] arr) {
+        // Step 1: Guard against null or empty input
         if (arr == null || arr.length == 0) return 0;
         int windowSum = 0;
         int minLength = Integer.MAX_VALUE;
         int windowStart = 0;
 
+        // Step 2: Expand windowEnd and accumulate sum
         for (int windowEnd = 0; windowEnd < arr.length; windowEnd++) {
             windowSum += arr[windowEnd];
+            // Step 3: Shrink windowStart while sum >= S to minimize window length
             while (windowSum >= S) {
                 minLength = Math.min(minLength, windowEnd - windowStart + 1);
                 windowSum -= arr[windowStart++];
@@ -90,17 +105,21 @@ public class ArrayChallengesPart3 {
     // 4. Squaring a Sorted Array (Two Pointers from ends)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(n) for resulting sorted squared array
+     * Approach:
+     * - Opposite-end two pointers comparing squared magnitudes and filling the output array from back to front.
+     *
+     * Time Complexity: O(n)
+     * Space Complexity: O(n) for resulting sorted squared array
      */
     public static int[] makeSquares(int[] arr) {
+        // Step 1: Guard against null or empty input
         if (arr == null || arr.length == 0) return new int[0];
         int n = arr.length;
         int[] squares = new int[n];
         int left = 0, right = n - 1;
         int highestSquareIdx = n - 1;
 
+        // Step 2: Compare squares at both ends and place the larger square at highestSquareIdx
         while (left <= right) {
             int leftSquare = arr[left] * arr[left];
             int rightSquare = arr[right] * arr[right];
@@ -112,6 +131,7 @@ public class ArrayChallengesPart3 {
                 right--;
             }
         }
+        // Step 3: Return sorted squared array
         return squares;
     }
 
@@ -119,15 +139,19 @@ public class ArrayChallengesPart3 {
     // 5. Subsets (Power Set - Cascading / Backtracking)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n * 2^n)
-     * - Space: O(n * 2^n) to store all subsets
+     * Approach:
+     * - Iterative BFS/cascading expansion: start with empty subset, then clone and append each number to all existing subsets.
+     *
+     * Time Complexity: O(n * 2^n)
+     * Space Complexity: O(n * 2^n) to store all subsets
      */
     public static List<List<Integer>> findSubsets(int[] nums) {
+        // Step 1: Seed subsets with the empty set
         List<List<Integer>> subsets = new ArrayList<>();
         subsets.add(new ArrayList<>()); // Start with empty set
         if (nums == null) return subsets;
 
+        // Step 2: For each number, clone existing subsets and append currentNumber
         for (int currentNumber : nums) {
             int n = subsets.size();
             for (int i = 0; i < n; i++) {
@@ -136,6 +160,7 @@ public class ArrayChallengesPart3 {
                 subsets.add(set);
             }
         }
+        // Step 3: Return complete power set
         return subsets;
     }
 
@@ -146,11 +171,14 @@ public class ArrayChallengesPart3 {
      * Invariant: Sort array first. If current is duplicate of previous,
      * only add it to the subsets created in the previous step.
      *
-     * Complexity:
-     * - Time: O(n * 2^n)
-     * - Space: O(n * 2^n)
+     * Approach:
+     * - Sort input so duplicates are adjacent, then restrict subset expansion on duplicates to the newly added slice.
+     *
+     * Time Complexity: O(n * 2^n)
+     * Space Complexity: O(n * 2^n)
      */
     public static List<List<Integer>> findSubsetsWithDuplicates(int[] nums) {
+        // Step 1: Guard against empty input and sort to group duplicates
         List<List<Integer>> subsets = new ArrayList<>();
         if (nums == null || nums.length == 0) return subsets;
         Arrays.sort(nums);
@@ -159,11 +187,12 @@ public class ArrayChallengesPart3 {
         int startIndex = 0, endIndex = 0;
         for (int i = 0; i < nums.length; i++) {
             startIndex = 0;
-            // If current element is same as previous, only add to subsets added in last step
+            // Step 2: If duplicate of previous, start from endIndex + 1 to avoid duplicate subsets
             if (i > 0 && nums[i] == nums[i - 1]) {
                 startIndex = endIndex + 1;
             }
             endIndex = subsets.size() - 1;
+            // Step 3: Clone subsets in [startIndex, endIndex] and append nums[i]
             for (int j = startIndex; j <= endIndex; j++) {
                 List<Integer> set = new ArrayList<>(subsets.get(j));
                 set.add(nums[i]);
@@ -177,17 +206,19 @@ public class ArrayChallengesPart3 {
     // 7. Order-Agnostic Binary Search
     // ------------------------------------------------------------------------
     /**
-     * Autodetects whether array is sorted in ascending or descending order.
+     * Approach:
+     * - Autodetect sort direction (ascending vs descending) by comparing endpoints, then run binary search accordingly.
      *
-     * Complexity:
-     * - Time: O(log n)
-     * - Space: O(1)
+     * Time Complexity: O(log n)
+     * Space Complexity: O(1)
      */
     public static int orderAgnosticBinarySearch(int[] arr, int target) {
+        // Step 1: Guard against empty input and detect sort order
         if (arr == null || arr.length == 0) return -1;
         int start = 0, end = arr.length - 1;
         boolean isAscending = arr[start] <= arr[end];
 
+        // Step 2: Run binary search branching on sort direction
         while (start <= end) {
             int mid = start + (end - start) / 2;
             if (arr[mid] == target) return mid;
@@ -200,6 +231,7 @@ public class ArrayChallengesPart3 {
                 else start = mid + 1;
             }
         }
+        // Step 3: Target not found
         return -1;
     }
 
@@ -207,13 +239,17 @@ public class ArrayChallengesPart3 {
     // 8. Bitonic Array Maximum (Mountain Array Peak)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(log n)
-     * - Space: O(1)
+     * Approach:
+     * - Binary search comparing arr[mid] with arr[mid + 1] to locate the mountain peak where ascending meets descending.
+     *
+     * Time Complexity: O(log n)
+     * Space Complexity: O(1)
      */
     public static int findMaxInBitonicArray(int[] arr) {
+        // Step 1: Guard against null or empty array
         if (arr == null || arr.length == 0) return -1;
         int start = 0, end = arr.length - 1;
+        // Step 2: Narrow [start, end] until both converge on the peak index
         while (start < end) {
             int mid = start + (end - start) / 2;
             if (arr[mid] > arr[mid + 1]) {
@@ -224,6 +260,7 @@ public class ArrayChallengesPart3 {
                 start = mid + 1;
             }
         }
+        // Step 3: Return peak value at arr[start]
         return arr[start];
     }
 

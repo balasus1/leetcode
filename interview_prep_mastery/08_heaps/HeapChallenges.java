@@ -17,6 +17,14 @@ public class HeapChallenges {
     // ------------------------------------------------------------------------
     // 1. Min-Heap Implementation
     // ------------------------------------------------------------------------
+    /**
+     * Array-backed binary Min-Heap where parent <= children.
+     *
+     * Approach: Store complete binary tree in a dynamically resizing array and
+     * restore heap-order via heapifyUp on insert and heapifyDown on poll.
+     * Time Complexity: O(log n) for insert/poll, O(1) for peek
+     * Space Complexity: O(n) for the backing array
+     */
     public static class MinHeap {
         private int[] heap;
         private int size;
@@ -29,11 +37,12 @@ public class HeapChallenges {
         }
 
         public void insert(int val) {
+            // Step 1: Grow backing array if capacity is reached
             if (size == capacity) {
-                // Resize
                 capacity *= 2;
                 heap = Arrays.copyOf(heap, capacity);
             }
+            // Step 2: Append value at the end and sift up to restore min-heap order
             heap[size] = val;
             heapifyUp(size);
             size++;
@@ -41,9 +50,11 @@ public class HeapChallenges {
 
         public int poll() {
             if (size == 0) throw new NoSuchElementException("Heap is empty");
+            // Step 1: Save root minimum and move last element to index 0
             int root = heap[0];
             heap[0] = heap[size - 1];
             size--;
+            // Step 2: Sift down from root to restore min-heap order
             heapifyDown(0);
             return root;
         }
@@ -94,6 +105,14 @@ public class HeapChallenges {
     // ------------------------------------------------------------------------
     // 2. Max-Heap Implementation
     // ------------------------------------------------------------------------
+    /**
+     * Array-backed binary Max-Heap where parent >= children.
+     *
+     * Approach: Store complete binary tree in a dynamically resizing array and
+     * restore heap-order via heapifyUp on insert and heapifyDown on poll.
+     * Time Complexity: O(log n) for insert/poll, O(1) for peek
+     * Space Complexity: O(n) for the backing array
+     */
     public static class MaxHeap {
         private int[] heap;
         private int size;
@@ -106,10 +125,12 @@ public class HeapChallenges {
         }
 
         public void insert(int val) {
+            // Step 1: Grow backing array if capacity is reached
             if (size == capacity) {
                 capacity *= 2;
                 heap = Arrays.copyOf(heap, capacity);
             }
+            // Step 2: Append value at the end and sift up to restore max-heap order
             heap[size] = val;
             heapifyUp(size);
             size++;
@@ -117,9 +138,11 @@ public class HeapChallenges {
 
         public int poll() {
             if (size == 0) throw new NoSuchElementException("Heap is empty");
+            // Step 1: Save root maximum and move last element to index 0
             int root = heap[0];
             heap[0] = heap[size - 1];
             size--;
+            // Step 2: Sift down from root to restore max-heap order
             heapifyDown(0);
             return root;
         }
@@ -167,15 +190,17 @@ public class HeapChallenges {
     // Challenge 1: Convert a Max-Heap to a Min-Heap
     // ------------------------------------------------------------------------
     /**
-     * Bottom-up min-heapify starting from the last non-leaf node (n/2 - 1) down to 0.
+     * Converts an array representing a Max-Heap into a valid Min-Heap in place.
      *
-     * Complexity:
-     * - Time: O(n) in-place
-     * - Space: O(1)
+     * Approach: Run bottom-up min-heapify starting from the last non-leaf node
+     * (n / 2 - 1) down to index 0, ignoring the max-heap ordering completely.
+     * Time Complexity: O(n)
+     * Space Complexity: O(log n) recursion stack for minHeapifyDown (O(1) auxiliary heap)
      */
     public static void convertMaxToMinHeap(int[] maxHeap) {
         if (maxHeap == null || maxHeap.length <= 1) return;
         int n = maxHeap.length;
+        // Step 1: Iterate backwards from last non-leaf node to root and sift each down
         for (int i = (n / 2) - 1; i >= 0; i--) {
             minHeapifyDown(maxHeap, i, n);
         }
@@ -202,18 +227,19 @@ public class HeapChallenges {
     // Challenge 2: Find the K Smallest Elements in an Array
     // ------------------------------------------------------------------------
     /**
-     * Using a Max-Heap of size K:
-     * Keep the smallest K elements seen so far.
+     * Finds the K smallest elements in an unsorted array.
      *
-     * Complexity:
-     * - Time: O(n log k)
-     * - Space: O(k)
+     * Approach: Maintain a Max-Heap of size K; whenever size exceeds K, evict
+     * the largest element so only the K smallest remain.
+     * Time Complexity: O(n log k)
+     * Space Complexity: O(k)
      */
     public static int[] findKSmallest(int[] arr, int k) {
         if (arr == null || k <= 0) return new int[0];
         if (k > arr.length) k = arr.length;
         PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Collections.reverseOrder());
 
+        // Step 1: Stream elements through a bounded Max-Heap of size k
         for (int x : arr) {
             maxHeap.offer(x);
             if (maxHeap.size() > k) {
@@ -221,6 +247,7 @@ public class HeapChallenges {
             }
         }
 
+        // Step 2: Drain heap in reverse so result is in ascending order
         int[] result = new int[k];
         for (int i = k - 1; i >= 0; i--) {
             result[i] = maxHeap.poll();
@@ -232,18 +259,19 @@ public class HeapChallenges {
     // Challenge 3: Find the K Largest Elements in an Array
     // ------------------------------------------------------------------------
     /**
-     * Using a Min-Heap of size K:
-     * Keep the largest K elements seen so far.
+     * Finds the K largest elements in an unsorted array.
      *
-     * Complexity:
-     * - Time: O(n log k)
-     * - Space: O(k)
+     * Approach: Maintain a Min-Heap of size K; whenever size exceeds K, evict
+     * the smallest element so only the K largest remain.
+     * Time Complexity: O(n log k)
+     * Space Complexity: O(k)
      */
     public static int[] findKLargest(int[] arr, int k) {
         if (arr == null || k <= 0) return new int[0];
         if (k > arr.length) k = arr.length;
         PriorityQueue<Integer> minHeap = new PriorityQueue<>();
 
+        // Step 1: Stream elements through a bounded Min-Heap of size k
         for (int x : arr) {
             minHeap.offer(x);
             if (minHeap.size() > k) {
@@ -251,6 +279,7 @@ public class HeapChallenges {
             }
         }
 
+        // Step 2: Drain heap to collect the K largest elements
         int[] result = new int[k];
         for (int i = 0; i < k; i++) {
             result[i] = minHeap.poll();

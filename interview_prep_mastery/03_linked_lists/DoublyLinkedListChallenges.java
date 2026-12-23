@@ -33,8 +33,17 @@ public class DoublyLinkedListChallenges {
             this.size = 0;
         }
 
+        /**
+         * Approach:
+         * - Link newNode before head and update head (and tail if list was empty).
+         *
+         * Time Complexity: O(1)
+         * Space Complexity: O(1)
+         */
         public void insertAtHead(int data) {
+            // Step 1: Allocate new node
             DoublyNode newNode = new DoublyNode(data);
+            // Step 2: Handle empty list vs non-empty list pointer updates
             if (head == null) {
                 head = tail = newNode;
             } else {
@@ -42,11 +51,21 @@ public class DoublyLinkedListChallenges {
                 head.prev = newNode;
                 head = newNode;
             }
+            // Step 3: Increment size
             size++;
         }
 
+        /**
+         * Approach:
+         * - Link newNode after tail and update tail (and head if list was empty).
+         *
+         * Time Complexity: O(1)
+         * Space Complexity: O(1)
+         */
         public void insertAtTail(int data) {
+            // Step 1: Allocate new node
             DoublyNode newNode = new DoublyNode(data);
+            // Step 2: Handle empty list vs non-empty tail attachment
             if (tail == null) {
                 head = tail = newNode;
             } else {
@@ -54,10 +73,19 @@ public class DoublyLinkedListChallenges {
                 newNode.prev = tail;
                 tail = newNode;
             }
+            // Step 3: Increment size
             size++;
         }
 
+        /**
+         * Approach:
+         * - Find first node matching data, then relink its prev and next neighbors (handling head/tail edges).
+         *
+         * Time Complexity: O(n)
+         * Space Complexity: O(1)
+         */
         public boolean deleteByValue(int data) {
+            // Step 1: Guard against empty list and search for target node
             if (head == null) return false;
             DoublyNode curr = head;
             while (curr != null && curr.data != data) {
@@ -65,6 +93,7 @@ public class DoublyLinkedListChallenges {
             }
             if (curr == null) return false; // Not found
 
+            // Step 2: Unlink curr from head, tail, or middle
             if (curr == head) {
                 head = head.next;
                 if (head != null) head.prev = null;
@@ -77,6 +106,7 @@ public class DoublyLinkedListChallenges {
                 curr.prev.next = curr.next;
                 curr.next.prev = curr.prev;
             }
+            // Step 3: Decrement size and confirm deletion
             size--;
             return true;
         }
@@ -87,14 +117,18 @@ public class DoublyLinkedListChallenges {
          * - Can we leverage the tail pointer to avoid O(n) extra space?
          * - Yes! Two pointers moving towards the center (head moves forward, tail moves backward).
          *
-         * Complexity:
-         * - Time: O(n)
-         * - Space: O(1) in-place auxiliary
+         * Approach:
+         * - Opposite-end two-pointer traversal comparing head-to-center and tail-to-center nodes.
+         *
+         * Time Complexity: O(n)
+         * Space Complexity: O(1) in-place auxiliary
          */
         public boolean isPalindrome() {
+            // Step 1: Empty or single-node list is trivially a palindrome
             if (head == null || head == tail) return true;
             DoublyNode left = head;
             DoublyNode right = tail;
+            // Step 2: Advance left forward and right backward until they meet or cross
             while (left != null && right != null && left != right && left.prev != right) {
                 if (left.data != right.data) {
                     return false;
@@ -102,6 +136,7 @@ public class DoublyLinkedListChallenges {
                 left = left.next;
                 right = right.prev;
             }
+            // Step 3: All mirrored pairs matched
             return true;
         }
 

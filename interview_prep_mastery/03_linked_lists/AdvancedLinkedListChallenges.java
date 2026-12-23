@@ -26,22 +26,25 @@ public class AdvancedLinkedListChallenges {
     // 1. Intersection Point of Two Lists
     // ------------------------------------------------------------------------
     /**
-     * Two-Pointer length alignment:
-     * When ptrA reaches end, switch to headB; when ptrB reaches end, switch to headA.
-     * They meet at intersection node or both become null in at most (L1 + L2) steps.
+     * Approach:
+     * - Two-Pointer length alignment:
+     *   When ptrA reaches end, switch to headB; when ptrB reaches end, switch to headA.
+     *   They meet at intersection node or both become null in at most (L1 + L2) steps.
      *
-     * Complexity:
-     * - Time: O(m + n)
-     * - Space: O(1)
+     * Time Complexity: O(m + n)
+     * Space Complexity: O(1)
      */
     public static ListNode getIntersectionNode(ListNode headA, ListNode headB) {
+        // Step 1: Guard against null lists and initialize both pointers
         if (headA == null || headB == null) return null;
         ListNode pA = headA;
         ListNode pB = headB;
+        // Step 2: Traverse both lists, redirecting each pointer to the other head upon hitting null
         while (pA != pB) {
             pA = (pA == null) ? headB : pA.next;
             pB = (pB == null) ? headA : pB.next;
         }
+        // Step 3: Return intersection node (or null if disjoint)
         return pA;
     }
 
@@ -49,12 +52,16 @@ public class AdvancedLinkedListChallenges {
     // 2. Rotate a Linked List by K Places
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1)
+     * Approach:
+     * - Compute list length, form a temporary cycle, advance (length - k % length) steps, and break the cycle.
+     *
+     * Time Complexity: O(n)
+     * Space Complexity: O(1)
      */
     public static ListNode rotateRight(ListNode head, int k) {
+        // Step 1: Guard against trivial lists or zero rotation
         if (head == null || head.next == null || k <= 0) return head;
+        // Step 2: Find length and tail node
         int length = 1;
         ListNode tail = head;
         while (tail.next != null) {
@@ -64,7 +71,7 @@ public class AdvancedLinkedListChallenges {
         k = k % length;
         if (k == 0) return head;
 
-        // Make circular temporarily
+        // Step 3: Link tail to head, walk to newTail at (length - k), and break the ring
         tail.next = head;
         int stepsToNewTail = length - k;
         ListNode newTail = head;
@@ -80,11 +87,11 @@ public class AdvancedLinkedListChallenges {
     // 3. Reverse Alternative K Nodes in a Singly Linked List
     // ------------------------------------------------------------------------
     /**
-     * Reverses k nodes, skips next k nodes, recursively or iteratively.
+     * Approach:
+     * - Reverse k nodes, link the reversed tail to the next segment, skip k nodes, and recurse on the remainder.
      *
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1)
+     * Time Complexity: O(n)
+     * Space Complexity: O(n / k) recursion stack (O(1) iterative space per call)
      */
     public static ListNode reverseAlternateKNodes(ListNode head, int k) {
         if (head == null || k <= 1) return head;
@@ -93,7 +100,7 @@ public class AdvancedLinkedListChallenges {
         ListNode next = null;
         int count = 0;
 
-        // Reverse first k nodes
+        // Step 1: Reverse first k nodes
         while (curr != null && count < k) {
             next = curr.next;
             curr.next = prev;
@@ -102,19 +109,19 @@ public class AdvancedLinkedListChallenges {
             count++;
         }
 
-        // Now head is the tail of reversed sub-list
+        // Step 2: Connect original head (now tail of reversed block) to the unreversed segment
         if (head != null) {
             head.next = curr;
         }
 
-        // Skip next k nodes
+        // Step 3: Skip the next k nodes without reversing
         count = 0;
         while (curr != null && count < k - 1) {
             curr = curr.next;
             count++;
         }
 
-        // Recursively call for remaining list
+        // Step 4: Recursively process the remaining list
         if (curr != null) {
             curr.next = reverseAlternateKNodes(curr.next, k);
         }
@@ -126,17 +133,19 @@ public class AdvancedLinkedListChallenges {
     // 4. Add Two Integers Represented by Linked Lists
     // ------------------------------------------------------------------------
     /**
-     * Digits stored in reverse order (e.g. 2 -> 4 -> 3 represents 342).
+     * Approach:
+     * - Elementary digit-by-digit addition with carry over reverse-ordered linked lists (e.g. 2 -> 4 -> 3 = 342).
      *
-     * Complexity:
-     * - Time: O(max(N, M))
-     * - Space: O(max(N, M)) for resulting list
+     * Time Complexity: O(max(N, M))
+     * Space Complexity: O(max(N, M)) for resulting list
      */
     public static ListNode addTwoNumbers(ListNode l1, ListNode l2) {
+        // Step 1: Initialize dummy head and carry
         ListNode dummy = new ListNode(0);
         ListNode curr = dummy;
         int carry = 0;
 
+        // Step 2: Sum available digits and carry until both lists and carry are exhausted
         while (l1 != null || l2 != null || carry != 0) {
             int sum = carry;
             if (l1 != null) {
@@ -147,6 +156,7 @@ public class AdvancedLinkedListChallenges {
                 sum += l2.val;
                 l2 = l2.next;
             }
+            // Step 3: Emit digit (sum % 10) and propagate carry (sum / 10)
             carry = sum / 10;
             curr.next = new ListNode(sum % 10);
             curr = curr.next;
@@ -158,11 +168,14 @@ public class AdvancedLinkedListChallenges {
     // 5. Reverse a Sub-list (from position left to right, 1-indexed)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1)
+     * Approach:
+     * - Dummy head + front-insertion reversal of nodes from position left to right (1-indexed).
+     *
+     * Time Complexity: O(n)
+     * Space Complexity: O(1)
      */
     public static ListNode reverseBetween(ListNode head, int left, int right) {
+        // Step 1: Guard against trivial range and position prev just before left
         if (head == null || left >= right) return head;
         ListNode dummy = new ListNode(0);
         dummy.next = head;
@@ -172,6 +185,7 @@ public class AdvancedLinkedListChallenges {
             prev = prev.next;
         }
 
+        // Step 2: Repeatedly extract curr.next and insert it right after prev
         ListNode curr = prev.next;
         for (int i = 0; i < right - left; i++) {
             ListNode next = curr.next;
@@ -179,6 +193,7 @@ public class AdvancedLinkedListChallenges {
             next.next = prev.next;
             prev.next = next;
         }
+        // Step 3: Return updated head
         return dummy.next;
     }
 
@@ -186,9 +201,11 @@ public class AdvancedLinkedListChallenges {
     // 6. Reverse Every K-element Sub-list (K-Group Reversal)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1)
+     * Approach:
+     * - Dummy head + iterative k-group lookahead: verify k nodes exist, reverse the group in-place, and stitch boundaries.
+     *
+     * Time Complexity: O(n)
+     * Space Complexity: O(1)
      */
     public static ListNode reverseKGroup(ListNode head, int k) {
         if (head == null || k <= 1) return head;
@@ -197,11 +214,12 @@ public class AdvancedLinkedListChallenges {
         ListNode groupPrev = dummy;
 
         while (true) {
+            // Step 1: Look ahead k nodes; stop if fewer than k remain
             ListNode kth = getKthNode(groupPrev, k);
             if (kth == null) break;
             ListNode groupNext = kth.next;
 
-            // Reverse group
+            // Step 2: Reverse the k nodes in [groupPrev.next, kth]
             ListNode prev = groupNext;
             ListNode curr = groupPrev.next;
             while (curr != groupNext) {
@@ -211,6 +229,7 @@ public class AdvancedLinkedListChallenges {
                 curr = tmp;
             }
 
+            // Step 3: Connect groupPrev to kth and advance groupPrev to the new group tail
             ListNode tmp = groupPrev.next;
             groupPrev.next = kth;
             groupPrev = tmp;
@@ -230,20 +249,24 @@ public class AdvancedLinkedListChallenges {
     // 7. Merge K Sorted Lists
     // ------------------------------------------------------------------------
     /**
-     * Min-Heap approach:
-     * Time: O(N log K) where N is total nodes and K is number of lists.
-     * Space: O(K) for priority queue.
+     * Approach:
+     * - Min-Heap (PriorityQueue) k-way merge: seed with the head of each non-empty list and repeatedly pop the smallest node.
+     *
+     * Time Complexity: O(N log K) where N is total nodes and K is number of lists.
+     * Space Complexity: O(K) for priority queue.
      */
     public static ListNode mergeKLists(ListNode[] lists) {
         if (lists == null || lists.length == 0) return null;
         PriorityQueue<ListNode> minHeap = new PriorityQueue<>(Comparator.comparingInt(a -> a.val));
 
+        // Step 1: Seed minHeap with the head of each non-empty list
         for (ListNode node : lists) {
             if (node != null) {
                 minHeap.offer(node);
             }
         }
 
+        // Step 2: Pop smallest node, append to merged list, and push its successor
         ListNode dummy = new ListNode(0);
         ListNode curr = dummy;
         while (!minHeap.isEmpty()) {
@@ -254,6 +277,7 @@ public class AdvancedLinkedListChallenges {
                 minHeap.offer(smallest.next);
             }
         }
+        // Step 3: Return merged head
         return dummy.next;
     }
 
@@ -273,19 +297,24 @@ public class AdvancedLinkedListChallenges {
     }
 
     /**
-     * Time: O(K log M) where M is number of sorted lists
-     * Space: O(M) for min-heap
+     * Approach:
+     * - Min-Heap storing (val, listIndex, elementIndex) across M sorted lists, popping k times.
+     *
+     * Time Complexity: O(K log M) where M is number of sorted lists
+     * Space Complexity: O(M) for min-heap
      */
     public static int findKthSmallestInMSortedLists(List<List<Integer>> lists, int k) {
         if (lists == null || lists.isEmpty() || k <= 0) return -1;
         PriorityQueue<NodeElement> minHeap = new PriorityQueue<>(Comparator.comparingInt(a -> a.val));
 
+        // Step 1: Push the first element of each non-empty list into minHeap
         for (int i = 0; i < lists.size(); i++) {
             if (lists.get(i) != null && !lists.get(i).isEmpty()) {
                 minHeap.offer(new NodeElement(lists.get(i).get(0), i, 0));
             }
         }
 
+        // Step 2: Pop smallest element k times, pushing the next element from its source list
         int count = 0;
         int result = -1;
         while (!minHeap.isEmpty()) {
@@ -302,6 +331,7 @@ public class AdvancedLinkedListChallenges {
                 ));
             }
         }
+        // Step 3: Return last popped element if k exceeds total elements
         return result;
     }
 

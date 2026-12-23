@@ -20,19 +20,24 @@ public class ArrayChallengesPart2 {
      * - Is the array sorted in ascending order? (Yes)
      * - Does mid calculation prevent overflow? (Use mid = low + (high - low) / 2)
      *
-     * Complexity:
-     * - Time: O(log n)
-     * - Space: O(1) iterative
+     * Approach:
+     * - Standard iterative binary search halving the search space each step.
+     *
+     * Time Complexity: O(log n)
+     * Space Complexity: O(1) iterative
      */
     public static int binarySearch(int[] arr, int target) {
+        // Step 1: Guard against null or empty array
         if (arr == null || arr.length == 0) return -1;
         int low = 0, high = arr.length - 1;
+        // Step 2: Halve search interval [low, high] until target is found or interval empties
         while (low <= high) {
             int mid = low + (high - low) / 2;
             if (arr[mid] == target) return mid;
             else if (arr[mid] < target) low = mid + 1;
             else high = mid - 1;
         }
+        // Step 3: Target not present
         return -1;
     }
 
@@ -42,13 +47,15 @@ public class ArrayChallengesPart2 {
     /**
      * Probing Questions / Assumptions:
      * - What if window size k > array length? (k is capped at array length)
-     * - Approach: Monotonic decreasing Deque storing indices.
      *
-     * Complexity:
-     * - Time: O(n) (Each element is pushed and popped at most once)
-     * - Space: O(k) for Deque
+     * Approach:
+     * - Monotonic decreasing Deque storing indices so the front always holds the current window's maximum.
+     *
+     * Time Complexity: O(n) (Each element is pushed and popped at most once)
+     * Space Complexity: O(k) for Deque
      */
     public static int[] maxSlidingWindow(int[] nums, int k) {
+        // Step 1: Validate inputs and cap k to array length
         if (nums == null || nums.length == 0 || k <= 0) return new int[0];
         int n = nums.length;
         if (k > n) k = n;
@@ -56,17 +63,17 @@ public class ArrayChallengesPart2 {
         Deque<Integer> deque = new ArrayDeque<>();
 
         for (int i = 0; i < n; i++) {
-            // Remove elements outside current window [i - k + 1, i]
+            // Step 2: Evict indices outside current window [i - k + 1, i] from front
             while (!deque.isEmpty() && deque.peekFirst() < i - k + 1) {
                 deque.pollFirst();
             }
-            // Remove elements smaller than current element nums[i] from tail
+            // Step 3: Maintain decreasing order by popping smaller elements from back
             while (!deque.isEmpty() && nums[deque.peekLast()] < nums[i]) {
                 deque.pollLast();
             }
             deque.offerLast(i);
 
-            // Window valid once i >= k - 1
+            // Step 4: Record window maximum once first full window is formed (i >= k - 1)
             if (i >= k - 1) {
                 result[i - k + 1] = nums[deque.peekFirst()];
             }
@@ -78,20 +85,21 @@ public class ArrayChallengesPart2 {
     // 3. Search in a Rotated Sorted Array
     // ------------------------------------------------------------------------
     /**
-     * Key Invariant: At least one half of the rotated array is always strictly sorted.
+     * Approach:
+     * - Modified binary search exploiting the invariant that at least one half around mid is strictly sorted.
      *
-     * Complexity:
-     * - Time: O(log n)
-     * - Space: O(1)
+     * Time Complexity: O(log n)
+     * Space Complexity: O(1)
      */
     public static int searchRotatedArray(int[] arr, int target) {
+        // Step 1: Guard against null or empty array
         if (arr == null || arr.length == 0) return -1;
         int low = 0, high = arr.length - 1;
         while (low <= high) {
             int mid = low + (high - low) / 2;
             if (arr[mid] == target) return mid;
 
-            // Check if left half is sorted
+            // Step 2: Determine which half is sorted and narrow the search range
             if (arr[low] <= arr[mid]) {
                 if (target >= arr[low] && target < arr[mid]) {
                     high = mid - 1;
@@ -106,6 +114,7 @@ public class ArrayChallengesPart2 {
                 }
             }
         }
+        // Step 3: Target not found
         return -1;
     }
 
@@ -113,19 +122,22 @@ public class ArrayChallengesPart2 {
     // 4. Find the Smallest Common Number in 3 Sorted Arrays
     // ------------------------------------------------------------------------
     /**
-     * 3-Pointer technique: Increment the pointer with the smallest current value.
+     * Approach:
+     * - 3-Pointer technique: advance whichever pointer(s) currently hold the smallest value among the three arrays.
      *
-     * Complexity:
-     * - Time: O(n1 + n2 + n3)
-     * - Space: O(1)
+     * Time Complexity: O(n1 + n2 + n3)
+     * Space Complexity: O(1)
      */
     public static int findSmallestCommonNumber(int[] a, int[] b, int[] c) {
+        // Step 1: Validate non-null arrays and initialize three pointers
         if (a == null || b == null || c == null) return -1;
         int i = 0, j = 0, k = 0;
+        // Step 2: Advance pointers until a common element is found or any array is exhausted
         while (i < a.length && j < b.length && k < c.length) {
             if (a[i] == b[j] && b[j] == c[k]) {
                 return a[i];
             }
+            // Step 3: Increment pointer(s) pointing to the minimum of the three values
             int minVal = Math.min(a[i], Math.min(b[j], c[k]));
             if (a[i] == minVal) i++;
             if (b[j] == minVal) j++;
@@ -138,16 +150,18 @@ public class ArrayChallengesPart2 {
     // 5. Find Low/High Index of an Element in a Sorted Array
     // ------------------------------------------------------------------------
     /**
-     * Binary Search finding first occurrence (low index) and last occurrence (high index).
+     * Approach:
+     * - Lower-bound binary search: when arr[mid] == target, record mid and continue searching left.
      *
-     * Complexity:
-     * - Time: O(log n)
-     * - Space: O(1)
+     * Time Complexity: O(log n)
+     * Space Complexity: O(1)
      */
     public static int findLowIndex(int[] arr, int target) {
+        // Step 1: Guard against null or empty array
         if (arr == null || arr.length == 0) return -1;
         int low = 0, high = arr.length - 1;
         int result = -1;
+        // Step 2: Bias search leftward whenever arr[mid] >= target
         while (low <= high) {
             int mid = low + (high - low) / 2;
             if (arr[mid] >= target) {
@@ -157,13 +171,23 @@ public class ArrayChallengesPart2 {
                 low = mid + 1;
             }
         }
+        // Step 3: Return earliest index found (or -1)
         return result;
     }
 
+    /**
+     * Approach:
+     * - Upper-bound binary search: when arr[mid] == target, record mid and continue searching right.
+     *
+     * Time Complexity: O(log n)
+     * Space Complexity: O(1)
+     */
     public static int findHighIndex(int[] arr, int target) {
+        // Step 1: Guard against null or empty array
         if (arr == null || arr.length == 0) return -1;
         int low = 0, high = arr.length - 1;
         int result = -1;
+        // Step 2: Bias search rightward whenever arr[mid] <= target
         while (low <= high) {
             int mid = low + (high - low) / 2;
             if (arr[mid] <= target) {
@@ -173,6 +197,7 @@ public class ArrayChallengesPart2 {
                 high = mid - 1;
             }
         }
+        // Step 3: Return latest index found (or -1)
         return result;
     }
 
@@ -180,20 +205,23 @@ public class ArrayChallengesPart2 {
     // 6. Move All Zeros to the Beginning of the Array
     // ------------------------------------------------------------------------
     /**
-     * Backward scan two-pointer: Read from right to left.
+     * Approach:
+     * - Backward two-pointer compaction: copy non-zero elements from right to left, then fill leading slots with zeros.
      *
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1) in-place
+     * Time Complexity: O(n)
+     * Space Complexity: O(1) in-place
      */
     public static void moveZerosToBeginning(int[] arr) {
+        // Step 1: Guard against trivial arrays
         if (arr == null || arr.length <= 1) return;
         int writeIdx = arr.length - 1;
+        // Step 2: Copy non-zero elements backward while preserving relative order
         for (int readIdx = arr.length - 1; readIdx >= 0; readIdx--) {
             if (arr[readIdx] != 0) {
                 arr[writeIdx--] = arr[readIdx];
             }
         }
+        // Step 3: Fill remaining prefix positions with zeros
         while (writeIdx >= 0) {
             arr[writeIdx--] = 0;
         }
@@ -203,20 +231,23 @@ public class ArrayChallengesPart2 {
     // 7. Stock Buy Sell to Maximize Profit (Single Transaction)
     // ------------------------------------------------------------------------
     /**
-     * Valley-Peak approach: Track minPrice and maxProfit in single scan.
+     * Approach:
+     * - Valley-Peak greedy scan: track the lowest price seen so far and update maxProfit at each day.
      *
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1)
+     * Time Complexity: O(n)
+     * Space Complexity: O(1)
      */
     public static int maxStockProfit(int[] prices) {
+        // Step 1: Guard against fewer than 2 prices
         if (prices == null || prices.length < 2) return 0;
         int minPrice = prices[0];
         int maxProfit = 0;
+        // Step 2: Update maxProfit if selling today beats best profit, then update minPrice
         for (int i = 1; i < prices.length; i++) {
             maxProfit = Math.max(maxProfit, prices[i] - minPrice);
             minPrice = Math.min(minPrice, prices[i]);
         }
+        // Step 3: Return best single-transaction profit
         return maxProfit;
     }
 
@@ -243,16 +274,21 @@ public class ArrayChallengesPart2 {
     }
 
     /**
-     * Complexity:
-     * - Time: O(n log n) sorting
-     * - Space: O(n) for merged list
+     * Approach:
+     * - Sort intervals by start time, then linearly merge any interval whose start <= current.end.
+     *
+     * Time Complexity: O(n log n) sorting
+     * Space Complexity: O(n) for merged list
      */
     public static List<Interval> mergeIntervals(List<Interval> intervals) {
+        // Step 1: Guard against null or single-interval input
         if (intervals == null || intervals.size() <= 1) return intervals;
+        // Step 2: Sort intervals by start coordinate
         intervals.sort(Comparator.comparingInt(a -> a.start));
         List<Interval> merged = new ArrayList<>();
         Interval current = intervals.get(0);
 
+        // Step 3: Merge overlapping intervals or commit disjoint ones
         for (int i = 1; i < intervals.size(); i++) {
             Interval next = intervals.get(i);
             if (next.start <= current.end) {
@@ -271,13 +307,18 @@ public class ArrayChallengesPart2 {
     // 9. QuickSort Algorithm (In-place Lomuto Partitioning)
     // ------------------------------------------------------------------------
     /**
-     * Complexity:
-     * - Time: O(n log n) average, O(n^2) worst case
-     * - Space: O(log n) call stack
+     * Approach:
+     * - Divide-and-conquer QuickSort using in-place Lomuto partitioning around arr[high].
+     *
+     * Time Complexity: O(n log n) average, O(n^2) worst case
+     * Space Complexity: O(log n) call stack
      */
     public static void quickSort(int[] arr, int low, int high) {
+        // Step 1: Base case when subarray has <= 1 element
         if (low < high) {
+            // Step 2: Partition around pivot and obtain its final sorted index
             int pIndex = partition(arr, low, high);
+            // Step 3: Recursively sort left and right partitions
             quickSort(arr, low, pIndex - 1);
             quickSort(arr, pIndex + 1, high);
         }

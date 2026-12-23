@@ -18,18 +18,24 @@ public class ComplexityChallenges {
      * - What if n <= 0? (Assumption: Loop does not execute, 0 iterations)
      * - Does inner loop bound depend on i? (No, independent: runs n times for every i)
      *
-     * Complexity:
-     * - Time: O(n^2) -> Sum(i=0 to n-1 of n) = n * n = n^2 operations
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Two independent nested loops, each advancing linearly by +1 from 0 to n - 1.
+     *
+     * Time Complexity: O(n^2) -> Sum(i=0 to n-1 of n) = n * n = n^2 operations
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge1_NestedAddition(int n) {
+        // Step 1: Guard against non-positive input where no iterations occur
         if (n <= 0) return 0;
         long stepCount = 0;
+        // Step 2: Run outer loop n times
         for (int i = 0; i < n; i++) {
+            // Step 3: For each outer iteration, run inner loop n times independently
             for (int j = 0; j < n; j++) {
                 stepCount++;
             }
         }
+        // Step 4: Return total O(1) step count (n^2)
         return stepCount;
     }
 
@@ -41,18 +47,24 @@ public class ComplexityChallenges {
      * - Notice j starts at i: How does this change the sum?
      *   When i=0, j runs n times. When i=n-1, j runs 1 time.
      *
-     * Complexity:
-     * - Time: O(n^2) -> n + (n-1) + ... + 1 = n(n+1)/2 = n^2/2 + n/2 = O(n^2)
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Triangular nested loops where the inner loop's starting index depends on the outer index i.
+     *
+     * Time Complexity: O(n^2) -> n + (n-1) + ... + 1 = n(n+1)/2 = n^2/2 + n/2 = O(n^2)
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge2_NestedSubtraction(int n) {
+        // Step 1: Guard against non-positive input
         if (n <= 0) return 0;
         long stepCount = 0;
+        // Step 2: Advance outer index i from 0 to n - 1
         for (int i = 0; i < n; i++) {
+            // Step 3: Run inner loop from j = i to n - 1 (n - i iterations)
             for (int j = i; j < n; j++) {
                 stepCount++;
             }
         }
+        // Step 4: Return triangular sum n(n + 1) / 2
         return stepCount;
     }
 
@@ -64,18 +76,24 @@ public class ComplexityChallenges {
      * - j multiplies by 2: How many times can you double j before exceeding n?
      *   2^k <= n ==> k = floor(log2(n)) + 1 iterations per outer loop.
      *
-     * Complexity:
-     * - Time: O(n log n) -> n * (log2(n) + 1)
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Linear outer loop paired with a multiplicative (doubling) inner loop.
+     *
+     * Time Complexity: O(n log n) -> n * (log2(n) + 1)
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge3_NestedMultiplication(int n) {
+        // Step 1: Guard against non-positive input
         if (n <= 0) return 0;
         long stepCount = 0;
+        // Step 2: Run outer loop linearly n times (i = 1..n)
         for (int i = 1; i <= n; i++) {
+            // Step 3: Double j each step (1, 2, 4, ..., <= n) for O(log n) inner iterations
             for (int j = 1; j <= n; j *= 2) {
                 stepCount++;
             }
         }
+        // Step 4: Return n * (floor(log2(n)) + 1)
         return stepCount;
     }
 
@@ -87,18 +105,24 @@ public class ComplexityChallenges {
      * - Both loops double each step:
      *   Outer: log2(n) steps, Inner: log2(n) steps
      *
-     * Complexity:
-     * - Time: O(log^2 n) = O((log n)^2)
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Two independent multiplicative (doubling) loops, each running O(log n) times.
+     *
+     * Time Complexity: O(log^2 n) = O((log n)^2)
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge4_MultiplicationBasic(int n) {
+        // Step 1: Guard against non-positive input
         if (n <= 0) return 0;
         long stepCount = 0;
+        // Step 2: Double outer index i (log2(n) + 1 iterations)
         for (int i = 1; i <= n; i *= 2) {
+            // Step 3: Double inner index j (log2(n) + 1 iterations per outer step)
             for (int j = 1; j <= n; j *= 2) {
                 stepCount++;
             }
         }
+        // Step 4: Return product of both logarithmic bounds
         return stepCount;
     }
 
@@ -111,18 +135,24 @@ public class ComplexityChallenges {
      * - Is this O(n log n)?
      *   NO! Sum = 1 + 2 + 4 + 8 + ... + 2^k = 2^(k+1) - 1 < 2n = O(n).
      *
-     * Complexity:
-     * - Time: O(n) (Geometric series convergence!)
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Geometric-series nested loop where outer index doubles and inner loop runs i times.
+     *
+     * Time Complexity: O(n) (Geometric series convergence!)
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge5_MultiplicationIntermediate(int n) {
+        // Step 1: Guard against non-positive input
         if (n <= 0) return 0;
         long stepCount = 0;
+        // Step 2: Double outer index i through powers of 2 up to n
         for (int i = 1; i <= n; i *= 2) {
+            // Step 3: Run inner loop i times so total work forms geometric sum 1 + 2 + ... + 2^k
             for (int j = 1; j <= i; j++) {
                 stepCount++;
             }
         }
+        // Step 4: Return geometric sum (< 2n)
         return stepCount;
     }
 
@@ -134,18 +164,24 @@ public class ComplexityChallenges {
      * - Outer loop divides by 2 (i = n, n/2, n/4, ... 1), inner loop runs i times.
      * - Sum = n + n/2 + n/4 + ... + 1 = n * (1 + 1/2 + 1/4 + ...) <= 2n
      *
-     * Complexity:
-     * - Time: O(n)
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Halving outer loop paired with a linear inner loop bounded by i.
+     *
+     * Time Complexity: O(n)
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge6_MultiplicationAdvanced(int n) {
+        // Step 1: Guard against non-positive input
         if (n <= 0) return 0;
         long stepCount = 0;
+        // Step 2: Halve outer index i from n down to 1
         for (int i = n; i > 0; i /= 2) {
+            // Step 3: Run inner loop i times, summing n + n/2 + n/4 + ... <= 2n
             for (int j = 0; j < i; j++) {
                 stepCount++;
             }
         }
+        // Step 4: Return total step count
         return stepCount;
     }
 
@@ -158,18 +194,24 @@ public class ComplexityChallenges {
      *   Number of outer iterations = log2(log2(n)) + 1
      * - Inner loop runs n times.
      *
-     * Complexity:
-     * - Time: O(n log log n)
-     * - Space: O(1) auxiliary
+     * Approach:
+     * - Super-exponential outer loop (squaring i each step) with a linear inner loop.
+     *
+     * Time Complexity: O(n log log n)
+     * Space Complexity: O(1) auxiliary
      */
     public static long challenge7_MultiplicationPro(int n) {
+        // Step 1: Guard against n <= 1 since i starts at 2
         if (n <= 1) return 0;
         long stepCount = 0;
+        // Step 2: Square i each iteration (2, 4, 16, ...) for O(log log n) outer steps
         for (long i = 2; i <= n; i = i * i) {
+            // Step 3: Run inner loop n times per outer step
             for (int j = 1; j <= n; j++) {
                 stepCount++;
             }
         }
+        // Step 4: Return total step count
         return stepCount;
     }
 
