@@ -3,6 +3,10 @@
 This directory contains comprehensive, master interview preparation guides tailored specifically for **Balasubramanian Shanmugham** (16+ years IT, 8+ years as Technical Architect) targeting premier **AI Architect, Solutions Architect, and Engineering Leadership** positions.
 
 ## Primary Master Guides
+0b. 🚘 🏗️ **[`ford_senior_ba_solution_architect_master_qa.md`](./ford_senior_ba_solution_architect_master_qa.md)**: **Ford Motor Company — Senior Business Analyst & Solution Architect: 40 Master Q&As**
+   - **2+ Min Centralized Job Scheduler Intro + Flagship Mapping:** Full 2+ min executive intro covering Centralized Job Scheduler (`1.2M runs/day`, `680ms→210ms`, `99.99%`), Train Ticketing (`1M/day`), Morgan Stanley CRM (`7,000/s`), getConsenso, and GenAI Copilot (`MTTR 47m→12m`).
+   - **Automotive & Ford JD Coverage:** Connected Vehicle Uptime, Fleet Service, Repair Orders (RO State Machine), Legacy DMS Anti-Corruption Layer, CRC 360, Omnichannel Retail, MuleSoft 3-Tier APIs, GCP Architecture (Cloud Run/GKE, Pub/Sub, Cloud SQL/Spanner, BigQuery, Apigee), Java/Spring Boot (`ProblemDetail`, `@Transactional`, `@Version`, Virtual Threads), Distributed Exceptions/Outbox/Saga/DLQ, OAuth2+RLS, OTel, and Agentic AI HITL.
+
 0a. 🔐 📐 **[`security_oauth_okta_owasp_back_of_envelope_master.md`](./security_oauth_okta_owasp_back_of_envelope_master.md)**: **Security, Okta OAuth2/OIDC/SAML, AuthN vs AuthZ, AppSec/CloudSec Tooling, OWASP Top 10 & Back-of-the-Envelope Playbook**
    - **Okta & Login Deep Dive:** End-to-end OIDC Auth Code + PKCE + BFF `sequenceDiagram`, OAuth2 vs OIDC vs SAML comparison, AuthN vs AuthZ enforcement layers (Gateway + Cedar/OPA + Postgres RLS), JWT claim anatomy, Silent Refresh mutex, Step-Up MFA (`acr_values`), and RFC 8693 On-Behalf-Of (OBO).
    - **Real-World Security Tooling & OWASP:** Complete Shift-Left to Runtime toolchain (Gitleaks, Semgrep, SonarQube, Trivy/Snyk, CycloneDX SBOM, Cosign, Kyverno, OWASP ZAP, Vault/AWS Secrets Manager, CloudHSM PKCS#11, AWS WAF/Shield, GuardDuty, MCP SHA-256 Pinning) + OWASP Top 10 & API Top 10 defenses.
