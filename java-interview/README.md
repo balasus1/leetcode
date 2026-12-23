@@ -10,6 +10,9 @@ This repository contains battle-tested, high-impact answers, 60-second verbal sc
 >
 > 🔥 **Recent Tough Interview Recovery Pack (Module 22)**:  
 > 👉 [**22. Object Lifecycle, Latest Java & GC (IBM ClassLoader), 500K/sec Trading SLA, L1/L2 Cache, Safe Rollouts, Multi-Threading, `volatile`/`transient`, OOM, JProfiler/Thread Dumps & `EXPLAIN ANALYZE`**](./22_failed_interview_recovery_core_java_high_throughput_cache/README.md) — Layman explanations, 1–2 min scripts, Mermaid diagrams & `javac 27`-verified runnable code.
+>
+> 🎙️ **PrimeJava Interview Experience (36 Q&As)**:  
+> 👉 [**PrimeJava 36 Master Questions (1–2 Min Scripts + Talking Points + Virtual Threads vs CompletableFuture + Spring Boot/AWS/JPA)**](./primejava_36_interview_experience_master_qa.md) — Complete interview-ready answers, code snippets, and diagrams.
 
 ---
 
