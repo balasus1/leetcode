@@ -13,6 +13,9 @@ This repository contains battle-tested, high-impact answers, 60-second verbal sc
 >
 > 🎙️ **PrimeJava Interview Experience (36 Q&As)**:  
 > 👉 [**PrimeJava 36 Master Questions (1–2 Min Scripts + Talking Points + Virtual Threads vs CompletableFuture + Spring Boot/AWS/JPA)**](./primejava_36_interview_experience_master_qa.md) — Complete interview-ready answers, code snippets, and diagrams.
+>
+> 🏛️ **All 23 Java Patterns, Microservices, Interview SQL & Spring Boot/Auth/Batch/JPA**:  
+> 👉 [**Enterprise Patterns, Interview SQL & Spring Ecosystem Master Guide**](./enterprise_patterns_sql_spring_auth_batch_jpa_master.md) — All 23 GoF patterns + decision matrix, Microservices patterns, 14 SQL interview queries (joins to window functions + tuning), Spring Boot/Security/Batch/JPA.
 
 ---
 
