@@ -77,6 +77,14 @@ flowchart LR
     Gov --> Evo["Evolve blueprint with feedback"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an end-to-end solution blueprint for a centralized, multi-team job scheduling platform supporting fire-and-forget, cron, and chained workflows."
+2. **How does it work internally?** "A React admin console calls contract-first OpenAPI Spring Boot APIs backed by clustered Quartz on PostgreSQL across OpenShift pods with pessimistic state-acquisition locks, Redis metadata caching, and dual-channel REST-to-Kafka failover."
+3. **How have you used it?** "At Bahwan CyberTek, I owned the C4, HLD, LLD, and ADR blueprint and built the reference vertical slice, cutting P99 state transitions from 680 ms to 210 ms at 99.99% uptime."
+4. **What problems did you encounter?** "Product teams previously ran ad-hoc cron jobs that duplicated runs on failover with no central audit trail, and we hand-built checkpointing for chained jobs."
+5. **What alternatives did you consider?** "We evaluated Spring `@Scheduled` (no clustering/misfire persistence) and adopting a workflow engine like Temporal upfront."
+6. **Why did you choose your solution?** "Clustered Quartz on PostgreSQL met our zero-new-infra constraint and 99.99% availability target immediately, while our ADR flagged Temporal as the revisit trigger for long-running stateful chains."
+
 ---
 
 ## S2. Translating business requirements into scalable technical solutions ✅
@@ -109,6 +117,14 @@ flowchart LR
     Opt --> Pick["Decision + ADR"]
     Pick --> Slice["Incremental delivery + KPIs"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a business-to-architecture translation pattern turning fuzzy 'zero double-booking' goals into bounded contexts and quantifiable NFRs."
+2. **How does it work internally?** "Search, Seat Inventory, Booking, Payment, Invoicing, and Notifications split into separate contexts; a 7-minute Redis TTL holds seats provisionally while a Kafka Saga drives confirmation or compensating release."
+3. **How have you used it?** "On our train ticketing platform (~1M users/day, 3,500 peak req/s), this cut checkout P99 from 4.2 seconds to 240 ms with zero double-bookings and 99.99% inventory accuracy."
+4. **What problems did you encounter?** "Locking database rows across the entire checkout collapsed under morning rush-hour traffic, and bank timeouts after debiting risked releasing paid seats."
+5. **What alternatives did you consider?** "We rejected keeping coarse DB row locks across checkout and relying solely on scaling without a virtual waiting room for extreme festival peaks."
+6. **Why did you choose your solution?** "Short Redis TTL holds plus a Kafka Saga with `UNKNOWN`-state bank reconciliation gave us sub-second checkout and strict seat consistency."
 
 
 ---
@@ -144,6 +160,14 @@ flowchart TD
     Cross["Cross-cutting: security, observability, resilience"] -.-> Spring
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a high-throughput Java ingestion engine engineered to eliminate thread contention and JDBC round-trip bottlenecks."
+2. **How does it work internally?** "Bounded, non-blocking Disruptor-style ring buffers feed dedicated consumer threads that flush adaptive JDBC micro-batches every 500 rows or 50 ms into partitioned tables using idempotent interaction-ID keys."
+3. **How have you used it?** "At Genpact on the Morgan Stanley CRM platform (12M records across 6 servers), this delivered a 4× batch-write jump to 7,000 interactions/sec with zero production defects."
+4. **What problems did you encounter?** "Row-by-row synchronous JDBC inserts behind synchronized blocking queues burned threads on lock contention and memory pressure during market volatility spikes."
+5. **What alternatives did you consider?** "We rejected simply adding more application servers (which would still bottleneck on the DB) and noted Kafka upfront would add durability over an in-memory buffer."
+6. **Why did you choose your solution?** "Profiling first and removing coordination via ring buffers and micro-batching solved the actual constraint on the existing 6 servers."
+
 ---
 
 ## S4. Driving architecture discussions, technology selection & technical governance ✅
@@ -177,6 +201,14 @@ flowchart LR
     Std --> Rev["Revisit on triggers"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a lightweight, evidence-first technology selection and architecture governance process driven by weighted matrices, spikes, ADRs, and CI fitness functions."
+2. **How does it work internally?** "We frame NFR drivers, score 2–3 options on a weighted matrix, run a 2–3 day time-boxed spike on the riskiest slice, and record an ADR with explicit revisit triggers enforced by CI contract/performance gates."
+3. **How have you used it?** "At Bahwan CyberTek, we used this to pick clustered Quartz over Spring `@Scheduled` and a workflow engine in ~1 week, with a revisit trigger that later guided our Temporal adoption for AI agents."
+4. **What problems did you encounter?** "Competing team opinions stalled early scheduler discussions, and we initially under-weighted SRE operability in our first scoring matrix."
+5. **What alternatives did you consider?** "We rejected heavyweight architecture review boards that act like courtrooms and ad-hoc decisions without documented revisit triggers."
+6. **Why did you choose your solution?** "Time-boxed spikes plus repo-resident ADRs and automated CI fitness functions kept governance fast, objective, and self-enforcing."
+
 ---
 
 ## S5. Architectural modelling with C4 and 4+1 ✅🟡
@@ -199,6 +231,14 @@ flowchart TD
     C3 --> C4["L4 Code (only where needed)"]
     K["4+1: Logical, Process, Development, Physical + Scenarios"] -.-> C2
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a multi-audience architectural modelling approach using C4 zoom levels alongside 4+1 views stored as versioned diagrams-as-code."
+2. **How does it work internally?** "L1 Context aligns business stakeholders, L2 Container maps deployables for DevOps, L3 Component guides core devs, and 4+1 maps Logical, Process (row-locking), Physical (OpenShift nodes), and '+1' failure scenarios in Structurizr/Mermaid."
+3. **How have you used it?** "On our centralized scheduler, I used C4 + 4+1 in pull-request-versioned Mermaid/Structurizr DSL to align ops, architects, and developers without 50-page stale docs."
+4. **What problems did you encounter?** "Traditional Visio/Word diagrams drifted from reality within sprints because they lived outside the repository."
+5. **What alternatives did you consider?** "We rejected monolithic 50-page architecture blueprints and separate diagramming tools disconnected from Git PRs."
+6. **Why did you choose your solution?** "Diagrams-as-code in the repo keep every view reviewable in PRs, and each C4 zoom level gives each stakeholder exactly the detail they need."
 
 ---
 
@@ -223,6 +263,14 @@ flowchart LR
     Dep --> SARR["SARR: review risks + actions"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a purposeful architecture artifact suite—SRS, SAD, HLD, LLD, Deployment/Integration/Security views, and SARR—tailored to distinct readers."
+2. **How does it work internally?** "SRS locks measurable scope; SAD captures drivers, C4, ADRs, and NFR traceability; HLD/LLD define service boundaries and OpenAPI/Saga contracts; and SARR tracks review findings, severities, and waivers for board sign-off."
+3. **How have you used it?** "I produced this full document set on our train ticketing platform to align business sponsors, service teams, security, and the architecture review board."
+4. **What problems did you encounter?** "Heavy Word LLDs drifted within two sprints whenever implementation details evolved faster than manual doc updates."
+5. **What alternatives did you consider?** "We rejected dumping everything into one giant document or skipping formal SARR risk tracking."
+6. **Why did you choose your solution?** "Pairing a lean master SAD with living docs-as-code (OpenAPI, Mermaid, ADRs) right beside the code keeps contracts accurate without blocking delivery."
+
 ---
 
 ## S7. Distributed / service-oriented / event-driven design, modularization & decomposition ✅
@@ -246,6 +294,14 @@ flowchart LR
     Svc --> EDA["Async events between services"]
     EDA --> Obs["Tracing + contract tests keep it safe"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's domain-driven service decomposition by business capability and data ownership rather than technical layers."
+2. **How does it work internally?** "Event storming uncovers bounded contexts tested against data ownership, independent deployability, distinct scaling, and single-team fit; legacy slices migrate via Strangler Fig, CDC, and an Anti-Corruption Layer."
+3. **How have you used it?** "On ticketing, we gave Search its own read-optimized store (100× read ratio) while keeping Booking and Seat Inventory tightly bounded around seat consistency and running Notifications asynchronously."
+4. **What problems did you encounter?** "Early on, splitting by entities like customer and order created a chatty distributed monolith with high cross-service latency."
+5. **What alternatives did you consider?** "We evaluated entity-based splitting and keeping an ArchUnit-enforced modular monolith (which still wins for small teams or fluid domains)."
+6. **Why did you choose your solution?** "Decomposing by capability and counting cross-service calls per user journey prevents distributed monoliths while isolating distinct scaling profiles."
 
 ---
 
@@ -282,6 +338,14 @@ stateDiagram-v2
     HALF_OPEN --> OPEN: probe fails
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a per-dependency Resilience4j circuit breaker and bulkhead pattern paired with runtime REST-to-Kafka dual-channel failover."
+2. **How does it work internally?** "Count-based sliding windows track both failure rate and slow-call rate; when tripped OPEN, bulkheads protect scheduler threads and the channel selector switches to Kafka commands stamped with idempotency keys."
+3. **How have you used it?** "In our centralized job scheduler, this isolated slow billing and reporting services so unrelated job triggers never missed their schedules, holding 99.99% uptime."
+4. **What problems did you encounter?** "Slow downstream responses—not just hard errors—exhausted scheduler thread pools and cascaded into unrelated jobs missing triggers, while dual-channel added two code paths to test."
+5. **What alternatives did you consider?** "We considered failing jobs fast without fallback, or making everything async-first via Outbox + Kafka from day one."
+6. **Why did you choose your solution?** "Slow-call-rate breakers + bulkheads + idempotent Kafka failover delivered zero cascading incidents and zero lost jobs while keeping sync REST for callers that needed immediate replies."
+
 ---
 
 ## S9. Saga for distributed transactions ✅
@@ -317,6 +381,14 @@ sequenceDiagram
     O-->>O: Mark saga FAILED
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a distributed transaction Saga coordinating local transactions and compensating actions across Seat Inventory, Payment, Booking, and Invoicing."
+2. **How does it work internally?** "Booking writes a `PENDING` semantic lock, takes a 7-minute Redis TTL seat hold, and emits `SeatReserved` on Kafka via transactional outbox; failures trigger `SeatReleased`, while bank timeouts enter `UNKNOWN` for reconciliation."
+3. **How have you used it?** "On our train ticketing platform, this guaranteed zero double-bookings and 99.99% inventory accuracy across 4 independent service databases at 3,500 peak req/s."
+4. **What problems did you encounter?** "Bank timeouts after debiting risked releasing a paid seat, and pure choreography became hard to trace once we added refunds and partial cancellations."
+5. **What alternatives did you consider?** "We rejected distributed XA 2PC (locks and blocks at scale) and noted an orchestrated Saga (Temporal) fits complex refund flows better."
+6. **Why did you choose your solution?** "Kafka Saga + idempotent consumers + outbox + `UNKNOWN` reconciliation gave us ACID-level business correctness without global locks."
+
 ---
 
 ## S10. Choreography vs orchestration ✅
@@ -341,6 +413,14 @@ flowchart LR
       O --> Z["Shipping"]
     end
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a hybrid Saga coordination strategy matching choreography to stable cross-team flows and orchestration to stateful multi-step workflows."
+2. **How does it work internally?** "Ticketing bookings use Kafka choreography so independent teams react to events without a central bottleneck, whereas scheduler chained jobs persist step sequences, retries, and pause/resume in an orchestrator."
+3. **How have you used it?** "We ran choreography on our high-throughput ticketing booking flow and orchestration on our centralized scheduler's multi-step job chains."
+4. **What problems did you encounter?** "With choreography, debugging where a stalled booking stopped required digging through distributed traces and event logs because we lacked a Saga monitor read model."
+5. **What alternatives did you consider?** "We weighed forcing everything through a central orchestrator (bottleneck risk) vs pure choreography for complex chained jobs (hard to pause/resume)."
+6. **Why did you choose your solution?** "Using orchestrators inside bounded contexts for stateful sequences and event choreography between contexts gives us both loose coupling and operational visibility."
 
 ---
 
@@ -369,6 +449,14 @@ sequenceDiagram
     Note over C,B: Blocks if coordinator dies after prepare
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an architectural evaluation of Two-Phase Commit (XA 2PC) and Three-Phase Commit (3PC) against Saga patterns for high-throughput microservices."
+2. **How does it work internally?** "2PC holds participant DB locks between `Prepare` and `Commit` and blocks if the coordinator dies; 3PC adds timeouts but assumes bounded network delays and still breaks under real network partitions."
+3. **How have you used it?** "During train ticketing design, we formally evaluated XA 2PC across seat inventory and payment and rejected it in an ADR in favor of a Saga."
+4. **What problems did you encounter?** "At 3,500 req/s, holding DB locks across prepare/commit crushes throughput, and neither external payment gateways nor Kafka participate in XA."
+5. **What alternatives did you consider?** "We compared XA 2PC, 3PC, and a Saga with compensations, idempotency, and `PENDING` semantic locks."
+6. **Why did you choose your solution?** "Sagas trade instant atomicity for high availability and scale, reserving 2PC/outbox only for low-throughput legacy boundaries."
+
 ---
 
 ## S12. CQRS ✅🟡
@@ -390,6 +478,14 @@ flowchart LR
     Proj --> R[("Read model: denormalized")]
     Qry["Query API"] --> R
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's Command Query Responsibility Segregation separating high-volume seat-search reads from strictly consistent booking writes."
+2. **How does it work internally?** "PostgreSQL enforces booking/inventory invariants on the command side and emits outbox events projected into a denormalized Redis availability view for sub-100 ms queries without event sourcing."
+3. **How have you used it?** "On our train ticketing platform, search traffic was 100× heavier than bookings, so CQRS let us scale reads independently without locking checkout."
+4. **What problems did you encounter?** "Eventual consistency meant a seat could briefly look open in Redis after another user grabbed it, and projection lag needed monitoring."
+5. **What alternatives did you consider?** "We rejected querying the transactional booking DB directly for search (100× read load) and full event sourcing (unnecessary complexity here)."
+6. **Why did you choose your solution?** "Re-validating availability at hold time on the command side turns races into a polite 'seat just taken' prompt—never a double-booking—while keeping search sub-100 ms."
 
 ---
 
@@ -413,6 +509,14 @@ flowchart LR
     New --> Retire["Retire legacy slice by slice"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a value-driven 6R/7R legacy modernization playbook combining capability assessment with incremental Strangler Fig migration."
+2. **How does it work internally?** "Capabilities are scored on change frequency, health, pain, and risk to assign Retain/Retire/Rehost/Replatform/Refactor/Re-architect/Replace, then migrated slice-by-slice behind an API gateway with CDC sync and feature flags."
+3. **How have you used it?** "We replatformed stable batch jobs onto OpenShift as-is, re-architected fast-changing booking into services, retired unused reports, and exposed clean APIs/telemetry so our scheduler copilot could plug in."
+4. **What problems did you encounter?** "Defaulting to 'rewrite everything in microservices' stalls budgets, and without quantifying cost-of-delay upfront, modernization risks getting cut during budget freezes."
+5. **What alternatives did you consider?** "We rejected big-bang rewrites and pure lift-and-shift without fixing high-churn bottlenecks."
+6. **Why did you choose your solution?** "Incremental Strangler Fig delivery with characterization tests and feature-flag rollback delivers business value early while keeping risk low."
+
 
 ---
 
@@ -434,6 +538,14 @@ flowchart LR
     Test --> Mon["SLIs in prod dashboards"]
     Mon --> Gate["Release gate / error budget policy"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's treating Non-Functional Requirements as testable, owner-assigned engineering contracts backed by a SAD traceability matrix."
+2. **How does it work internally?** "Every NFR—like 3,500 req/s, checkout P99 <1s, 99.95% availability, RPO <1m, RTO <30m, zero double-bookings—maps to a mechanism (Redis TTL + Saga) and is verified via 1.5× JMeter load, chaos drills, and CI performance budgets."
+3. **How have you used it?** "On ticketing, this traceability matrix ensured every release met peak load and zero-double-booking guarantees before production cutover."
+4. **What problems did you encounter?** "Vague requirements like 'fast and reliable' led to misaligned expectations until quantified with percentiles and failure-mode budgets."
+5. **What alternatives did you consider?** "We rejected informal NFR checklists without automated CI performance budgets or load-test verification."
+6. **Why did you choose your solution?** "Tying every NFR to a concrete architectural mechanism, a 1.5× JMeter gate, and production SLO dashboards makes reliability auditable."
 
 
 ---
@@ -457,6 +569,14 @@ flowchart LR
     Budget --> Pol["Budget burn controls release pace"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an SRE reliability hierarchy separating raw SLIs, tighter internal SLOs with error budgets, and looser external contractual SLAs."
+2. **How does it work internally?** "On our scheduler, SLIs measure trigger punctuality (within 5s), P99 <250 ms, and API availability; a 99.95% SLO inside a 99.9% SLA creates an error budget monitored via multi-window burn-rate alerts."
+3. **How have you used it?** "We used error-budget burn-rate alerting on our centralized scheduler to decide when to ship features versus freeze and invest in reliability."
+4. **What problems did you encounter?** "Static threshold alerts caused heavy alert fatigue, and setting SLA equal to SLO leaves zero early warning before customer credits trigger."
+5. **What alternatives did you consider?** "We rejected noisy static threshold paging and matching internal SLOs 1:1 with external SLAs."
+6. **Why did you choose your solution?** "Keeping the SLO tighter than the SLA with burn-rate alerting cut alert fatigue and gave engineering an objective release-pace signal."
+
 ---
 
 ## S16. CAP theorem in practice ✅
@@ -478,6 +598,14 @@ flowchart LR
     AP --> Rec["Conflict resolution + eventual consistency"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's applying CAP and PACELC trade-offs per bounded context inside the same platform rather than picking one global consistency model."
+2. **How does it work internally?** "Seat inventory runs CP (routing holds strictly through primary Redis and PostgreSQL, rejecting writes on partition), while live train movement runs AP via socket streams, client/server caches, and CDN clustering."
+3. **How have you used it?** "Inside our train ticketing platform, this let us guarantee zero double-bookings on checkout while keeping live train tracking online during partial backend degradation."
+4. **What problems did you encounter?** "Treating the whole platform as CP would blank out live train maps during minor network blips, while treating inventory as AP would sell the same seat twice."
+5. **What alternatives did you consider?** "We rejected a uniform CP or uniform AP stance across all ticketing domains."
+6. **Why did you choose your solution?** "Splitting CP for inventory and AP for live tracking—and tuning PACELC latency vs consistency in healthy operation—protects both trust and UX."
+
 ---
 
 ## S17. High availability, fault tolerance & performance tuning ✅
@@ -498,6 +626,14 @@ flowchart TD
     Perf --> Test["Load + chaos tests"]
     Test --> Obs["Metrics, traces, SLO alerts"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an evidence-first full-stack performance diagnosis and HA methodology spanning Lighthouse, JMeter, JVM thread dumps, and SQL `EXPLAIN ANALYZE`."
+2. **How does it work internally?** "Lighthouse isolates frontend bundle/render bottlenecks; 1.5× JMeter reproduces backend P99 spikes; JVM thread dumps spot connection starvation; and `EXPLAIN ANALYZE` pinpoints N+1 queries and missing composite indexes."
+3. **How have you used it?** "On a slow booking dashboard, this uncovered bloated JS, an ORM N+1 query, and a missing `(status, date)` index—fixing all three and verifying with the exact JMeter replay."
+4. **What problems did you encounter?** "Guessing at CPU scaling wouldn't have helped—CPU was moderate because threads were waiting on DB connections and sequential scans."
+5. **What alternatives did you consider?** "We rejected blind vertical scaling or tweaking JVM GC flags before measuring where time was actually spent."
+6. **Why did you choose your solution?** "End-to-end profiling paired with multi-AZ replicas, graceful readiness probes, and circuit breakers fixes root causes and proves gains with before/after percentiles."
 
 
 ---
@@ -522,6 +658,14 @@ flowchart LR
     Kafka --> Cons["Async consumers + analytics"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's matching communication style—contract-first OpenAPI REST, Kafka events, or Spark/socket streaming—to interaction semantics."
+2. **How does it work internally?** "Sync APIs use OpenAPI REST; decoupled reactions (booking Saga, scheduler failover) use Kafka; and high-volume ELT streams Kafka through Apache Spark into HBase/Hive (migrated to AWS), tuned via DataFrame partitioning."
+3. **How have you used it?** "At Bahwan CyberTek, I built Kafka → Spark → Hadoop/AWS lakehouse ELT pipelines alongside Java socket real-time push for live train movement."
+4. **What problems did you encounter?** "Custom Java sockets carried connection-management overhead, and HBase/Hive operational overhead is heavier than modern lakehouse formats."
+5. **What alternatives did you consider?** "Today I'd swap raw Java sockets for managed WebSockets/SSE/MQTT and replace HBase/Hive with Apache Iceberg on S3."
+6. **Why did you choose your solution?** "Using REST for immediate answers, Kafka for decoupled facts, and Spark for continuous streams gave each workload the right throughput and coupling."
+
 ---
 
 ## S19. API management, governance & enterprise integration patterns ✅
@@ -542,6 +686,14 @@ flowchart LR
     Svc --> EIP["EIP: router, translator, idempotent receiver, DLQ"]
     Gov["Governance: OpenAPI contracts + lifecycle"] -.-> GW
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's contract-first API governance and Enterprise Integration Patterns (EIP) preventing breaking payload drift across teams."
+2. **How does it work internally?** "getConsenso scans OpenAPI specs and GitHub repos, runs linting and breaking-change checks, orchestrates developer/reviewer/admin approvals, generates Java/TS/Go/Kotlin stubs, and integrates with GitHub, Jira, and Linear."
+3. **How have you used it?** "As founder and sole engineer of getConsenso (850 signed-up users, 50k+ monthly visitors), I built and scaled this governance loop, and I apply the same RFC 9457, gateway, and EIP patterns in enterprise architectures."
+4. **What problems did you encounter?** "Teams quietly tweaking payloads without contract gates broke downstream consumers in production."
+5. **What alternatives did you consider?** "We rejected wiki-only API guidelines and manual review checklists without automated CI breaking-change gates."
+6. **Why did you choose your solution?** "Machine-enforced OpenAPI contracts, stub generation, and deliberate EIPs (idempotent receivers, DLQs, claim checks) stop drift before merge."
 
 ---
 
@@ -564,6 +716,14 @@ flowchart LR
     Match -->|"Clear"| Settle["Release Settlement < 50ms"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a resilient third-party and SaaS integration playbook using anti-corruption adapters, idempotency, signed callbacks, and per-partner observability."
+2. **How does it work internally?** "Every external partner sits behind an ACL adapter enforcing timeouts, jittered retries, circuit breakers, vault-stored secrets, webhook signature verification, and `UNKNOWN`-state reconciliation."
+3. **How have you used it?** "I applied this across ticketing payment gateways, Detica's Factiva AML sanctions/adverse-media screening, and getConsenso's GitHub/Jira/Linear OAuth webhooks."
+4. **What problems did you encounter?** "Payment gateway timeouts risked money-vs-seat drift, Factiva hits needed full auditor traceability, and SaaS webhooks required deduplication under rate limits."
+5. **What alternatives did you consider?** "We rejected calling vendor SDKs directly from domain services or assuming third-party callbacks arrive exactly once."
+6. **Why did you choose your solution?** "Anti-corruption adapters plus sandbox contract tests and per-partner metrics give us hard evidence during vendor incidents and isolate partner failures."
+
 ---
 
 ## S21. Enterprise security standards & compliance ✅
@@ -584,6 +744,14 @@ flowchart TD
     Auto --> Ev["Evidence: logs + reports"]
     Ev --> Aud["Audit ready"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's compliance-by-design (GDPR, PCI-DSS, SOC 2, ISO 27001) baked into architecture blueprints and automated CI security gates."
+2. **How does it work internally?** "Controls combine data classification, KMS encryption at rest, TLS in transit, least-privilege IAM, vault secrets, STRIDE threat models, SAST/SCA container scans, and tenant-aware audit logs."
+3. **How have you used it?** "I integrated IBM Tivoli PKCS#11/JCA HSM crypto on z/OS, built Detica credit-card AML modules, kept Morgan Stanley CRM audit-ready, and built GDPR `tenant_id`/`api_key_id` audit logs in getConsenso."
+4. **What problems did you encounter?** "Bolting security and audit trails onto an existing system right before an audit is expensive, error-prone, and delays releases."
+5. **What alternatives did you consider?** "We rejected manual pre-release security checklists and shared unpartitioned audit tables."
+6. **Why did you choose your solution?** "Automating SAST, dependency scans, and structured tenant-aware audit logging in the pipeline makes compliance continuous and audit-ready."
 
 ---
 
@@ -612,6 +780,14 @@ sequenceDiagram
     API-->>App: Data
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a layered enterprise IAM architecture combining OIDC/PKCE SSO, BFF `httpOnly` cookies, JWT resource servers, and RBAC/ABAC tenant isolation."
+2. **How does it work internally?** "React SPAs authenticate via Auth Code + PKCE (ideally behind a BFF); Spring Security verifies JWKS, `iss`, `aud`, and 5–15m `exp`; gateways and `@PreAuthorize` enforce RBAC + `tenant_id` claims; and Kafka uses SASL/OAuth or mTLS ACLs."
+3. **How have you used it?** "I designed Kafka event-driven services with OAuth2/JWT + RBAC and implemented `tenant_id` claim isolation in getConsenso and AWS IRSA pod identities."
+4. **What problems did you encounter?** "Storing tokens in browser localStorage exposes them to XSS, and static service-account keys create credential-leak risk."
+5. **What alternatives did you consider?** "We rejected Implicit Flow, browser-stored JWTs, and static IAM keys inside Kubernetes pods."
+6. **Why did you choose your solution?** "BFF `httpOnly` cookies, short-lived JWTs with refresh rotation, token exchange for user identity, and IRSA zero-static-key pods lock down every hop."
+
 ---
 
 ## S23. Hands-on coding, POCs & core framework components ✅
@@ -632,6 +808,14 @@ flowchart LR
     Metric --> Dec["Decide + ADR"]
     Dec --> Core["Core framework component / starter reused by teams"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's high-leverage hands-on architecture: retiring the biggest technical risks with time-boxed POCs and shipping reusable reference vertical slices."
+2. **How does it work internally?** "Reference slices encode logging, security, error handling, circuit breakers, and tests (like the scheduler's lock-scoped state machine and channel selector) so feature teams extend a proven pattern."
+3. **How have you used it?** "I built getConsenso's validation engine and Vitest circuit-breaker SDK, the scheduler's reference slice, a containerized RAG Document Q&A agent, and ZeroMem (agent-memory orchestrator + MCP server)."
+4. **What problems did you encounter?** "Architects who stay purely in slides lose touch with deadlocks, framework quirks, and performance cliffs, while teams reinvent boilerplate inconsistently."
+5. **What alternatives did you consider?** "We rejected writing abstract standards docs without runnable starter slices or micromanaging formatting in code reviews."
+6. **Why did you choose your solution?** "Shipping working reference slices and pairing on hard concurrency/performance problems raises team velocity while linters handle style."
 
 ---
 
@@ -654,6 +838,14 @@ flowchart LR
     Guard["Guardrails: PII scrub, auth, audit"] -.-> Serve
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a six-pillar production GenAI/LLMOps architecture: eval-gated CI, provider-abstracted serving, security guardrails, trace observability, resilience, and governance."
+2. **How does it work internally?** "Prompts and models version through golden-dataset eval gates (recall, faithfulness, schema) to canary rollout; a provider port routes small-to-frontier models behind PII redaction, tenant-isolated retrieval, breakers, and a kill switch."
+3. **How have you used it?** "I built a containerized RAG Document Q&A agent with event-driven orchestration and rate limits, and architected our Bahwan CyberTek Scheduler Copilot for failure triage and guarded remediation."
+4. **What problems did you encounter?** "Weekend LLM demos fail in enterprise production due to silent quality drift, PII leakage into embeddings, unbounded cost, and prompt-injection risks."
+5. **What alternatives did you consider?** "We rejected direct vendor SDK coupling, un-gated prompt edits, and unrestricted agent tool access."
+6. **Why did you choose your solution?** "Eval-gated CI, provider abstraction, pre-embedding PII redaction, and user-scoped permissions turn GenAI into an auditable enterprise system."
+
 ---
 
 ## S25. Mentoring, coding standards, code reviews, design assessments ✅
@@ -670,6 +862,14 @@ flowchart LR
     Rev --> Pair["Pairing + brown-bags"]
     Pair --> Grow["Team autonomy up, rework down"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's scaling engineering quality across remote teams through written handbooks, automated CI first-reviewers, Socratic code reviews, and ADR coaching."
+2. **How does it work internally?** "CI enforces formatting, lint, coverage, dependency/input-validation security gates (like my OpenHands Jest/JUnit 5 gates), and ArchUnit rules, freeing human reviews for failure handling, naming, and design assessments."
+3. **How have you used it?** "Across 8+ years in remote, cross-geography teams, I've mentored senior devs into architects by coaching their ADRs and handing over design-review ownership."
+4. **What problems did you encounter?** "Manual style nitpicks in PRs wasted reviewer time while missing real distributed-systems bugs like missing timeouts or unhandled partial failures."
+5. **What alternatives did you consider?** "We rejected synchronous meeting-heavy governance and leaving security/coverage checks to human memory."
+6. **Why did you choose your solution?** "Automating routine checks in CI and asking 'what happens if this call times out?' in reviews builds lasting team autonomy."
 
 ---
 
@@ -688,3 +888,11 @@ flowchart LR
     Fix --> Ver["Verify under load"]
     Ver --> Guard["Add alert + regression test"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a five-step bottleneck-resolution playbook: stabilize, measure (never guess), fix the true constraint, replay load to prove it, and lock in regression guards."
+2. **How does it work internally?** "We shed/buffer load first, capture traces, thread dumps, and query plans to locate the bottleneck, remove coordination or add targeted caching/indexes, verify with identical load replay, and add CI/SLO alerts."
+3. **How have you used it?** "On Morgan Stanley's CRM ingestion engine, this boosted batch-write throughput 4× to 7,000 interactions/sec, and we applied the same evidence-first discipline to roll out GenAI read-only before agent actions."
+4. **What problems did you encounter?** "Adding more servers before a database lock or network round-trip bottleneck just queues work faster without improving throughput."
+5. **What alternatives did you consider?** "We rejected scaling out blindly or jumping straight to autonomous AI actions without an eval-gated read-only phase."
+6. **Why did you choose your solution?** "Measuring first with profilers and query plans fixes the actual constraint once and prevents regressions via automated alerts and tests."

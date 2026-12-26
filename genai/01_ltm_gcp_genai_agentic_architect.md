@@ -129,6 +129,14 @@ flowchart LR
     Fix --> Guard["Monitor + regression gate"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's step-level OpenTelemetry observability combined with quality-drift alerting for production GenAI and RAG pipelines."
+2. **How does it work internally?** "Every retrieval, rerank, generation, and validation stage emits OTel spans with attributes like `rag.retrieval.top1_score` and `rag.embedding.model_id`, feeding a 7-day rolling Prometheus baseline alert."
+3. **How have you used it?** "In our Scheduler Copilot, which triages failures across roughly 1.2 million daily job runs, those per-step spans and similarity metrics let us diagnose a silent quality drop in five minutes."
+4. **What problems did you encounter?** "At month-end peak load, HTTP 5xx stayed at zero while answers turned generic—an ingestion job had upgraded its embedding model while the query path stayed on the old version, dropping top-1 similarity from 0.82 to 0.61 and tripling cost."
+5. **What alternatives did you consider?** "We considered relying on HTTP error/latency alerts or running an LLM-as-judge on 100% of traffic, which is too expensive at scale."
+6. **Why did you choose your solution?** "Cheap proxy SLIs like top-1 similarity and refusal rate plus a 2% judge sample caught silent drift fast, and stamping `embedding_model_id` on vectors with blue-green index aliases gave us loud failure detection and instant rollback."
+
 ---
 
 ## Q2. Describe your approach to building RAG pipelines with strong evaluation, retries, and step observability.
@@ -297,6 +305,14 @@ flowchart LR
     Trace["Spans per step"] -.-> Ret
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a governed, contract-first RAG pipeline combining event-driven indexing, hybrid retrieval, structured JSON output, and CI evaluation gates."
+2. **How does it work internally?** "Kafka ingests and PII-redacts runbooks into 400-token chunks; online, BM25 and vector search fuse via Reciprocal Rank Fusion, a cross-encoder reranks top-20 to 6, and LangChain4j enforces a typed `TriageAnswer` JSON contract with one repair retry."
+3. **How have you used it?** "In our Scheduler Copilot, we built this exact pipeline so on-call engineers get cited root-cause triage across Confluence runbooks and past RCAs, cutting MTTR from 47 minutes to 12 minutes."
+4. **What problems did you encounter?** "Vector-only search missed exact job IDs and error codes like `ORA-00060`, and fixed 1,000-token chunks split runbook steps in half, leaving Recall@10 stuck at 0.71."
+5. **What alternatives did you consider?** "We tried vector-only retrieval, semantic chunking at 4× ingest cost, and passing 20 chunks directly to the LLM without reranking."
+6. **Why did you choose your solution?** "Hybrid BM25 plus vector with cross-encoder reranking lifted Recall@10 to 0.89 at 0.93 faithfulness, and gating CI on a 600-question golden set keeps quality measurable on every release."
+
 ---
 
 ## Q3. How would you implement GraphRAG for enterprise knowledge, including governance and auditability controls?
@@ -395,6 +411,14 @@ flowchart LR
     Gov["ACLs per node, audit log"] -.-> KG
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a governed Knowledge Graph plus vector RAG architecture that answers multi-hop blast-radius and dependency questions with full provenance."
+2. **How does it work internally?** "We model Jobs, Datasets, Teams, and Runbooks in Neo4j/Neptune with `DEPENDS_ON` and `REMEDIATES` edges, separating deterministic CMDB/DAG edges from LLM-inferred edges carrying confidence scores and review status, queried strictly via parameterized Cypher templates."
+3. **How have you used it?** "Across 40 tenants and ~18k chained job definitions in our scheduler, ops teams use GraphRAG to see which downstream reports miss SLAs when an upstream GL-close job fails."
+4. **What problems did you encounter?** "Pure vector RAG couldn't traverse three hops of job dependencies—scoring around 50% on impact analysis—and letting an LLM write free-form Cypher risked unbounded traversals and dropped tenant filters."
+5. **What alternatives did you consider?** "We evaluated pure vector search, global community-summary GraphRAG, and unrestricted text-to-Cypher generation."
+6. **Why did you choose your solution?** "Parameterized Cypher templates with framework-injected `tenantId` and clearance ceilings boosted impact-analysis accuracy to ~88% while guaranteeing audit replay and blocking unreviewed inferred edges from triggering automation."
+
 ---
 
 ## Q4. What architecture principles guide your GenAI platform design for scalability, reliability, and maintainability over time?
@@ -472,6 +496,14 @@ flowchart TD
     Pr --> D["Security by design"]
     Pr --> E["Modular, replaceable components"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a set of seven architectural principles—contract-first, provider ports, eval gates, bulkheads, observability, cost SLOs, and security by design—enforced as ADRs."
+2. **How does it work internally?** "Business code calls a `GenAiPort` interface rather than vendor SDKs, OpenAPI and JSON schemas lock contracts, and separate deployments with thread-pool bulkheads isolate the tier-2 copilot from tier-0 scheduling."
+3. **How have you used it?** "We applied all seven principles to our Scheduler Copilot so prompt updates, model swaps, and provider slowdowns never compromise our core 99.99% scheduler availability."
+4. **What problems did you encounter?** "In an early pilot, the copilot shared Tomcat thread pools with the scheduler API, so an LLM provider slowdown pushed scheduler P99 latency upward."
+5. **What alternatives did you consider?** "We considered calling vendor SDKs directly in-process inside the scheduler service to ship faster during the pilot."
+6. **Why did you choose your solution?** "Splitting the copilot into its own deployment with a Resilience4j bulkhead and a search-only degraded mode kept scheduler P99 steady at ~210 ms during later provider incidents."
 
 
 ---
@@ -592,6 +624,14 @@ flowchart LR
     Tool --> Aud["Audit + human approval for risky"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a zero-privilege-escalation agentic tool framework using on-behalf-of tokens, policy-as-code, and plan-hash-bound human approvals."
+2. **How does it work internally?** "Tools are typed by risk tier (`READ`, `REVERSIBLE`, `DESTRUCTIVE`); a Spring AOP aspect intercepts every call, passes the user's OAuth2 OBO scopes and arguments to an OPA/Cedar policy engine, and blocks destructive actions unless a Teams approval matches the exact SHA-256 plan hash."
+3. **How have you used it?** "Our Scheduler Copilot remediation agent uses this to auto-remediate ~38% of known job failures—such as idempotent step reruns—while locking down payment-tagged jobs and month-end freeze windows."
+4. **What problems did you encounter?** "Security rightly feared an LLM with write access to payment schedules could be tricked via prompt injection in job logs or act as a confused deputy."
+5. **What alternatives did you consider?** "We rejected running the agent under a privileged service account, relying on system-prompt instructions not to delete data, or requiring HITL approval for every read and retry."
+6. **Why did you choose your solution?** "Enforcing OBO scopes and OPA policies in code—not prompts—while reserving HITL for the ~6% destructive actions gave us security sign-off in two review cycles with zero unauthorized actions."
+
 ---
 
 ## Q6. Explain your MLOps design for productionizing forecasting models, including CI/CD, monitoring, and rollbacks.
@@ -678,6 +718,14 @@ flowchart LR
     CD --> Mon["Monitor drift + accuracy"]
     Mon -->|"Regression"| RB["Rollback model version"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an MLOps pipeline for tabular job-runtime and SLA-breach forecasting with rolling-origin backtests, slice gates, and instant alias rollback."
+2. **How does it work internally?** "Immutable S3 feature snapshots feed LightGBM quantile and breach models evaluated via rolling-origin backtests; challengers must beat champion wMAPE by ≥2% without regressing on month-end slices before moving from shadow to canary via MLflow aliases."
+3. **How have you used it?** "We deployed this on our centralized scheduler to pre-scale OpenShift worker pods ahead of period-end spikes and alert ops an hour before chained jobs breach SLAs."
+4. **What problems did you encounter?** "Random train/test splits leaked future data, and overall average metrics hid accuracy regressions during month-end close windows where breaches actually happen."
+5. **What alternatives did you consider?** "We tested Prophet (which lagged by ~11% wMAPE with exogenous features) and considered using an LLM, which is the wrong tool for seasonal tabular forecasting."
+6. **Why did you choose your solution?** "LightGBM with rolling-origin backtests and a hard month-end slice gate cut monthly SLA breaches from ~23 to 6, reduced idle compute by 18%, and made rollback a one-line alias flip."
 
 ---
 
@@ -799,6 +847,14 @@ flowchart LR
     Gate -->|"No"| Block["Block"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a five-rung CI/CD quality gate treating prompt edits and model swaps with the same release rigor as application code."
+2. **How does it work internally?** "PRs pass unit/coverage/security scans first, then prompt-snapshot and OpenAPI schema checks, followed by a 600-question golden-set eval at temperature 0, 150 red-team and cross-tenant canary tests, and token/latency budget checks before canary rollout."
+3. **How have you used it?** "We wired this into GitHub Actions for our Scheduler Copilot so every prompt or retriever change is measured per slice—including payment jobs—before reaching production."
+4. **What problems did you encounter?** "Early prompt edits were vibe-checked in a playground, and one un-gated edit silently dropped our production citation rate by 9 points."
+5. **What alternatives did you consider?** "We considered running the full ~$9 eval suite on every commit or relying solely on overall average thresholds and manual QA."
+6. **Why did you choose your solution?** "Triggering full evals via an `ai-change` label while always running cheap contract tests caught 11 regressions pre-prod in Q1 and sped up prompt releases from fortnightly to daily."
+
 ---
 
 ## Q8. What trade-offs do you consider between RAG latency, cost, and answer quality in high-throughput systems?
@@ -872,6 +928,14 @@ flowchart LR
     Qual --- Lat
     Levers["Levers: top-k, reranker, model size, caching, streaming"] -.-> Qual
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a multi-lever optimization architecture—model routing, semantic/prompt caching, streaming, and context trimming—balancing RAG cost, latency, and quality."
+2. **How does it work internally?** "A deterministic `ModelRouter` sends ~70% of routine queries to a small model and escalates low-confidence, multi-hop, or payment-tagged jobs to a frontier model, while a tenant-and-version-keyed semantic cache (cos ≥ 0.95) and top-6 reranked context trim tokens."
+3. **How have you used it?** "In our Scheduler Copilot, this brought query cost down from $0.021 to $0.006 (-71%) while holding P95 at 2.4 seconds and raising faithfulness to 0.93."
+4. **What problems did you encounter?** "Our pilot on a frontier-only model blew the projected budget once all 40 tenants onboarded, while aggressive caching risked serving stale answers across prompt versions."
+5. **What alternatives did you consider?** "We evaluated running a frontier model for everything, using the smallest model everywhere (which dropped faithfulness to 0.81), or stuffing long contexts without RAG."
+6. **Why did you choose your solution?** "Rule-based routing plus version-keyed semantic caching and keeping the cross-encoder reranker gave us frontier quality where it matters at less than a third of the cost."
 
 ---
 
@@ -979,6 +1043,14 @@ flowchart LR
     Lim --> Stop["Terminate / escalate"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a supervisor-orchestrated multi-agent graph with single-writer typed state, role-scoped tools, and hard loop/budget bounds."
+2. **How does it work internally?** "A LangGraph state machine routes Triage → Planner → Executor → Verifier over a PostgreSQL checkpointer, hashing `(plan)` into `tried_plans` to catch loops, capping runs at 12 steps / 20k tokens / 2 replans, and interrupting before destructive execution for HITL."
+3. **How have you used it?** "We built our automated job-failure remediation flow this way so Triage and Verifier stay strictly read-only while only the policy-checked Executor can mutate scheduler state."
+4. **What problems did you encounter?** "An early free-form group-chat prototype between agents got stuck re-checking itself for 60+ turns and burned ~60k tokens on a single failure."
+5. **What alternatives did you consider?** "We tested free-form conversational swarms and a single god-agent with all tools, which made per-role evaluation and least-privilege permissions impossible."
+6. **Why did you choose your solution?** "A deterministic supervisor graph with plan-hash loop detection dropped median runs to 4 steps, cut token usage from 60k to 11k, and eliminated unbounded loops completely."
+
 ---
 
 ## Q10. How do you integrate GenAI systems with enterprise services using secure, resilient APIs and events?
@@ -1069,6 +1141,14 @@ flowchart LR
     GW --> Ent["Enterprise services"]
     Ev --> Ent
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a resilient enterprise integration layer combining sync REST/SSE, async scheduler jobs, transactional outbox, and dual-channel HTTP-to-Kafka fallback."
+2. **How does it work internally?** "Interactive triage uses sync REST with SSE; long tasks return 202 and run as scheduler jobs; DB state and `remediation.proposed` events commit atomically via Outbox + Debezium; and `ItsmGateway` switches to Kafka automatically when its Resilience4j circuit breaker opens."
+3. **How have you used it?** "We used this exact pattern to integrate our Scheduler Copilot with the core scheduler, ITSM ticketing, and notification services across different SLAs."
+4. **What problems did you encounter?** "Synchronous REST calls for 30-second-plus remediations caused client timeouts and duplicate retries, while an ITSM outage threatened to drop incident tickets."
+5. **What alternatives did you consider?** "We considered publishing directly to Kafka after DB commit (vulnerable to dual-write crashes) or failing fast without an async fallback channel."
+6. **Why did you choose your solution?** "Transactional outbox, idempotent `processed_messages` consumers, and dual-channel HTTP-to-Kafka failover delivered zero duplicate executions and zero lost tickets across six months."
 
 ---
 
@@ -1171,6 +1251,14 @@ flowchart LR
     Filter --> VDB
     VDB --> Out["Output filter + audit"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a five-layer, structural multi-tenant isolation architecture enforced in code and database policies rather than prompts."
+2. **How does it work internally?** "A `@TenantScoped` AOP aspect binds the JWT `tenant_id` claim into `TenantContext`, the retriever forcefully injects a `tenant_id` pre-filter, PostgreSQL enforces Row-Level Security, caches are tenant-prefixed, and a CI canary seeds tenant A to query as tenant B."
+3. **How have you used it?** "We implemented this across our 40-tenant Scheduler Copilot to onboard a regulated banking tenant using a dedicated account/CMK tier alongside pooled and per-index tiers."
+4. **What problems did you encounter?** "Post-filtering after top-k vector search risked returning empty results for smaller tenants and tempted developers to over-fetch across tenant boundaries."
+5. **What alternatives did you consider?** "We evaluated post-filtering in application code or deploying a completely separate siloed stack for all 40 tenants at +300% infrastructure cost."
+6. **Why did you choose your solution?** "Framework-enforced pre-filtering, Postgres RLS, and tiered isolation passed the bank's security review on the first pass at only +8% infra overhead and zero canary leaks."
 
 ---
 
@@ -1282,3 +1370,11 @@ flowchart LR
     GCP --> Data["BigQuery, GCS, Pub/Sub"]
     Abs --> Port["Portable prompts, evals, vector store interface"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a cloud-native-in-ops, cloud-agnostic-in-domain GenAI architecture built around ports, adapters, and cross-provider fallback."
+2. **How does it work internally?** "Spring Boot domain logic talks to LangChain4j `ChatModel` and `ContentRetriever` interfaces; config flags swap between AWS Bedrock/OpenSearch and GCP Vertex AI Gemini/AlloyDB pgvector, while `FallbackChatModel` wraps primary and secondary providers in per-model circuit breakers."
+3. **How have you used it?** "We designed our Scheduler Copilot this way so our AWS Bedrock/OpenSearch stack maps cleanly to Vertex AI, AlloyDB, Pub/Sub, and Cloud Trace on GCP without rewriting core business logic."
+4. **What problems did you encounter?** "Prompts don't transfer identically across model families (dropping 3–8 eval points), and embeddings aren't portable across different vector models."
+5. **What alternatives did you consider?** "We rejected calling native Vertex or Bedrock SDKs directly in business services, as well as running full active-active multi-cloud across the entire stack."
+6. **Why did you choose your solution?** "Isolating vendor SDKs behind ports, keying prompts by model family, and stamping `embedding_model_id` for blue-green re-indexing gives us active-passive model resilience and clean GCP portability."

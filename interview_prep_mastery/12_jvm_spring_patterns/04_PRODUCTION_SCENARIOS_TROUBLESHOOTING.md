@@ -66,6 +66,14 @@ flowchart TD
    - If a deployment coincided: **Rollback immediately**.
    - If traffic surge: Enable rate limiting / load shedding at the API gateway.
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a structured, evidence-first triage loop built around the Four Golden Signals—latency, traffic, errors, and saturation—so we isolate a slow API before anyone restarts a pod."
+2. **How does it work internally?** "Distributed tracing stitches OpenTelemetry span timings across the gateway, JVM, and database, while Micrometer exposes `hikaricp.connections.pending` and `jvm.gc.pause` to show whether threads are computing, garbage-collecting, or queued."
+3. **How have you used it?** "In our production checkout service, a P99 trace waterfall showed 1.8 seconds of a 2.4-second call sitting inside `HikariPool.getConnection()`, which immediately pointed us to a slow query holding connections rather than CPU starvation."
+4. **What problems did you encounter?** "Early on, engineers restarted pods during spikes, which wiped out live thread dumps and heap state; we also had unindexed spans that hid downstream timeouts."
+5. **What alternatives did you consider?** "We tried auto-scaling pods on CPU first, and we also considered throwing a cache in front of the endpoint without profiling the trace."
+6. **Why did you choose your solution?** "Scaling pods didn't help when the database connection pool was the bottleneck—our trace-plus-Actuator runbook let us roll back a bad query in under three minutes with zero guesswork."
+
 ---
 
 ## Scenario 2: CPU is normal, but response time is high. Where could the bottleneck be?
@@ -126,6 +134,14 @@ spring.datasource.hikari.connection-timeout=3000
 spring.datasource.hikari.maximum-pool-size=30
 spring.datasource.hikari.leak-detection-threshold=4000
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an off-CPU bottleneck where Tomcat worker threads are parked waiting on I/O, locks, or pool leases instead of burning CPU cycles."
+2. **How does it work internally?** "When `HikariPool.getConnection()` or `SocketInputStream.socketRead0()` blocks, the OS deschedules the thread into `WAITING` or `TIMED_WAITING` via `Unsafe.park()`, so host CPU stays low while request latency climbs."
+3. **How have you used it?** "We ran `jcmd <PID> Thread.print` three times five seconds apart during an incident and found 150 threads parked on `HikariPool.getConnection()`, then dropped `connection-timeout` to 3 seconds and turned on `leak-detection-threshold=4000`."
+4. **What problems did you encounter?** "Before we tuned `connection-timeout` down from the 30-second default, slow queries silently backed up all 200 Tomcat threads and triggered 504s across unrelated endpoints."
+5. **What alternatives did you consider?** "We considered bumping Tomcat `max-threads` and scaling out more pods, or switching the whole service to WebFlux."
+6. **Why did you choose your solution?** "Adding Tomcat threads only increased database contention—capturing thread dumps and failing fast on HikariCP exposed the real leak without a full reactive rewrite."
 
 ---
 
@@ -207,6 +223,14 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
 // Service checks: if (rowsUpdated == 0) throw new InsufficientStockException();
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's preventing the lost-update anomaly when two concurrent transactions read the same row and try to overwrite each other's changes."
+2. **How does it work internally?** "JPA `@Version` appends `AND version = ?` to the `UPDATE` and throws `OptimisticLockException` if zero rows match, whereas an atomic `UPDATE ... WHERE stock >= :quantity` lets the database's row latch serialize the decrement in one round trip."
+3. **How have you used it?** "In our account service we paired `@Version` with `@Retryable` exponential backoff for normal profile/balance updates, and used an atomic `@Modifying` query for flash-sale inventory decrements."
+4. **What problems did you encounter?** "When we first used `@Version` on a hot SKU during a flash sale, hundreds of threads hit `OptimisticLockException` simultaneously and created a retry storm."
+5. **What alternatives did you consider?** "We looked at Java `synchronized` methods (useless across multiple pods) and `SELECT ... FOR UPDATE` pessimistic locks everywhere."
+6. **Why did you choose your solution?** "Matching the mechanism to contention gave us the best of both worlds: optimistic locking keeps reads fast on normal rows, while atomic SQL updates eliminate retry storms on hot inventory."
+
 ---
 
 ## Scenario 4: Your application creates too many threads under heavy traffic. What happens?
@@ -277,6 +301,14 @@ public class ThreadPoolConfig {
 spring.threads.virtual.enabled=true
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's thread saturation—spawning so many OS platform threads under load that context switching, off-heap `-Xss` stacks, and file descriptors collapse the JVM."
+2. **How does it work internally?** "Each platform thread reserves roughly 1MB of native stack memory and forces the kernel scheduler to swap registers and flush CPU caches; on Java 21+, Virtual Threads instead park their lightweight continuations in heap and unmount from carrier threads during blocking I/O."
+3. **How have you used it?** "In our order-processing service we replaced an unbounded `CachedThreadPool` with a bounded `ThreadPoolExecutor` backed by `ArrayBlockingQueue(1000)` and `CallerRunsPolicy`, and enabled `spring.threads.virtual.enabled=true` on our I/O-heavy Spring Boot 3.2 services."
+4. **What problems did you encounter?** "We hit `OutOfMemoryError: unable to create new native thread` at 3,000 threads before bounding our pools, and with virtual threads we had to watch out for `synchronized` blocks pinning carrier threads on JDK 21."
+5. **What alternatives did you consider?** "We considered bumping `-Xss` down to 256KB and raising `ulimit -u`, or rewriting the pipeline in Project Reactor."
+6. **Why did you choose your solution?** "Bounded pools with `CallerRunsPolicy` give us predictable backpressure today, and Virtual Threads let us scale blocking JDBC/HTTP calls without the complexity of reactive debugging."
+
 ---
 
 ## Scenario 5: A Java service keeps consuming memory even after GC. What would you investigate?
@@ -344,6 +376,14 @@ public class ContextCleanupFilter implements Filter {
 }
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a memory leak where live references—either inside the JVM heap or in off-heap native memory—survive Full GCs until the container hits `OOMKilled`."
+2. **How does it work internally?** "Heap leaks pin objects to GC roots like static maps or `ThreadLocal` slots on pooled Tomcat threads, while off-heap leaks grow Netty direct buffers, Metaspace classloaders, or JNI `malloc()` arenas outside `-Xmx`."
+3. **How have you used it?** "When a service kept getting `Exit Code 137` with a flat heap graph, we turned on `-XX:NativeMemoryTracking=summary` and diffed `jcmd <PID> VM.native_memory detail.diff`, and for heap leaks we took `.hprof` dumps via `jcmd` into Eclipse MAT."
+4. **What problems did you encounter?** "A missing `ThreadLocal.remove()` in a servlet filter silently pinned user session objects on pooled threads for days, and in another service CGLIB proxy generation leaked Metaspace."
+5. **What alternatives did you consider?** "We initially tried raising `-Xmx` and switching from G1GC to ZGC, which only delayed the crash."
+6. **Why did you choose your solution?** "Separating heap from RSS first and using MAT Dominator Tree plus NMT diffs pinpointed the exact root cause in one afternoon instead of masking it with bigger pods."
+
 ---
 
 ## Scenario 6: One database query suddenly takes 10 seconds in production. What's your debugging approach?
@@ -400,6 +440,14 @@ SELECT id, amount FROM orders
 WHERE created_at >= '2026-10-11 00:00:00' 
   AND created_at <  '2026-10-12 00:00:00';
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a query latency regression where a previously fast SQL statement suddenly stalls for seconds due to a plan flip, stale stats, data skew, or lock contention."
+2. **How does it work internally?** "The query planner picks a Sequential Scan over an Index Scan when a function like `DATE(created_at)` breaks sargability, stats go stale, or a skewed tenant makes the optimizer expect fewer rows; alternatively, `pg_locks` shows the query sitting blocked behind another uncommitted transaction."
+3. **How have you used it?** "In production we grab the exact SQL and bind values from the slow log, run `EXPLAIN (ANALYZE, BUFFERS)` on a replica, and check `pg_stat_activity` joined with `pg_locks` to separate CPU execution from lock waits."
+4. **What problems did you encounter?** "We had a reporting query wrap `created_at` in `DATE()` that worked fine on 10k rows and blew up to 10 seconds at 50 million rows, and we also hit parameter sniffing where one huge enterprise tenant poisoned the cached plan."
+5. **What alternatives did you consider?** "We considered throwing a read-through Redis cache in front of the query or blindly adding composite indexes on every filter column."
+6. **Why did you choose your solution?** "Rewriting the predicate to a sargable range scan and running `ANALYZE` fixed the root cause in minutes without extra cache invalidation complexity or write amplification."
 
 ---
 
@@ -477,6 +525,14 @@ spring.kafka.consumer.max-poll-records=50
 spring.kafka.consumer.properties.max.poll.interval.ms=300000
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an idempotent consumer design that handles Kafka's at-least-once delivery so replayed messages never double-process orders or payments."
+2. **How does it work internally?** "Before running business logic, the consumer inserts the `event_id` into a `processed_events` table with a unique constraint inside the same `@Transactional` boundary; a duplicate throws `DuplicateKeyException`, rolls back cleanly, and acknowledges the offset."
+3. **How have you used it?** "In our order-fulfillment consumer we combined manual `MANUAL_IMMEDIATE` acks, the `processed_events` unique-key guard, and `max-poll-records=50` with `max.poll.interval.ms=300000`."
+4. **What problems did you encounter?** "Before tuning `max.poll.records` down from 500, slow batches exceeded `max.poll.interval.ms`, kicked the consumer out of the group, and triggered rebalance loops that replayed the same batch over and over."
+5. **What alternatives did you consider?** "We looked at Kafka's `exactly_once_v2` transactions and a Redis `SETNX` dedup key."
+6. **Why did you choose your solution?** "Kafka EOS only covers Kafka-to-Kafka pipelines, and Redis `SETNX` can drift from Postgres commits—a local DB unique constraint in the same ACID transaction is atomic and zero-dependency."
+
 ---
 
 ## Scenario 8: A third-party API becomes slow. How do you stop it from affecting your service?
@@ -547,6 +603,14 @@ public class PaymentClient {
 }
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's fault isolation—using strict timeouts, circuit breakers, bulkheads, and fallbacks so one slow third-party API can't exhaust our Tomcat threads and take down the whole platform."
+2. **How does it work internally?** "Resilience4j tracks failure and slow-call rates over a sliding window (`failureRateThreshold=50`, `slowCallDurationThreshold=2000ms`), trips `OPEN` to fail fast in 0ms, and pairs with a `Bulkhead` (`maxConcurrentCalls=15`) so excess calls never pile up."
+3. **How have you used it?** "We wrapped our external `paymentGateway` `RestClient` with a 500ms connect / 2s read timeout, a Resilience4j `@CircuitBreaker` + `@Bulkhead`, and a fallback that queues requests to `offlinePaymentQueue` and returns a pending status."
+4. **What problems did you encounter?** "Before we added the bulkhead, a partner gateway hanging for 30 seconds saturated all 200 Tomcat threads and caused health-check probes to fail across unrelated endpoints."
+5. **What alternatives did you consider?** "We considered simply raising our HTTP client timeouts or adding aggressive Spring `@Retry` loops."
+6. **Why did you choose your solution?** "Retries without a circuit breaker just amplify load on a struggling partner; combining tight timeouts, bulkheads, and an async queue fallback kept our core checkout up during partner brownouts."
+
 ---
 
 ## Scenario 9: Your application works perfectly in staging but fails in production. What do you compare?
@@ -573,6 +637,14 @@ graph TD
 | **Connection Pool** | HikariCP max=10, 1 user | HikariCP max=10, 500 req/s | APM Pool metrics / Prometheus |
 | **Load Balancer** | Direct internal access | AWS ALB with 60s idle timeout | CloudWatch / ALB 504 logs |
 | **OS Limits** | Default developer VM | Restricted container limits | `ulimit -n`, cgroup CPU quotas |
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an environment-parity gap where code passes in staging but breaks in production due to differences in data scale, config, network topology, or artifact versions."
+2. **How does it work internally?** "An N+1 query or missing index hides behind 5,000 cached staging rows and explodes at 50 million prod rows, while prod's AWS ALB 60s idle timeout, mTLS, or smaller HikariCP pool ratio exposes timeouts and connection starvation."
+3. **How have you used it?** "Whenever we hit a prod-only bug, we diff `/actuator/env` across profiles, check `pg_class.reltuples` for table skew, verify Docker image SHA digests, and compare ALB/ingress timeouts against Tomcat keep-alive."
+4. **What problems did you encounter?** "We once spent hours debugging a 502 in prod that never happened in staging because the prod ALB idle timeout was 60s while Spring's keep-alive was longer, causing half-closed socket races."
+5. **What alternatives did you consider?** "We tried reproducing the bug by replaying synthetic JMeter scripts in staging with small datasets."
+6. **Why did you choose your solution?** "Synthetic staging tests miss real data skew and network boundaries—running a structured 5-vector parity audit found the config and infrastructure drift in minutes."
 
 ---
 
@@ -630,6 +702,14 @@ try {
     throw new OrderProcessingException("Payment declined", e);
 }
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a silent production failure where requests fail or hang without leaving any exception stack trace in the application logs."
+2. **How does it work internally?** "Either traffic is rejected at the edge (ALB 499/502/504/413) before reaching the JVM, the kernel kills the pod with `Exit Code 137` (`OOMKilled`), a `catch` block swallows the exception, or log levels are clamped to `ERROR`."
+3. **How have you used it?** "We check ingress logs for 499/504s and `kubectl describe pod` for `OOMKilled`, flip package log levels to `DEBUG` at runtime via `POST /actuator/loggers/{pkg}`, and take `jstack` dumps if threads are hung."
+4. **What problems did you encounter?** "In one incident, a swallowed `catch (Exception e) { return false; }` in a recent PR silently dropped payments for 20 minutes with zero error logs."
+5. **What alternatives did you consider?** "We could have added `DEBUG` logs in code and redeployed, or restarted pods hoping the issue cleared."
+6. **Why did you choose your solution?** "Redeploying wipes out live JVM state and takes too long; Actuator dynamic logging, ingress logs, and git-diff inspection let us diagnose the silent failure in-place without downtime."
 
 ---
 

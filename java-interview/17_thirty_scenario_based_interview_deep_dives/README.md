@@ -97,6 +97,14 @@ flowchart LR
     Fix["ConcurrentHashMap / external lock / immutable snapshot"] --> OK["Safe"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's concurrent mutation corruption—sharing an unsynchronized `HashMap` across threads leads to lost updates, stale reads, and structural bucket corruption."
+2. **How does it work internally?** "`HashMap` fields (`table`, `size`, `modCount`) aren't `volatile` and `put()`/`resize()` aren't atomic, so concurrent writes overwrite bucket heads, lose `size++` increments, or corrupt Java 8 `TreeNode` pointers during `treeifyBin()`."
+3. **How have you used it?** "In our rate-counter and feature-flag caches we always use `ConcurrentHashMap` with atomic `compute()` or `computeIfAbsent()`, never `containsKey()` followed by `put()`."
+4. **What problems did you encounter?** "We once caught a thread-safety bug where a `HashMap` cache returned `null` for existing keys during a concurrent `resize()` under peak traffic."
+5. **What alternatives did you consider?** "We looked at `Collections.synchronizedMap(new HashMap<>())` and `ReadWriteLock`."
+6. **Why did you choose your solution?** "`synchronizedMap` locks the entire map on every read and write, whereas `ConcurrentHashMap` gives lock-free CAS on empty buckets and per-bin `synchronized` locking for near-linear read/write scaling."
+
 ---
 
 ### 02. A race condition causes duplicate payments. How would you solve it?
@@ -178,6 +186,14 @@ sequenceDiagram
     Note over A,B: Fix: idempotency key unique constraint + atomic update
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a Check-Then-Act (TOCTOU) race condition where two concurrent payment requests both read `PENDING` and double-charge the customer."
+2. **How does it work internally?** "Without an atomic lock or unique constraint, two threads interleave between `SELECT` and `INSERT/UPDATE`; we stop that with Redis `SETNX` (`setIfAbsent` with TTL) at the edge, a `UNIQUE (idempotency_key)` constraint in the DB, and forwarding the same key to the payment gateway."
+3. **How have you used it?** "In our payment service, the client sends a UUID `Idempotency-Key` header, we acquire a 60s Redis `setIfAbsent` lock, `saveAndFlush` the `PROCESSING` row under a unique index, and forward the key to Stripe."
+4. **What problems did you encounter?** "Early on we only checked Redis `SETNX`, and when Redis evicted a key or a retry arrived after 60s, a second charge slipped through until we added the DB unique constraint."
+5. **What alternatives did you consider?** "We considered distributed Redlock alone or pessimistic `SELECT ... FOR UPDATE` on the order row."
+6. **Why did you choose your solution?** "Defense-in-depth across Redis (fast in-flight deduplication), DB unique constraint (hard ACID guarantee), and gateway idempotency ensures zero double charges even if any one layer resets."
+
 ---
 
 ### 03. Thousands of threads are created and CPU usage spikes. What would you do?
@@ -230,6 +246,14 @@ flowchart LR
     Fix["Bounded ThreadPoolExecutor + queue + rejection policy"] --> Calm["Stable CPU"]
     VT["Or virtual threads for blocking I/O"] -.-> Fix
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's platform thread explosion—spawning thousands of OS threads triggers kernel context-switch thrashing, native `-Xss` memory exhaustion, and GC pressure."
+2. **How does it work internally?** "Each Linux thread reserves ~1MB of off-heap stack, so 5,000 threads burn 5GB outside the heap and force the scheduler to constantly flush CPU caches; bounded `ThreadPoolExecutor` caps concurrency, while Java 21 Virtual Threads park continuations in heap and unmount on blocking I/O."
+3. **How have you used it?** "We ran `top -H -p <pid>` and `jcmd <pid> Thread.print` to track down an unbounded `newCachedThreadPool()`, replaced it with an `ArrayBlockingQueue(500)` + `CallerRunsPolicy` pool, and moved I/O-bound callers to `Executors.newVirtualThreadPerTaskExecutor()`."
+4. **What problems did you encounter?** "We hit `OutOfMemoryError: unable to create new native thread` during a downstream retry storm before we bounded our executors."
+5. **What alternatives did you consider?** "We considered raising container RAM and `ulimit -u`, or rewriting the service in reactive WebFlux."
+6. **Why did you choose your solution?** "Bounded executors give immediate backpressure, and Virtual Threads let us keep clean, debuggable imperative code while scaling high-concurrency I/O."
 
 ---
 
@@ -315,6 +339,14 @@ flowchart LR
     TO --> Fast
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's sequential blocking latency—making 3 independent 10-second downstream calls back-to-back adds up to 30 seconds instead of running in parallel."
+2. **How does it work internally?** "`CompletableFuture.allOf()` on a dedicated pool or Virtual Threads dispatches all 3 HTTP calls concurrently so total latency becomes $\max(T_1, T_2, T_3)$, bounded by strict connect/read timeouts and a global `.get(3, SECONDS)` deadline."
+3. **How have you used it?** "In our dashboard aggregator, we fanned out profile, order, and balance calls concurrently with `CompletableFuture.supplyAsync(..., virtualThreadPool)`, strict 1s/2s timeouts, and `getNow(DEFAULT)` fallbacks."
+4. **What problems did you encounter?** "When we first used `supplyAsync` without a custom executor, blocking HTTP calls starved `ForkJoinPool.commonPool()` and slowed down unrelated endpoints."
+5. **What alternatives did you consider?** "We considered moving to Spring WebFlux `Mono.zip()` or introducing a BFF GraphQL gateway."
+6. **Why did you choose your solution?** "`CompletableFuture` on Virtual Threads with per-call fallbacks cut P99 latency from 30s to under 1.5s without rewriting our MVC stack."
+
 ---
 
 ### 05. Multiple threads update the same record. How would you maintain consistency?
@@ -361,6 +393,14 @@ flowchart TD
     Q -->|"Frequent conflicts"| Pes["Pessimistic row lock"]
     Q -->|"Counters"| Atom["Atomic UPDATE x = x + 1"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's write-skew / lost-update prevention when multiple threads concurrently modify the same database row."
+2. **How does it work internally?** "Optimistic `@Version` appends `AND version = ?` and fails with `OptimisticLockException` on conflict; pessimistic `SELECT ... FOR UPDATE` locks the row upfront; atomic SQL (`balance = balance - :amt WHERE balance >= :amt`) serializes the delta inside the DB engine in one round trip."
+3. **How have you used it?** "We use `@Version` with `@Retryable` for low-contention entity edits, `PESSIMISTIC_WRITE` for multi-step ledger transfers, and single-statement `atomicDebit` queries for wallet balances."
+4. **What problems did you encounter?** "Using `@Version` on a hot merchant wallet caused retry storms under concurrent webhooks, whereas `PESSIMISTIC_WRITE` held locks too long when external calls sat inside the transaction."
+5. **What alternatives did you consider?** "We considered JVM `synchronized` blocks (which break across multiple pods) and Redis distributed locks for every row update."
+6. **Why did you choose your solution?** "Atomic SQL updates for simple arithmetic and `@Version` for general entities avoid distributed lock overhead while guaranteeing strict ACID consistency."
 
 ---
 
@@ -409,6 +449,14 @@ flowchart TD
     Prof --> Cls["Classpath bloat"]
     Beans --> Fix["Lazy init, narrow scan, async warmup"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's Spring Boot startup regression—something like blocking `@PostConstruct` calls, broad `@ComponentScan`, or a heavy Flyway migration inflated boot time from 15s to 2m."
+2. **How does it work internally?** "`BufferingApplicationStartup` records nanosecond timings for every bean instantiation and `BeanPostProcessor` phase and exposes them at `/actuator/startup` so you can pinpoint the exact slow bean."
+3. **How have you used it?** "When a release tripled our pod startup time and failed Kubernetes readiness probes, we enabled `BufferingApplicationStartup(2048)` in staging, inspected `/actuator/startup`, and found a `@PostConstruct` synchronously warming a 500k-entry Redis cache."
+4. **What problems did you encounter?** "In another incident, `@SpringBootApplication` scanned a shared `com.company` root package, pulling in dozens of unintended auto-configurations."
+5. **What alternatives did you consider?** "We considered bumping Kubernetes `initialDelaySeconds` on the startup probe or turning on global `spring.main.lazy-initialization=true` in production."
+6. **Why did you choose your solution?** "Global lazy-init just shifts latency to the first user request and hides broken beans; profiling with `/actuator/startup` and moving warmups to `ApplicationReadyEvent` `@Async` fixed the root cause."
 
 ---
 
@@ -463,6 +511,14 @@ flowchart LR
     Fix2["Event / @Lazy break (last resort)"] --> OK
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a bean dependency cycle ($A \to B \to A$) that Spring Boot 2.6+ rejects at startup with `BeanCurrentlyInCreationException`."
+2. **How does it work internally?** "With constructor injection, Spring cannot instantiate `ServiceA` before `ServiceB` and vice versa; breaking it with `@Lazy` injects a CGLIB proxy, while decoupling via `ApplicationEventPublisher` removes the direct reference completely."
+3. **How have you used it?** "When `OrderService` and `NotificationService` developed a cycle after a feature merge, we decoupled them using `ApplicationEventPublisher.publishEvent(new OrderCompletedEvent(...))` and `@EventListener`."
+4. **What problems did you encounter?** "Someone initially suggested setting `spring.main.allow-circular-references=true`, which masked the coupling and caused subtle initialization-order NPEs in tests."
+5. **What alternatives did you consider?** "We considered `@Lazy` on one constructor parameter or merging both classes into one giant service."
+6. **Why did you choose your solution?** "Extracting shared logic or switching to Spring `ApplicationEvent`s keeps the dependency graph acyclic, enforces Single Responsibility, and makes unit testing clean."
+
 ---
 
 ### 08. API works locally but fails in production with LazyInitializationException.
@@ -506,6 +562,14 @@ flowchart LR
     Lazy --> Err["LazyInitializationException"]
     Fix["DTO projection / JOIN FETCH / EntityGraph in service layer"] --> OK["Data loaded inside tx"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's `LazyInitializationException`—touching a `FetchType.LAZY` Hibernate collection in the controller after the `@Transactional` service method closed the `Session`."
+2. **How does it work internally?** "Local dev often has `spring.jpa.open-in-view=true` (OSIV), which keeps the DB connection open through Jackson serialization; production disables OSIV to protect HikariCP, so uninitialized proxies throw `no Session`."
+3. **How have you used it?** "We keep `spring.jpa.open-in-view=false` everywhere and explicitly load needed associations inside the service using JPQL `JOIN FETCH`, `@EntityGraph`, or direct DTO constructor projections."
+4. **What problems did you encounter?** "Before disabling OSIV in staging, devs didn't notice N+1 lazy queries during JSON serialization until production HikariCP pools saturated."
+5. **What alternatives did you consider?** "We considered turning OSIV back on in production or changing associations to `FetchType.EAGER`."
+6. **Why did you choose your solution?** "`FetchType.EAGER` causes N+1/cartesian explosions across unrelated queries, and OSIV starves connection pools—explicit `JOIN FETCH` and DTO projections load only what each endpoint needs in one query."
 
 ---
 
@@ -551,6 +615,14 @@ flowchart LR
     Fix["rollbackFor = Exception.class, call via another bean"] --> OK["Expected rollback"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a partial commit inside a `@Transactional` flow where an exception fails to roll back earlier database writes."
+2. **How does it work internally?** "Spring AOP only intercepts external calls through the proxy (so `this.helper()` self-invocation bypasses `@Transactional`), and by default it only rolls back on unchecked `RuntimeException`/`Error`, committing on checked exceptions or swallowed `catch` blocks."
+3. **How have you used it?** "We enforce `@Transactional(rollbackFor = Exception.class)` across service methods, extract inner transactional methods into separate beans, and call `setRollbackOnly()` if a `catch` block handles an error."
+4. **What problems did you encounter?** "We hit a partial-commit bug where a checked `BusinessException` was thrown after saving an order, and Spring committed the half-finished order because `rollbackFor` wasn't set."
+5. **What alternatives did you consider?** "We considered wrapping everything in `TransactionTemplate.execute()` or avoiding checked exceptions everywhere."
+6. **Why did you choose your solution?** "Explicit `rollbackFor = Exception.class` and proper bean separation keep declarative `@Transactional` clean while eliminating proxy-bypass and checked-exception surprises."
+
 ---
 
 ### 10. Application suddenly throws OutOfMemoryError. How would you debug it?
@@ -587,6 +659,14 @@ flowchart TD
     Which -->|"Native / direct"| N["NMT + MaxDirectMemory"]
     Which -->|"Threads"| T["Too many threads / stack size"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an `OutOfMemoryError` (`Java heap space`, `Metaspace`, or `GC Overhead limit exceeded`) where the JVM exhausts a memory region."
+2. **How does it work internally?** "When live objects can't be reclaimed by GC, `-XX:+HeapDumpOnOutOfMemoryError` writes a `.hprof` snapshot so Eclipse MAT's Dominator Tree can trace the exact GC roots retaining the memory."
+3. **How have you used it?** "We bake `-XX:+HeapDumpOnOutOfMemoryError -XX:+ExitOnOutOfMemoryError` into our prod JVM flags, mount a persistent volume for `.hprof` dumps, and inspect the Dominator Tree in Eclipse MAT."
+4. **What problems did you encounter?** "In one incident, an unpaged `repository.findAll()` on a growing audit table blew through a 4GB heap; in another, `ThreadLocal` values on Tomcat threads leaked."
+5. **What alternatives did you consider?** "We considered just doubling `-Xmx` from 4GB to 8GB or restarting pods on a cron."
+6. **Why did you choose your solution?** "Raising `-Xmx` only delays a leak; automatic heap dumps plus `ExitOnOutOfMemoryError` let Kubernetes restart the unhealthy pod fast while preserving the `.hprof` evidence for MAT."
 
 ---
 
@@ -659,6 +739,14 @@ flowchart LR
     CB --> BH["Bulkhead isolates B's threads"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a cascading failure in an $A \to B \to C$ chain—when C goes down or hangs, B's threads block waiting on sockets until B and A both collapse."
+2. **How does it work internally?** "Strict connect/read timeouts cap socket wait, a Resilience4j `@CircuitBreaker` trips `OPEN` when failure/slow-call rates exceed 50% to fail fast in 0ms, and a `@Bulkhead` caps concurrent calls to C so B's remaining threads stay free."
+3. **How have you used it?** "We configured Resilience4j `circuitbreaker` (`slidingWindowSize=20`, `slowCallDurationThreshold=2000ms`) and `bulkhead` (`maxConcurrentCalls=20`) on `ServiceBClient` with a degraded cached fallback."
+4. **What problems did you encounter?** "Before adding the bulkhead, a slow downstream C tied up all 200 Tomcat threads in B, causing B's Kubernetes readiness probe to fail and taking down unrelated endpoints."
+5. **What alternatives did you consider?** "We considered simple Spring `@Retry` loops or raising timeouts."
+6. **Why did you choose your solution?** "Retries alone amplify load on a dying service; timeouts + circuit breaker + bulkhead + fallback contain the blast radius to just the C integration."
+
 ---
 
 ### 12. Same payment gets processed twice. How do you prevent duplicate processing?
@@ -702,6 +790,14 @@ flowchart LR
     Chk -->|"No"| Do["Process + store key + result in one tx"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's application-layer exactly-once payment semantics using a two-phase idempotency table so retries and replays never double-charge."
+2. **How does it work internally?** "`INSERT INTO idempotency_keys ... ON CONFLICT (idempotency_key) DO NOTHING` atomically claims the key; duplicates either get `409 Conflict` if `IN_PROGRESS` or the cached `response` JSON if `COMPLETED`, updated in the same transaction."
+3. **How have you used it?** "In our payment gateway service, every `POST /payments` requires an `idempotency_key` backed by `IdempotencyRepository.startProcessing()` and `complete()`."
+4. **What problems did you encounter?** "We had to handle the edge case where a pod crashed mid-flight leaving a key stuck in `IN_PROGRESS`—we added a `created_at` expiry sweep so stale locks don't block legitimate retries forever."
+5. **What alternatives did you consider?** "We looked at Redis-only `SETNX` locks or relying solely on the external payment provider's idempotency."
+6. **Why did you choose your solution?** "A Postgres `ON CONFLICT DO NOTHING` table gives ACID durability and lets us return the exact original `response` payload deterministically on client retries."
+
 ---
 
 ### 13. One microservice becomes slow and affects the entire system. What patterns would you use?
@@ -723,6 +819,14 @@ flowchart LR
     Slow["Slow service X"] --> Pat["Timeouts, bulkheads, circuit breaker, rate limit, async queue, caching"]
     Pat --> Iso["Failure stays contained"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's blast-radius containment—preventing one slow microservice from exhausting upstream thread pools and degrading the entire platform."
+2. **How does it work internally?** "We combine Bulkheads (dedicated thread/semaphore pools per dependency), slow-call Circuit Breakers, Token-Bucket rate limiting (`HTTP 429`), async Kafka/SQS decoupling, and outlier detection in Envoy/LoadBalancer to eject slow pods."
+3. **How have you used it?** "When our PDF-generation service slowed down during end-of-month billing, we moved its trigger to an async Kafka queue and added a Resilience4j bulkhead + slow-call circuit breaker on the status endpoint."
+4. **What problems did you encounter?** "Synchronous retries from 10 upstream callers turned a 2-second GC pause in one pod into a 30-second outage across the mesh."
+5. **What alternatives did you consider?** "We considered auto-scaling the slow service's pods aggressively, which only pushed the bottleneck onto its database."
+6. **Why did you choose your solution?** "Bulkheads, slow-call circuit breakers, and async queues isolate the slow dependency immediately without over-provisioning downstream databases."
 
 ---
 
@@ -761,6 +865,14 @@ flowchart LR
     MDC["trace_id in logs (MDC)"] -.-> S1
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's end-to-end distributed tracing across 15 microservices using W3C TraceContext (`traceparent`) and OpenTelemetry."
+2. **How does it work internally?** "The API Gateway generates a 128-bit `traceId` and `spanId`, OTel instrumentation propagates `traceparent` across HTTP/gRPC/Kafka headers, Micrometer binds `traceId` into Logback MDC (`%X{traceId}`), and spans export asynchronously to Jaeger/Tempo."
+3. **How have you used it?** "We enabled Micrometer Tracing + OTel across all Spring Boot services and added `[%X{traceId:-},%X{spanId:-}]` to `logback-spring.xml` so we can jump straight from a Jaeger waterfall to exact pod logs."
+4. **What problems did you encounter?** "Context propagation broke across `@Async` boundaries and Kafka consumers until we wrapped our `Executor` with `ContextPropagatingTaskDecorator` and enabled OTel Kafka header propagation."
+5. **What alternatives did you consider?** "We considered passing a custom `X-Correlation-Id` header manually in every `RestClient` and `KafkaListener`."
+6. **Why did you choose your solution?** "W3C `traceparent` with OpenTelemetry gives us standardized span timings, flamegraphs, and automatic MDC correlation across 15 services without boilerplate header code."
+
 ---
 
 ### 15. REST, Kafka or gRPC — which would you choose and why?
@@ -788,6 +900,14 @@ flowchart TD
     Q -->|"Internal low latency, streaming"| G["gRPC"]
     Q -->|"Async, decoupled, replay"| K["Kafka"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's choosing the right inter-service communication protocol—REST, gRPC, or Kafka—based on coupling, latency, and durability needs."
+2. **How does it work internally?** "REST uses text/JSON over HTTP with broad compatibility; gRPC uses binary Protobuf over HTTP/2 multiplexing for low-latency RPC; Kafka persists binary Avro/Protobuf events to an append-only log for decoupled pub/sub and replay."
+3. **How have you used it?** "We expose REST/JSON at the public API Gateway, use gRPC for internal sub-10ms pricing/auth RPCs, and publish domain events like `OrderPlaced` to Kafka for fulfillment and analytics."
+4. **What problems did you encounter?** "Using REST for internal high-QPS fan-out wasted CPU on JSON serialization, and using synchronous REST for order fulfillment coupled checkout availability to email/analytics uptime."
+5. **What alternatives did you consider?** "We considered standardizing on REST everywhere for simplicity or gRPC everywhere including public clients."
+6. **Why did you choose your solution?** "Matching each hop to its strengths—REST for external clients, gRPC for internal hot paths, Kafka for async decoupled events—keeps latency low and uptime high."
 
 ---
 
@@ -845,6 +965,14 @@ flowchart LR
     Id -->|"No"| Do["Process + record id (same tx)"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an idempotent Kafka consumer—ensuring at-least-once redeliveries after crashes or rebalances never execute business side effects twice."
+2. **How does it work internally?** "With `enable.auto.commit=false` and `MANUAL_IMMEDIATE` acks, the listener atomically inserts `eventId` into `processed_events` (`insertIfAbsent`) inside the same `@Transactional` boundary as `orderService.processOrder()`, skipping and acking duplicates."
+3. **How have you used it?** "In our `OrderEventConsumer`, we guard every message with `processedEventRepo.insertIfAbsent(eventId, partition, offset)` before running order logic and calling `ack.acknowledge()`."
+4. **What problems did you encounter?** "Before switching to manual acks with a DB deduplication table, a consumer rebalance after `max.poll.interval.ms` replayed uncommitted batches and created duplicate shipments."
+5. **What alternatives did you consider?** "We considered Kafka's `exactly_once` transactions or a Redis `SETNX` dedup cache."
+6. **Why did you choose your solution?** "DB-backed `insertIfAbsent` inside the business transaction is atomic with the order state change, whereas Redis can drift from Postgres and Kafka EOS doesn't span external databases."
+
 ---
 
 ### 17. One partition has much higher traffic than others. How would you fix it?
@@ -901,6 +1029,14 @@ flowchart LR
     Fix3 --> Even
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's Kafka Partition Skew (Hot Partition)—one partition gets overwhelmed because `murmur2(key) % N` routes a whale tenant or constant key to a single partition."
+2. **How does it work internally?** "Since Kafka hashes the message key to pick a partition, a `SaltedKeyPartitioner` appends a bounded random salt (`merchantId + "_" + salt`) for heavy tenants to spread their load across multiple partitions, or uses `key=null` Sticky Partitioning when order isn't needed."
+3. **How have you used it?** "When a VIP merchant generated 80% of our order volume and pegged one consumer pod at 100% CPU, we implemented a `SaltedKeyPartitioner` that salts `MERCHANT_VIP_001` across 5 partitions."
+4. **What problems did you encounter?** "Key salting breaks strict per-merchant global ordering, so we had to make sure downstream consumers only needed per-order ordering (or re-keyed by `orderId`)."
+5. **What alternatives did you consider?** "We considered simply adding more partitions to the topic (which doesn't fix single-key skew) or splitting whales onto a dedicated topic."
+6. **Why did you choose your solution?** "Salting heavy-tenant keys across a bounded sub-range evened out consumer lag immediately without provisioning separate topic infrastructure."
+
 ---
 
 ### 18/19. A message fails repeatedly during processing. What should happen next?
@@ -942,6 +1078,14 @@ public class KafkaRetryConfig {
 }
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a non-blocking retry and Dead Letter Queue (`.DLT`) pipeline for handling poison-pill messages that fail repeatedly."
+2. **How does it work internally?** "`DefaultErrorHandler` with `ExponentialBackOffWithMaxRetries` retries transient errors, skips retries on fatal ones (`DeserializationException`), and delegates to `DeadLetterPublishingRecoverer` to publish to `<topic>.DLT` with exception headers and commit the offset."
+3. **How have you used it?** "We wired a `DefaultErrorHandler` bean with 3 exponential retries (1s, 2x, 10s max) and a `DeadLetterPublishingRecoverer` across our order topics, backed by Datadog alerts on `.DLT` lag."
+4. **What problems did you encounter?** "Earlier, inline blocking retries stalled an entire partition during a downstream outage; we also had to mark `IllegalArgumentException` non-retryable so bad payloads wouldn't waste 3 retries."
+5. **What alternatives did you consider?** "We considered separate `retry-10s` / `retry-60s` topics (`@RetryableTopic`) or logging and dropping failed records."
+6. **Why did you choose your solution?** "`DefaultErrorHandler` + `DeadLetterPublishingRecoverer` unblocks partitions cleanly while preserving full stacktraces and headers in `.DLT` for safe replay."
+
 ---
 
 ### 20. How would you guarantee message ordering for a customer?
@@ -964,6 +1108,14 @@ flowchart LR
     One --> Ord["Order preserved"]
     Cons["Single consumer per partition, max.in.flight=1 or idempotent producer"] -.-> Ord
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's per-customer strict FIFO ordering in Kafka, which only guarantees order within a single partition."
+2. **How does it work internally?** "Setting `customerId` as the record key routes all events for that customer to the same partition; on the producer, `enable.idempotence=true` with `max.in.flight.requests.per.connection <= 5` prevents retry reordering, and a single-threaded partition consumer preserves sequence."
+3. **How have you used it?** "In our account-lifecycle topic we key every event by `customerId`, enable idempotent producers, and process each partition sequentially without handing records off to an unordered worker pool."
+4. **What problems did you encounter?** "A teammate once added an `@Async` executor inside the `@KafkaListener`, which immediately scrambled `CREATED` and `UPDATED` events for the same customer."
+5. **What alternatives did you consider?** "We considered stamping sequence numbers on events and buffering/reordering them in the consumer database."
+6. **Why did you choose your solution?** "Partition-keyed ordering with `enable.idempotence=true` and sequential per-partition consumption gives native Kafka ordering with zero application-side buffering."
 
 ---
 
@@ -1007,6 +1159,14 @@ flowchart TD
     Idx --> Fix["Fix + verify"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's troubleshooting a sudden query latency regression—from 50ms to 10s—caused by plan flips, stale statistics, lock waits, or table bloat."
+2. **How does it work internally?** "`EXPLAIN (ANALYZE, BUFFERS)` reveals if the planner switched from an Index Scan to a Sequential Scan or hit buffer misses, while `pg_stat_activity` shows `wait_event_type` when blocked on row locks from uncommitted transactions."
+3. **How have you used it?** "When our `orders` lookup jumped to 10s, we ran `EXPLAIN (ANALYZE, BUFFERS, SETTINGS)` on a replica and checked `pg_stat_activity` for queries running over 5 seconds, finding stale stats after a bulk import."
+4. **What problems did you encounter?** "In PostgreSQL, heavy update/delete churn created dead tuples faster than autovacuum could clean, forcing index scans to wade through bloated pages."
+5. **What alternatives did you consider?** "We considered adding a Redis cache in front of the query or throwing more vCPUs at the RDS instance."
+6. **Why did you choose your solution?** "Running `ANALYZE`, fixing the index, and tuning autovacuum resolved the 10s regression at the source without extra caching layers or hardware spend."
+
 ---
 
 ### 22. Database CPU reaches 100% during peak hours. What steps would you take?
@@ -1029,6 +1189,14 @@ flowchart LR
     CPU --> Con["Connection storm -> pooler"]
     CPU --> Read["Offload reads to replicas"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's emergency database CPU saturation (100%) during peak traffic, risking connection timeouts and cascading service failure."
+2. **How does it work internally?** "We inspect `pg_stat_statements` / `pg_stat_activity` to terminate runaway queries (`pg_terminate_backend`), route `@Transactional(readOnly = true)` traffic to read replicas, cache hot keys in Redis, and multiplex thousands of app connections through PgBouncer/RDS Proxy."
+3. **How have you used it?** "During a peak-hour CPU spike, we killed two unindexed ad-hoc queries via `pg_terminate_backend(pid)`, put hot catalog lookups behind a 30s Redis TTL, and routed read-only endpoints to Aurora Reader replicas."
+4. **What problems did you encounter?** "With 200 pods each opening 25 HikariCP connections, 5,000 idle/active DB connections caused severe Postgres context-switching overhead until we added RDS Proxy."
+5. **What alternatives did you consider?** "We considered vertically scaling the primary instance immediately (which requires a failover/reboot)."
+6. **Why did you choose your solution?** "Killing runaway queries, offloading reads to replicas, and multiplexing connections with RDS Proxy stabilized CPU in minutes without a primary failover."
 
 ---
 
@@ -1053,6 +1221,14 @@ flowchart LR
     Row --> Opt["Optimistic: version check, retry loser"]
     Row --> Pes["Pessimistic: second waits for lock"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's row-level concurrency control when two transactions update the same record simultaneously."
+2. **How does it work internally?** "Under `READ COMMITTED`, the second writer blocks on the row lock and then overwrites the first commit (Lost Update); we prevent that with `@Version` optimistic checks, `SELECT ... FOR UPDATE` pessimistic locks, or atomic delta SQL (`balance = balance - 50 WHERE balance >= 50`)."
+3. **How have you used it?** "We use `@Version` on low-contention user/order entities, `SELECT ... FOR UPDATE` for multi-table financial settlements, and atomic delta `UPDATE`s for wallet debits."
+4. **What problems did you encounter?** "Holding `SELECT ... FOR UPDATE` locks while making an external HTTP call inside the same transaction caused lock-wait timeouts across unrelated requests."
+5. **What alternatives did you consider?** "We considered elevating the entire database to `SERIALIZABLE` isolation."
+6. **Why did you choose your solution?** "Combining atomic SQL deltas for balance math with `@Version` for general entities prevents lost updates without `SERIALIZABLE` retry overhead."
 
 ---
 
@@ -1099,6 +1275,13 @@ flowchart LR
     Gold --> Query["Athena / Databricks SQL (Partition Pruning)"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's scaling a multi-hundred-million-row table where B-Trees no longer fit in RAM and queries become disk-I/O bound."
+2. **How does it work internally?** "Range partitioning (`PARTITION BY RANGE (created_at)`) lets the planner prune irrelevant partitions; keyset pagination (`WHERE id > :last`) avoids `OFFSET` scans; covering `INCLUDE` indexes enable Index-Only Scans; and cold data moves to S3 Parquet/Iceberg."
+3. **How have you used it?** "On our 400M-row `orders` table, we partitioned by quarter (`orders_2026_q1`), switched list APIs to keyset pagination, and archived records older than 1 year to S3 Parquet."
+4. **What problems did you encounter?** "Queries that forgot to include `created_at` in the `WHERE` clause couldn't partition-prune and scanned every child partition."
+5. **What alternatives did you consider?** "We considered horizontal application-level sharding across multiple Postgres clusters."
+6. **Why did you choose your solution?** "Native range partitioning + keyset pagination + S3 cold archiving gave us sub-20ms OLTP queries without the operational complexity of cross-shard joins and distributed transactions."
 
 ---
 
@@ -1138,6 +1321,14 @@ flowchart TD
     P --> Why2["Avoids retry storms"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's choosing the right locking strategy for inventory—optimistic locking collapses under flash-sale contention, so high-contention SKUs need atomic decrements or Redis pre-allocation."
+2. **How does it work internally?** "With 10,000 buyers hitting 50 units, optimistic `@Version` fails 9,999 requests and triggers a retry storm; instead, atomic SQL (`stock = stock - :qty WHERE stock >= :qty`) or a Redis Lua `DECRBY` script serializes decrements in microseconds."
+3. **How have you used it?** "For normal catalog SKUs we use `@Version`, and for flash-sale drops we pre-load stock into Redis and run an atomic Lua script that decrements stock and emits an order event to Kafka."
+4. **What problems did you encounter?** "Using `@Version` during a product launch saturated HikariCP with 99% failed optimistic retries, and we had to reconcile Redis-to-DB stock if a downstream payment failed."
+5. **What alternatives did you consider?** "We considered `SELECT ... FOR UPDATE` pessimistic locking on the primary DB for flash sales."
+6. **Why did you choose your solution?** "Redis Lua pre-allocation handles tens of thousands of concurrent decrements in-memory with zero DB lock contention, while Kafka persists confirmed orders asynchronously."
+
 ---
 
 # ☁️ Part 6: System Design, AWS & Production Reliability
@@ -1166,6 +1357,14 @@ flowchart LR
     Pods --> DB[("DB + replicas")]
     Pods --> Async["Queue for heavy work"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's scaling a Spring Boot API to 100,000 req/min (~1,667 RPS average, ~5,000 RPS peak) across edge, compute, cache, and database tiers."
+2. **How does it work internally?** "CloudFront/WAF absorbs static and malicious traffic, an ALB distributes load across auto-scaled stateless pods using Java 21 Virtual Threads, Caffeine + Redis Cluster absorb hot reads, and Aurora Primary/Readers sit behind RDS Proxy."
+3. **How have you used it?** "In our high-traffic API tier we combined Target-Tracking HPA/ECS scaling, Caffeine L1 + ElastiCache Redis L2 caching, RDS Proxy connection pooling, and SQS/Kafka offloading for heavy async writes."
+4. **What problems did you encounter?** "At 4,000 RPS, pod auto-scaling outran our DB `max_connections` until we introduced RDS Proxy, and cold-start pods caused brief latency spikes before we added pre-warming."
+5. **What alternatives did you consider?** "We considered vertical scaling with huge monolith instances or sharding the primary database upfront."
+6. **Why did you choose your solution?** "Stateless horizontal scaling with L1/L2 caching, read replicas, and RDS Proxy handles 5,000+ RPS cleanly with minimal operational complexity."
 
 ---
 
@@ -1210,6 +1409,14 @@ flowchart LR
     TB -->|"Allowed"| Svc["Service"]
     TB -->|"Denied"| R429["429 + Retry-After"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's distributed API rate limiting using Token Bucket / Sliding Window algorithms in Redis to stop abuse and return `HTTP 429`."
+2. **How does it work internally?** "Each request resolves a key (API key, JWT `sub`, or IP), runs an atomic Redis Lua script (like Spring Cloud Gateway's `RequestRateLimiter` or Bucket4j) to check/consume tokens, and emits `X-RateLimit-*` and `Retry-After` headers."
+3. **How have you used it?** "We configured Spring Cloud Gateway's Redis `RequestRateLimiter` (`replenishRate: 100`, `burstCapacity: 200`) keyed by authenticated `userKeyResolver`, backed by AWS WAF IP rules at the edge."
+4. **What problems did you encounter?** "Early on, an in-memory per-pod rate limiter let abusers multiply their quota by the number of pods, and NATed corporate IPs got unfairly throttled until we keyed by JWT subject."
+5. **What alternatives did you consider?** "We considered relying solely on AWS WAF rate rules or API Gateway's built-in usage plans."
+6. **Why did you choose your solution?** "Redis-backed Token Bucket at the gateway gives per-user burst tolerance and sub-millisecond distributed enforcement across all pods."
 
 ---
 
@@ -1270,6 +1477,14 @@ flowchart LR
     Rec["Warm cache gradually on recovery (no stampede)"] -.-> DB
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a Fail-Open Redis strategy with thundering-herd protection so a Redis crash degrades gracefully instead of taking down the database."
+2. **How does it work internally?** "Requests check an in-process Caffeine L1 cache first, wrap Redis calls in a `try-catch` + Circuit Breaker to fail open on `RedisConnectionException`, and use singleflight/semaphore guards so only one thread per key hits the DB."
+3. **How have you used it?** "In `ProductService`, we layered a 60-second `Caffeine` L1 cache in front of `StringRedisTemplate` with a fail-open `try-catch` fallback to `ProductRepository`."
+4. **What problems did you encounter?** "During an ElastiCache failover before we added Caffeine L1, 10,000 concurrent requests bypassed Redis simultaneously and stampeded Postgres."
+5. **What alternatives did you consider?** "We considered failing closed (returning 503s when Redis is down) or keeping all data in-memory without Redis."
+6. **Why did you choose your solution?** "L1 Caffeine + fail-open Redis circuit breaking keeps customer traffic flowing during Redis outages while protecting the primary DB from stampedes."
+
 ---
 
 ### 29. EC2 needs secure access to S3. How would you configure it without storing credentials?
@@ -1321,6 +1536,14 @@ flowchart LR
     No["No access keys in code or env"] -.-> EC2
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's zero-credential AWS S3 access from EC2 using IAM Roles, Instance Profiles, and IMDSv2 temporary STS tokens."
+2. **How does it work internally?** "The EC2 Instance Profile attaches a least-privilege IAM Role (`s3:GetObject`, `s3:PutObject`), and `DefaultCredentialsProvider` in AWS SDK v2 fetches auto-rotating STS credentials from `169.254.169.254` via IMDSv2."
+3. **How have you used it?** "We configure `S3Client.builder().credentialsProvider(DefaultCredentialsProvider.create())` in Spring Boot, attach an Instance Profile to EC2/ECS tasks, and enforce IMDSv2-only on our launch templates."
+4. **What problems did you encounter?** "We had to explicitly enforce IMDSv2 (`HttpTokens=required`) after a security audit flagged SSRF risk on legacy IMDSv1, and set `hop-limit=2` for containerized workloads."
+5. **What alternatives did you consider?** "We considered injecting rotated IAM user keys via Kubernetes Secrets or AWS Secrets Manager."
+6. **Why did you choose your solution?** "IAM Roles + Instance Profiles eliminate static secret storage, rotation scripts, and leak blast radius completely."
+
 ---
 
 ### 30. A deployment causes increased latency. How would you find the root cause and roll back safely?
@@ -1345,6 +1568,14 @@ flowchart LR
     Cmp --> RB["Rollback to previous digest"]
     RB --> RCA["Root cause in staging, add canary + SLO gate"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a deploy-triggered latency incident playbook prioritizing fast MTTR via canary rollback before deep root-cause profiling."
+2. **How does it work internally?** "Automated Canary Analysis (Argo Rollouts / CodeDeploy) watches P99 latency and error SLOs to roll back 100% of traffic to the previous digest, while differential APM flamegraphs and `async-profiler` isolate new slow queries, GC spikes, or lock hotspots."
+3. **How have you used it?** "When a deploy pushed P99 from 120ms to 900ms, we rolled back traffic in under 2 minutes via Argo Rollouts, compared before/after Datadog traces, and spotted an accidental N+1 query in the new release."
+4. **What problems did you encounter?** "In an earlier incident, engineers spent 25 minutes debugging live pods before rolling back, extending customer impact unnecessarily."
+5. **What alternatives did you consider?** "We considered SSHing in to tweak feature flags or hot-patching the jar in place."
+6. **Why did you choose your solution?** "Rolling back to the last known-good digest restores SLOs immediately, and differential APM + `async-profiler` lets us fix the regression safely in staging."
 
 ---
 

@@ -903,6 +903,14 @@ flowchart LR
 1. **What if the nearest dealer's DMS is offline when the fault triggers?**  
    *Answer:* The Outbox/retry queue buffers the DMS draft creation while **still alerting the Fleet Manager and CRC agent immediately** with the dealer's phone/slot info so truck rescue isn't delayed!
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an event-driven connected-vehicle uptime flow that turns a critical truck DTC fault into an immediate fleet alert and a staged dealer repair order."
+2. **How does it work internally?** "Telemetry hits GCP API Gateway into Cloud Pub/Sub partitioned by VIN, where a Spring Boot stream processor deduplicates 5-minute bursts, enriches warranty and SLA data from Redis and Cloud SQL, matches certified dealers by bay and parts availability, and stages a DRAFT RO via an idempotent DMS adapter."
+3. **How have you used it?** "We designed this exact pattern for commercial fleet uptime so drivers and fleet managers get alerted in seconds while the dealer service bay already has the repair order pre-staged before the truck arrives."
+4. **What problems did you encounter?** "Dealer DMS endpoints go offline or time out right when a truck breaks down, which would either lose the repair order or delay the driver alert if handled synchronously."
+5. **What alternatives did you consider?** "We considered synchronous REST from the telemetry processor straight to the DMS, or queuing everything including the driver notification behind the DMS call."
+6. **Why did you choose your solution?** "Decoupling the fleet alert from an Outbox-backed DMS retry queue guarantees the driver and fleet manager are notified immediately even when a dealer's DMS is temporarily unreachable."
+
 ---
 
 ### Q39. Scenario: Dealer DMS Sync API Drops Under Peak Morning Service Check-In
@@ -918,6 +926,14 @@ flowchart LR
 #### Follow-Up Questions & Answers
 1. **How do you show sync status clearly to the service advisor on the React tablet?**  
    *Answer:* Display a clear non-blocking badge (`Saved Locally — Syncing with DMS`) updated live via SSE/WebSocket once the background worker confirms DMS sync.
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a bulkhead-isolated, store-and-forward resilience pattern that keeps dealer service check-in running when a third-party DMS API degrades."
+2. **How does it work internally?** "Each DMS vendor gets its own Resilience4j bulkhead, 500 ms timeout, and circuit breaker; when it trips OPEN, incoming check-ins save to Cloud SQL with a 202 Accepted response, enqueue to an Outbox/PubSub retry queue with jittered backoff, and drain in order once HALF_OPEN probes pass."
+3. **How have you used it?** "We used this exact dual-channel isolation pattern in our centralized scheduler and dealer integration blueprints so one slow vendor never exhausts shared thread pools across healthy dealers."
+4. **What problems did you encounter?** "During morning check-in peaks, a single hanging vendor API would tie up shared HTTP threads for 20 seconds and stall tablets at completely unrelated dealerships."
+5. **What alternatives did you consider?** "We looked at simply increasing global HTTP timeouts or failing check-in outright with a 503 error until the DMS vendor recovered."
+6. **Why did you choose your solution?** "Persisting locally in Cloud SQL and draining asynchronously via Outbox lets advisors keep checking trucks in at the bay while SLO burn-rate alerts pinpoint the exact failing vendor."
 
 ---
 
@@ -935,4 +951,12 @@ flowchart LR
 #### Follow-Up Questions & Answers
 1. **How do you prove financial parity before cutting over billing writes?**  
    *Answer:* Run **Shadow / Dark Comparison** where both legacy and new billing engines compute invoices for live traffic in parallel, diffing every line item down to the cent (`BigDecimal`) automatically before flipping traffic!
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a zero-downtime Strangler Fig modernization combined with a CDC-fed BigQuery lakehouse to replace a legacy Oracle fleet billing monolith."
+2. **How does it work internally?** "Debezium or DataStream streams Oracle changes via Cloud Pub/Sub into BigQuery for immediate analytics, while Apigee routes read APIs to new Java 21 Spring Boot services and shadow-runs new write logic in parallel with BigDecimal cent-level diffing before canary cutover."
+3. **How have you used it?** "I've applied this incremental strangler and CDC decoupling playbook whenever a legacy core system couldn't afford downtime while business teams needed real-time analytics and faster releases."
+4. **What problems did you encounter?** "Running heavy executive reporting directly against the legacy Oracle OLTP database risked locking invoice generation, and cutting over billing writes without proof risked silent cent-level rounding drift."
+5. **What alternatives did you consider?** "We considered a big-bang rewrite with a weekend cutover window, or exposing read replicas directly from Oracle for analytics."
+6. **Why did you choose your solution?** "Offloading analytics via CDC first delivers immediate value with zero OLTP impact, and 30 days of automated shadow parity verification eliminates financial reconciliation risk before retiring legacy endpoints."
 

@@ -113,6 +113,14 @@ flowchart LR
     Roll["Safe rollout: shadow, canary, rollback"] -.-> PV
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a three-plane control architecture separating config-driven model routing, Git-backed prompt versioning, and sticky feature-flag canary rollouts."
+2. **How does it work internally?** "Immutable YAML prompts like `triage@7.2.0` live in Git with schema bindings; `PromptResolver` sticky-buckets users via feature flags and tags OTel spans, while `CanaryGuard` auto-reverts if thumbs-down, schema failure, citation, or P95 latency breaches."
+3. **How have you used it?** "In our Scheduler Copilot, we shipped 14 prompt releases in a single quarter with zero user-facing regressions and ~10-second flag rollbacks."
+4. **What problems did you encounter?** "Previously, prompts lived in Java strings requiring full deploys to fix, and when prompt 7 lifted offline faithfulness 3 points, our 5% canary caught a 12% latency spike on a high-log tenant."
+5. **What alternatives did you consider?** "We rejected managing prompts only in a SaaS UI that bypasses Git code review and CI evals, as well as big-bang model upgrades or non-sticky random canaries."
+6. **Why did you choose your solution?** "Git-synced immutable templates plus automated cohort rollback let us add log truncation before full rollout and cut rollback time from a 20-minute deploy to a 10-second flag flip."
+
 ---
 
 ## C2. Describe an agentic workflow you built; how did you control state, tool invocation, and human-in-the-loop checkpoints?
@@ -226,6 +234,14 @@ stateDiagram-v2
     Execute --> Verify
     Verify --> [*]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an explicit finite-state-machine remediation agent where the LLM reasons within a state while Java code controls state transitions, tool visibility, and HITL approvals."
+2. **How does it work internally?** "`RemediationOrchestrator` advances `RECEIVED → DIAGNOSING → PLANNING → AWAITING_APPROVAL → EXECUTING → VERIFYING → RESOLVED` under pessimistic row locks (`SELECT ... FOR UPDATE`), exposing read-only tools during diagnosis and requiring a SHA-256 plan-hash match from Teams before destructive execution."
+3. **How have you used it?** "We built this for our Scheduler Copilot across ~3,000 daily job failures, auto-resolving ~38% of known transient failures and cutting MTTR from 47 minutes to 12 minutes."
+4. **What problems did you encounter?** "Around 60% of daily failures were repetitive, yet letting an LLM hold write tools during diagnosis or relying on in-memory state risked premature mutations or lost context on pod restarts."
+5. **What alternatives did you consider?** "We rejected a free-form ReAct loop with all tools always visible, in-memory state, and informal 'reply yes in chat' approvals not bound to the plan."
+6. **Why did you choose your solution?** "State-scoped tool exposure, persisted FSM checkpoints (later ported to Temporal for durable timers), and plan-hash-bound Teams cards delivered ~4-minute median approvals with zero unauthorized actions."
 
 ---
 
@@ -341,6 +357,14 @@ flowchart LR
     State[("Durable state")] -.-> Wf
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a fault-tolerant, checkpointed orchestration pattern for long-running AI workflows like nightly failure digests and 420k-chunk corpus re-embedding."
+2. **How does it work internally?** "Each `WorkflowStep` persists its output before the next starts using an idempotency key (`runId:step:inputHash`), holds a heartbeated lease, applies a retry taxonomy (retrying 429/5xx with jittered `Retry-After`, dead-lettering schema/policy errors), and uses saga compensations."
+3. **How have you used it?** "We modelled our 2-hour nightly failure-digest workflow as a chained job on our centralized scheduler, plus 500-chunk batched fan-outs for full re-indexing."
+4. **What problems did you encounter?** "Previously, a transient LLM provider blip at step 5 of 6 restarted the entire 2-hour workflow from step 1, re-spending the whole LLM budget."
+5. **What alternatives did you consider?** "We evaluated fire-and-forget Celery-style tasks (no checkpoints or compensation) and managed Step Functions, before later adopting Temporal for long HITL waits."
+6. **Why did you choose your solution?** "Persisted checkpoints plus a strict retry taxonomy cut wasted LLM spend on failures by 92%, lifted digest completion from 96% to 99.7%, and completed 420k-chunk re-embeds in ~35 minutes."
+
 ---
 
 ## C4. Tell me about your approach to observability, alerting, and incident response for AI-powered services.
@@ -432,6 +456,14 @@ flowchart LR
     Al --> Run["Runbook + incident review"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's unified OTel GenAI observability pairing infrastructure health with AI quality SLIs and multi-window SLO burn-rate alerts."
+2. **How does it work internally?** "An `@AiObserved` AOP aspect attaches `gen_ai.request.model`, token counts, cost, `prompt.version`, and `rag.citation_coverage` onto OTel spans, feeding multi-window Prometheus burn-rate alerts backed by fast-lever runbooks."
+3. **How have you used it?** "We instrumented our entire Scheduler Copilot pipeline from gateway to tools so Grafana and Cloud Trace correlate latency, cost, and schema/citation quality in one trace."
+4. **What problems did you encounter?** "Our early dashboards had ~40 noisy static threshold alerts that on-call ignored, causing a real 2-day quality drop to slip through unnoticed."
+5. **What alternatives did you consider?** "We rejected logging plaintext prompts/responses (PII and cross-tenant risk), static threshold alerts, or an isolated AI-only SaaS disconnected from infra traces."
+6. **Why did you choose your solution?** "OTel GenAI conventions plus SLO burn-rate alerts cut alert volume by 70%, shrank quality-drift detection from 2 days to ~10 minutes, and kept copilot incident MTTR around 25 minutes."
+
 ---
 
 ## C5. Which GenAI framework choices do you prefer (LangChain/LangGraph), and how do you justify architecture decisions?
@@ -502,6 +534,14 @@ flowchart TD
     Q -->|"Stateful agents, cycles, checkpoints"| LG["LangGraph"]
     LG --> Why["Decision recorded in ADR: control, testability, observability"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an ADR-driven framework selection approach that uses LangChain4j for model/RAG primitives in Java, plain Java FSMs for regulated orchestration, and LangGraph for Python evals and prototypes."
+2. **How does it work internally?** "All framework types stay confined to an `adapters` package behind `GenAiPort` and `ContentRetriever` interfaces, scored in ADR-014 across state control (25%), Java fit (20%), RAG blocks (15%), portability (15%), testability (15%), and maturity (10%)."
+3. **How have you used it?** "When our team was split between Python LangChain agents and staying in our Java/Spring Boot estate for Scheduler Copilot, we ran a one-sprint two-candidate spike on the same slice."
+4. **What problems did you encounter?** "Classic LangChain agent executors hid loop control and churned APIs, while introducing a Python runtime into our core Java platform meant rebuilding security, Resilience4j, and observability."
+5. **What alternatives did you consider?** "We scored LangChain4j + own FSM (4.6), Spring AI (3.95), a LangGraph Python sidecar (3.95), and raw provider SDKs (3.5)."
+6. **Why did you choose your solution?** "LangChain4j behind our own Java FSM reused ~60% of existing platform code, passed the architecture board in one review, and kept a clean ~2-sprint exit strategy."
 
 ---
 
@@ -612,6 +652,14 @@ flowchart LR
     BP["Backpressure via consumer lag scaling"] -.-> Chunk
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an event-driven Kafka RAG indexing pipeline using Debezium CDC, compacted topics, staged consumer groups, and content-hash deduplication."
+2. **How does it work internally?** "`doc.changed` (log-compacted by `tenant:docId`) feeds separate consumer groups for PII redaction, chunking, micro-batched embedding (64 chunks/call), and idempotent upsert, with KEDA scaling on lag and `.DLT` dead-lettering for poison PDFs."
+3. **How have you used it?** "We applied our train-ticketing and scheduler Kafka patterns directly to Scheduler Copilot's Confluence runbooks, S3 RCAs, and job definitions."
+4. **What problems did you encounter?** "Our nightly full re-index took ~5 hours, cost ~10× incremental, left the copilot up to 24 hours stale, and a single malformed PDF could stall processing."
+5. **What alternatives did you consider?** "We rejected nightly batch re-indexing, a single monolithic consumer, and partitioning by `tenantId` (which creates hot partitions for large tenants)."
+6. **Why did you choose your solution?** "Content-hash chunk deduplication cut re-indexing cost by 90%, freshness improved from 24 hours to <2 minutes P95, and replaying `doc.changed` rebuilds a full 420k-chunk index in ~35 minutes."
+
 ---
 
 ## C7. Describe a challenging production incident involving AI or integration; how did you debug and fix it?
@@ -694,6 +742,14 @@ flowchart LR
     Root --> Fix["Fix + guardrail"]
     Fix --> Post["Post-mortem + eval case"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a multi-layer overload protection pattern—single-owner retries, 10% retry budgets, thread-pool bulkheads, and Redis fair-share rate limits—born from a quarter-end 429 storm."
+2. **How does it work internally?** "A `RetryBudget` caps retries at 10% of 30-second traffic, Bucket4j on Redis enforces per-tenant RPM limits, a `ThreadPoolBulkhead` isolates LLM calls from tier-0 endpoints, and `FallbackChatModel` fails over across model families."
+3. **How have you used it?** "We hardened our Scheduler Copilot integration layer after a quarter-end LLM provider 429 throttle pushed copilot P95 past 20 seconds and degraded our core scheduler API."
+4. **What problems did you encounter?** "Traces revealed SDK, Resilience4j, and UI retries were stacking to amplify outbound calls 3.4× during 429s, while backoff sleeps starved the shared Tomcat thread pool."
+5. **What alternatives did you consider?** "We rejected keeping stacked client/SDK retries, sharing Tomcat pools with tier-0 scheduling, or ignoring `Retry-After` headers."
+6. **Why did you choose your solution?** "Switching to search-only degraded mode recovered the scheduler in ~25 minutes, and our structural retry budget, bulkhead, and provider fallback kept the next quarter-end throttle at <1% errors with zero scheduler impact."
 
 ---
 
@@ -810,6 +866,14 @@ flowchart TD
     T --> Ex["E2E on golden journeys"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a GenAI test pyramid separating deterministic unit, contract, and scripted-model component tests from gated statistical evals, paired with MSW frontend streaming tests."
+2. **How does it work internally?** "Fast JUnit 5 unit tests (80% coverage gate) and prompt-snapshot/schema checks sit below `ScriptedChatModel` tests for hallucinated citations and 429s, while React Testing Library + MSW verify SSE token streaming, clickable citations, and `insufficient_evidence` states."
+3. **How have you used it?** "We standardized this across backend and React frontend teams on Scheduler Copilot, mirroring the Jest/JUnit 5 quality gates I built in my OpenHands work."
+4. **What problems did you encounter?** "Early copilot tests called the real LLM on every run—taking 8 minutes, flaking ~12% of the time, and missing SSE mid-stream abort bugs on the UI."
+5. **What alternatives did you consider?** "We rejected asserting exact LLM output strings, calling real LLMs in unit tests, or relying on manual QA for streaming chat edge cases."
+6. **Why did you choose your solution?** "Mocking strictly at the `ChatModel` provider boundary and SSE HTTP layer cut PR CI from 8 minutes to 3 minutes, dropped flakiness from 12% to <1%, and reduced escaped GenAI defects by 60%."
+
 ---
 
 ## C9. How did you design a production RAG pipeline with reliability, observability, and low-latency retrieval?
@@ -913,6 +977,14 @@ flowchart LR
     Obs["Spans + eval scores"] -.-> Gen
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a low-latency hybrid RAG retrieval pipeline engineered to a strict 250 ms P95 retrieval budget using HNSW tuning, virtual-thread parallelism, and timeout fallbacks."
+2. **How does it work internally?** "A Caffeine-cached 1024-d query embedding runs BM25 and OpenSearch HNSW (`m=16, ef_construction=256, ef_search=128`) concurrently on Java 21 virtual threads with 150 ms timeouts, fuses via RRF, and reranks top-20 to 6 with a 120 ms timeout fallback."
+3. **How have you used it?** "We tuned this for our Scheduler Copilot over 420k+ chunks to hit 0.7-second streaming TTFT and 2.4-second end-to-end P95 latency."
+4. **What problems did you encounter?** "Sequential BM25 → vector → rerank with post-filtering pushed retrieval P95 to ~900 ms and risked empty results for smaller tenants."
+5. **What alternatives did you consider?** "We tested flat exact kNN (too slow at 420k+ chunks), IVF-PQ (recall dropped to ~0.90), 1536-d embeddings, and post-filtering."
+6. **Why did you choose your solution?** "Pre-filtered 1024-d HNSW in RAM plus virtual-thread parallel hybrid search and a 120 ms rerank timeout cut retrieval P95 from 900 ms to 230 ms while holding Recall@10 at 0.89."
+
 ---
 
 ## C10. How have you used resilience patterns like circuit breakers, retries, and caching to keep AI systems stable?
@@ -1001,6 +1073,14 @@ flowchart LR
     CB --> P1["Primary model"]
     CB -->|"Open"| P2["Fallback model"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a layered resilience and caching stack—derived timeouts, per-model circuit breakers, bulkheads, two-level rate limits, and L1/L2/semantic caching—that degrades gracefully to search-only mode."
+2. **How does it work internally?** "`ResilientGenerator` checks L1 Caffeine, L2 Redis exact, and Redis semantic cache (cos ≥ 0.95, keyed by tenant, prompt, and index version) before calling primary → secondary → search-only via Resilience4j decorators."
+3. **How have you used it?** "We applied this across Scheduler Copilot's LLM, embedding, and reranker dependencies, extending the circuit-breaker and fallback discipline from our centralized scheduler."
+4. **What problems did you encounter?** "Provider incidents previously caused 20–60 minute copilot outages, and testing semantic caching at cos 0.85 produced wrong hits when error codes differed by a single digit."
+5. **What alternatives did you consider?** "We rejected caching mutable agent remediation outputs, using a global circuit breaker across all models, or failing with a generic 'try later' error."
+6. **Why did you choose your solution?** "Per-model breakers, cos ≥ 0.95 version-keyed caching on read-only answers, and search-only fallback kept availability at 99.95% across three provider incidents while cutting LLM calls by 31%."
 
 ---
 
@@ -1102,6 +1182,14 @@ flowchart LR
     Diag --> DS
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a closed-loop evaluation framework linking a 600-item incident-mined golden set, per-slice CI regression gates, and sampled production trace diagnostics."
+2. **How does it work internally?** "Offline evals score `recall_at_10`, `mrr`, `schema_pass`, and claim-level `faithfulness` (re-running borderline 0.6–0.9 items 3×) using an LLM-as-judge calibrated quarterly against 150 human labels (κ ≈ 0.78), while 2% of prod traffic plus 100% of thumbs-down feed weekly failure clustering."
+3. **How have you used it?** "We built this for Scheduler Copilot to replace 'demo looks good' with objective metrics, growing our golden set from 300 to 600 real incident cases."
+4. **What problems did you encounter?** "Synthetic-only sets missed real failure distributions, BLEU/ROUGE couldn't measure grounding, and overall averages hid regressions on critical payment-job slices."
+5. **What alternatives did you consider?** "We rejected synthetic-only evals, uncalibrated judges from the same model family, and judging 100% of production traffic."
+6. **Why did you choose your solution?** "Incident-mined slices, cross-family calibrated judging, and the prod-trace-to-dataset feedback loop raised faithfulness from 0.84 to 0.93, cut hallucinated steps from 6.1% to 1.4%, and blocked 11 regressions in one quarter."
+
 ---
 
 ## C12. How do you handle multi-tenant safety, data isolation, and audit logging for AI applications?
@@ -1193,3 +1281,11 @@ flowchart LR
     LLM --> Out["Output filter"]
     Req --> Aud["Immutable audit log"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a regulated multi-tenant safety and audit architecture combining five-layer isolation with per-tenant hash-chained logs and GDPR crypto-shredding."
+2. **How does it work internally?** "An `@AiAudited` AOP aspect logs metadata and SHA-256 prompt/response hashes in plaintext, stores content encrypted under per-tenant KMS CMKs in S3 Object Lock (compliance mode), and links each event via DynamoDB conditional-write hash chains; `ErasureService` deletes the tenant CMK for GDPR erasure."
+3. **How have you used it?** "We built this for our banking tenant on Scheduler Copilot, drawing directly on the GDPR tenant-aware audit logging I designed for getConsenso and hash-only retention in ZeroMem."
+4. **What problems did you encounter?** "Regulators demanded immutable, tamper-evident audit logs while GDPR required right-to-be-forgotten erasure across backups—two requirements that clash in a normal mutable database."
+5. **What alternatives did you consider?** "We rejected plaintext prompt/response logging (turns the audit store into a PII liability), mutable app DB audit tables, and sharing one KMS key across all tenants."
+6. **Why did you choose your solution?** "Per-tenant CMK crypto-shredding with S3 Object Lock hash chains passed the banking security review and GDPR assessment with zero findings and <24-hour erasure."

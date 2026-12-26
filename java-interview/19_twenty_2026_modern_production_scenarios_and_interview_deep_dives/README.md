@@ -100,6 +100,14 @@ flowchart LR
     Long --> DB2["DB column BIGINT + currency code"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's binary floating-point rounding drift—using `double` or `float` for money causes 1-cent or 1-paisa discrepancies across thousands of transactions."
+2. **How does it work internally?** "IEEE 754 stores numbers in base-2 scientific notation with a 53-bit mantissa, so base-10 fractions like `0.01` repeat infinitely in binary and get rounded on every addition or tax split."
+3. **How have you used it?** "In our ledger and settlement services, we store amounts either as `BigDecimal` initialized from `String` with `RoundingMode.HALF_EVEN` or as `long` minor units (paise/cents) in `NUMERIC(19,4)` or `BIGINT` columns."
+4. **What problems did you encounter?** "We caught a legacy billing job using `new BigDecimal(0.01)`—passing a `double` literal into the constructor—which baked the binary inaccuracy right into the `BigDecimal`."
+5. **What alternatives did you consider?** "We compared `BigDecimal` everywhere versus `long` minor units across our high-throughput pricing engine."
+6. **Why did you choose your solution?** "We use `long` minor units in hot-path settlement math for zero-allocation speed, and `BigDecimal(String)` with explicit `RoundingMode` when variable decimal precision or FX rates are needed."
+
 ---
 
 ### 02. new BigDecimal("2.0") and new BigDecimal("2.00") are the same amount, but equals() says false. Why?
@@ -148,6 +156,14 @@ flowchart LR
     Obj["a.equals(b)"] -->|"Logical Value Check"| Hash["Same hashCode Required -> Same HashMap Bucket"]
     Record["Java record: Auto equals + hashCode + toString"] --> Obj
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's `BigDecimal`'s scale-sensitive equality contract—`equals()` checks both numerical value and decimal scale, so `"2.0"` and `"2.00"` are not equal."
+2. **How does it work internally?** "`BigDecimal` stores an `unscaledValue` and a `scale` (`20` with scale `1` vs `200` with scale `2`), and `equals()` requires both fields to match, whereas `compareTo()` compares mathematical magnitude."
+3. **How have you used it?** "In our reconciliation and validation code, we always use `a.compareTo(b) == 0` for amount checks, and we back sorted amount sets with `TreeSet(BigDecimal::compareTo)` instead of `HashSet`."
+4. **What problems did you encounter?** "We hit a subtle bug where a `HashMap<BigDecimal, Rate>` missed lookups because the DB driver returned `2.00` while the JSON payload parsed `2.0`."
+5. **What alternatives did you consider?** "We considered calling `.stripTrailingZeros()` before inserting into `HashSet`/`HashMap`, or wrapping amounts in a custom `Money` record."
+6. **Why did you choose your solution?** "Using `compareTo()` for comparisons and a `Money` value object that normalizes scale at construction time prevents callers from ever tripping over `HashSet` or `equals()` mismatches."
 
 ---
 
@@ -205,6 +221,14 @@ flowchart LR
     Fix["Dedicated bounded executor for I/O"] --> OK["Isolation"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's `ForkJoinPool.commonPool()` starvation—calling `CompletableFuture.supplyAsync()` without an explicit `Executor` runs blocking I/O on the shared JVM common pool."
+2. **How does it work internally?** "`commonPool()` is sized to `availableProcessors() - 1` (often just 3 threads in a container) and uses work-stealing meant for CPU-bound tasks; blocking HTTP calls park those few threads and stall parallel streams and other async tasks JVM-wide."
+3. **How have you used it?** "We audited every `supplyAsync` and `runAsync` call and passed a dedicated bounded `ThreadPoolExecutor` (`downstreamHttpExecutor`)—or a virtual-thread executor on Java 21—so downstream I/O stays isolated."
+4. **What problems did you encounter?** "In one 4-core pod, a single slow partner endpoint blocked all 3 `commonPool()` threads, which unexpectedly froze unrelated `parallelStream()` aggregation in another module."
+5. **What alternatives did you consider?** "We thought about raising `-Djava.util.concurrent.ForkJoinPool.common.parallelism` globally or switching everything to WebClient."
+6. **Why did you choose your solution?** "Tuning the global common pool still leaves unrelated features sharing one blast radius; an isolated, bounded executor per downstream dependency gives clean bulkhead protection."
+
 ---
 
 ### 04. Your pod gets OOMKilled, but the heap graph never came close to its limit. Where did the memory go?
@@ -235,6 +259,14 @@ flowchart TD
     Off --> N["Native libs, code cache"]
     Fix["Set MaxRAMPercentage, NMT, leave headroom"] --> OK["Limit covers heap + off-heap"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a container `OOMKilled` (exit code 137) caused by off-heap native memory growth while the JVM heap stays well below `-Xmx`."
+2. **How does it work internally?** "The Linux cgroup OOM killer tracks total process RSS—heap plus thread stacks (`-Xss`), Netty direct buffers, Metaspace, JIT CodeCache, JNI libraries, and glibc malloc arenas—and kills the process when RSS hits the pod limit."
+3. **How have you used it?** "We enable `-XX:NativeMemoryTracking=summary` to diff `jcmd <PID> VM.native_memory`, set `-XX:MaxRAMPercentage=70.0` instead of 85%+, and export `MALLOC_ARENA_MAX=2` in container images."
+4. **What problems did you encounter?** "In a gRPC/Netty service, unclosed direct `ByteBuffer`s pushed RSS past the 2GB pod limit even though heap usage never crossed 900MB."
+5. **What alternatives did you consider?** "We initially tried bumping the Kubernetes memory limit without checking NMT, and also looked at switching to `jemalloc`."
+6. **Why did you choose your solution?** "Enabling NMT and leaving 25–30% container headroom while capping `MALLOC_ARENA_MAX=2` immediately surfaced the direct-buffer leak and stopped the 137 kills."
 
 ---
 
@@ -275,6 +307,14 @@ flowchart LR
     Fix["Store Instant / UTC, convert at the edge, explicit ZoneId"] --> OK["Consistent"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a timezone-naive timestamp bug where `LocalDateTime` picks up `IST` (UTC+5:30) on a developer's laptop and `UTC` inside a production Linux container."
+2. **How does it work internally?** "`LocalDateTime` stores a wall-clock date and time with no offset, so `LocalDateTime.now()` shifts by 5.5 hours depending on the host OS zone, and `TIMESTAMP WITHOUT TIME ZONE` columns persist that ambiguity."
+3. **How have you used it?** "We standardize on `Instant` or `OffsetDateTime` in Java, `TIMESTAMPTZ` in PostgreSQL, and `-Duser.timezone=UTC` in our container entrypoint, converting to `ZoneId` only at the UI or API edge."
+4. **What problems did you encounter?** "A scheduled billing cutoff worked in local tests and fired 5.5 hours early in prod because Hibernate wrote `LocalDateTime` using the container's UTC clock."
+5. **What alternatives did you consider?** "We considered forcing `TZ=Asia/Kolkata` on all production containers so prod matched laptops."
+6. **Why did you choose your solution?** "Running prod in a local timezone breaks as soon as you serve multiple regions or DST; storing UTC `Instant` in `TIMESTAMPTZ` makes every timestamp unambiguous."
+
 ---
 
 # 🍃 Part 2: Spring Boot Internals & Traps
@@ -304,6 +344,14 @@ flowchart LR
     T2 --> Mix
     Fix["Stateless beans, request-scoped data"] --> OK["Safe"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a cross-user data leak and race condition caused by storing mutable request state in a field on a Spring singleton bean."
+2. **How does it work internally?** "Spring creates one instance of each `@Service` or `@Controller` per `ApplicationContext`, so concurrent Tomcat worker threads share that same `ArrayList` field, interleaving reads and writes across users."
+3. **How have you used it?** "We keep all Spring singletons 100% stateless, passing data through method parameters, local variables on the thread stack, or immutable request DTOs."
+4. **What problems did you encounter?** "In an early reporting service, a developer cached intermediate `Order` rows in a bean field, which caused `ConcurrentModificationException` under load and leaked one tenant's rows to another."
+5. **What alternatives did you consider?** "We considered switching the bean to `@RequestScope` or wrapping the field in `Collections.synchronizedList`."
+6. **Why did you choose your solution?** "Making the service stateless removes synchronization overhead and proxy complexity altogether—local variables on the stack are naturally thread-isolated."
 
 ---
 
@@ -358,6 +406,14 @@ flowchart LR
     Fix["ObjectProvider / @Lookup / scoped proxy"] --> New["New instance per call"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's the prototype-in-singleton trap—injecting a `@Scope("prototype")` bean into a singleton gives you the same single instance for the life of the app."
+2. **How does it work internally?** "Spring resolves constructor and `@Autowired` dependencies once when creating the singleton at startup, so it asks the `BeanFactory` for the prototype once and caches that reference."
+3. **How have you used it?** "When a singleton service needs a fresh per-call object like `TokenGenerator`, we inject `ObjectProvider<TokenGenerator>` and call `getObject()` inside the method."
+4. **What problems did you encounter?** "We saw a stateful builder bean marked `@Scope("prototype")` still carry stale fields from prior requests because it was injected directly into a singleton controller."
+5. **What alternatives did you consider?** "We looked at `@Lookup` method injection and `ScopedProxyMode.TARGET_CLASS`."
+6. **Why did you choose your solution?** "`ObjectProvider<T>` is explicit at the call site, avoids CGLIB proxy overhead on every method invocation, and is trivial to unit test."
+
 ---
 
 ### 08. Under load, your @Async tasks start minutes late and memory keeps climbing. Why?
@@ -404,6 +460,14 @@ flowchart LR
     Fix["Bounded ThreadPoolTaskExecutor + rejection policy + metrics"] --> OK["Backpressure"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an unbounded `@Async` queue backlog—tasks pile up in memory during traffic bursts, delaying execution by minutes and driving heap usage up."
+2. **How does it work internally?** "Spring's default `ThreadPoolTaskExecutor` uses a `LinkedBlockingQueue` of capacity `Integer.MAX_VALUE`, so when worker threads are busy, millions of `Runnable` closures accumulate on the heap instead of applying backpressure."
+3. **How have you used it?** "We always define a custom `taskExecutor` bean with `setQueueCapacity(500)` and `ThreadPoolExecutor.CallerRunsPolicy()`, plus Micrometer gauges on queue depth."
+4. **What problems did you encounter?** "During an email-notification spike, an unconfigured `@Async` pool queued 400,000 tasks in heap, delaying password-reset emails by 15 minutes before the pod OOM'd."
+5. **What alternatives did you consider?** "We considered `AbortPolicy` (throwing `TaskRejectedException`) or offloading every `@Async` call to Kafka."
+6. **Why did you choose your solution?** "For in-process async work, bounding the queue with `CallerRunsPolicy` applies natural backpressure to the caller without dropping tasks or adding broker infrastructure."
+
 ---
 
 ### 09. You return a JPA entity straight from a controller and the endpoint fails with infinite recursion. Why?
@@ -427,6 +491,14 @@ flowchart LR
     Ser --> Loop["User -> Orders -> User ... infinite recursion"]
     Fix["Return DTOs / @JsonIgnore"] --> OK["Stable API contract"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's an infinite JSON serialization loop (`StackOverflowError`) triggered when a controller returns a JPA entity with bidirectional `@OneToMany` / `@ManyToOne` links."
+2. **How does it work internally?** "Jackson walks `Order` -> `items` -> `OrderItem` -> `order` -> `items` recursively without cycle breaking until the thread call stack overflows."
+3. **How have you used it?** "In our REST controllers, we never return `@Entity` classes—we map entities to immutable Java `record` DTOs like `OrderResponseDTO` in the service or mapper layer."
+4. **What problems did you encounter?** "Besides circular recursion, returning entities directly also triggered `LazyInitializationException` in prod when `open-in-view` was turned off and leaked internal DB columns."
+5. **What alternatives did you consider?** "We tried `@JsonIgnore` and `@JsonManagedReference` / `@JsonBackReference` as a quick hotfix."
+6. **Why did you choose your solution?** "DTO records decouple our public API contract from Hibernate proxies and schema changes, eliminating both recursion and accidental data exposure."
 
 ---
 
@@ -478,6 +550,14 @@ sequenceDiagram
     Note over LB,P: Fix: graceful shutdown + preStop sleep + readiness fails first
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a rolling-deploy 502 race condition where the JVM exits on `SIGTERM` before Kubernetes finishes draining the pod IP from `kube-proxy` and the ingress/ALB."
+2. **How does it work internally?** "Kubernetes sends `SIGTERM` and updates Endpoints asynchronously (taking 2–5 seconds); if Tomcat closes its socket immediately, in-flight and newly routed requests hit a TCP `RST` and the load balancer returns `502 Bad Gateway`."
+3. **How have you used it?** "We enable `server.shutdown=graceful` with `timeout-per-shutdown-phase=30s` in Spring Boot and add a `preStop` `sleep 10` hook in the Kubernetes Deployment spec."
+4. **What problems did you encounter?** "Every deploy used to drop 10–20 checkout requests with 502s even though readiness probes were configured, because endpoint propagation lagged behind `SIGTERM`."
+5. **What alternatives did you consider?** "We tried tuning `terminationGracePeriodSeconds` alone, which didn't help because the JVM still shut down immediately on `SIGTERM`."
+6. **Why did you choose your solution?** "Combining `preStop: sleep 10` (so the ALB stops sending new traffic) with `server.shutdown=graceful` (so Tomcat finishes active requests) eliminated deploy-time 502s completely."
+
 ---
 
 # 🗄️ Part 3: Database Mechanics & Performance
@@ -510,6 +590,14 @@ flowchart LR
     Key["Keyset: WHERE id > :last ORDER BY id LIMIT 20"] --> Idx["Index seek, constant time"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's deep `OFFSET` pagination degradation—`LIMIT 20 OFFSET 100000` slows down linearly as the page number grows."
+2. **How does it work internally?** "The database can't jump to row 100,000 in a B-Tree; it has to scan and sort all 100,020 rows and throw away the first 100,000 before returning 20."
+3. **How have you used it?** "In our infinite-scroll and export APIs, we switched to keyset/cursor pagination (`WHERE id > :lastSeenId ORDER BY id ASC LIMIT 20`), returning an opaque cursor token to the client."
+4. **What problems did you encounter?** "Page 5,000 of our orders endpoint hit 4 seconds and spiked DB CPU during batch exports; keyset pagination also meant we couldn't support jumping directly to arbitrary page numbers like 'Page 412'."
+5. **What alternatives did you consider?** "We considered caching `OFFSET` pages in Redis or using `ROW_NUMBER()` materialized views."
+6. **Why did you choose your solution?** "Keyset pagination does a direct $O(\log N)$ B-Tree seek in under 10ms at any depth with zero extra cache infrastructure."
+
 ---
 
 ### 12. You read the same row twice in one transaction and get two different values. Is that a bug?
@@ -536,6 +624,14 @@ flowchart LR
     Fix["REPEATABLE READ / SERIALIZABLE if required"] -.-> NR
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a Non-Repeatable Read—seeing two different values for the same row within one transaction under `READ COMMITTED`."
+2. **How does it work internally?** "Under `READ COMMITTED` (the default in PostgreSQL and Oracle), each `SELECT` takes a fresh MVCC snapshot, so if another transaction commits an `UPDATE` between your two reads, your second `SELECT` sees the newly committed value."
+3. **How have you used it?** "For financial reconciliation reports that run multiple queries over the same balance state, we set `@Transactional(isolation = Isolation.REPEATABLE_READ)` or use `SELECT ... FOR SHARE`."
+4. **What problems did you encounter?** "A report job summed line items and then re-read the account balance in the same transaction, producing a mismatch whenever a concurrent deposit committed mid-report."
+5. **What alternatives did you consider?** "We considered `SERIALIZABLE` everywhere or locking the whole table."
+6. **Why did you choose your solution?** "`REPEATABLE READ` gives a consistent transaction-start MVCC snapshot in PostgreSQL without `SERIALIZABLE` retry overhead or blocking concurrent writers."
+
 ---
 
 ### 13. You delete 10 million old rows in one statement and replica lag jumps to an hour. What should you have done?
@@ -559,6 +655,14 @@ flowchart LR
     Log --> Lag["Replica lag: 1 hour"]
     Fix["Batches of 5-10k + sleep, or drop old partition"] --> OK["Lag stays flat"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's replication lag and lock contention caused by deleting millions of rows in a single giant transaction."
+2. **How does it work internally?** "A single 10M-row `DELETE` floods the WAL/binlog with gigabytes of row changes that a single-threaded replica apply loop must replay sequentially, while holding row locks on the primary."
+3. **How have you used it?** "For unpartitioned tables we run a throttled loop deleting 5,000 rows per batch with a short sleep; for time-series tables like `audit_logs`, we partition by month (`PARTITION BY RANGE (created_at)`) and `DROP TABLE` old partitions."
+4. **What problems did you encounter?** "A one-shot cleanup script pushed read-replica lag to an hour, causing our read-only search endpoints to serve stale order statuses."
+5. **What alternatives did you consider?** "We considered running `DELETE` during off-peak hours at 3 AM or scaling up the replica instance."
+6. **Why did you choose your solution?** "Chunked deletes keep replica lag flat immediately on existing tables, and range partitioning makes future retention an instant $O(1)$ metadata drop."
 
 ---
 
@@ -585,6 +689,14 @@ flowchart LR
     Fix["Error handler: bounded retries -> Dead Letter Topic"] --> OK["Partition moves on"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a Kafka poison-pill loop—one malformed or unprocessable message crashes the consumer before offset commit, so every restart re-reads and crashes on the same offset."
+2. **How does it work internally?** "Because the offset isn't committed on failure, Kafka re-delivers the exact same record; Spring Kafka's `DefaultErrorHandler` with `DeadLetterPublishingRecoverer` retries N times with backoff, then routes the record + stacktrace headers to `<topic>.DLT` and commits the offset."
+3. **How have you used it?** "We configure `DefaultErrorHandler` with 3 exponential retries and a `DeadLetterPublishingRecoverer` across all our Spring Kafka listeners, paired with an alert on `.DLT` lag."
+4. **What problems did you encounter?** "Before adding a DLT, a single schema-mismatch event halted an entire partition for 40 minutes while Kubernetes kept crash-looping the pod."
+5. **What alternatives did you consider?** "We considered catching `Exception` and silently logging-and-skipping the message."
+6. **Why did you choose your solution?** "Silently dropping messages loses customer data; routing poison pills to a `.DLT` keeps healthy traffic flowing while preserving the failed payload for replay after a fix."
+
 ---
 
 ### 15. Your Kafka consumer keeps getting kicked out of its group and reprocessing messages. Nothing crashed. Why?
@@ -610,6 +722,14 @@ flowchart LR
     Kick --> Rebal["Rebalance + reprocessing"]
     Fix["Smaller max.poll.records, tune interval, offload slow work"] --> OK["Stable group"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's consumer group eviction without a crash—slow batch processing exceeds `max.poll.interval.ms` (default 5 minutes), causing the broker to rebalance and reprocess messages."
+2. **How does it work internally?** "Kafka's background heartbeat thread keeps the TCP session alive, but the broker also requires `poll()` to be called within `max.poll.interval.ms`; if a 500-record batch takes 6 minutes, the coordinator kicks the consumer out."
+3. **How have you used it?** "We dropped `max.poll.records` from 500 to 50, tuned `max.poll.interval.ms` to 600,000ms for heavy enrichment topics, and made sure downstream HTTP calls have tight timeouts."
+4. **What problems did you encounter?** "When a downstream PDF service slowed down, our consumer batch took 7 minutes, triggering continuous rebalance storms and duplicate emails."
+5. **What alternatives did you consider?** "We considered just raising `max.poll.interval.ms` to 30 minutes or pausing/resuming partitions manually."
+6. **Why did you choose your solution?** "Shrinking `max.poll.records` to 50 keeps each batch predictable and fast without masking slow processing behind a huge poll-interval timeout."
 
 ---
 
@@ -639,6 +759,14 @@ flowchart LR
     Fifty --> Fail["About 4.9% of requests fail"]
     Fix["Fewer calls: batch, parallelize, cache, retry with budget"] --> OK["Higher end-to-end success"]
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's compound reliability degradation—making 50 sequential 99.9%-reliable calls in one request yields $0.999^{50} \approx 95.1\%$, meaning nearly 5% of requests fail."
+2. **How does it work internally?** "Independent failure probabilities multiply across fan-out calls, so even three-nines per-call availability collapses when a request makes dozens of uncached round trips."
+3. **How have you used it?** "In our catalog and pricing aggregators, we replaced per-item N+1 HTTP loops with bulk batch endpoints, added short-TTL Caffeine/Redis caching, and used jittered retries on idempotent reads."
+4. **What problems did you encounter?** "A product-list endpoint looked healthy in per-RPC metrics (99.9%), yet 1 in 20 users saw a 500 error because it called the inventory service 50 times per page load."
+5. **What alternatives did you consider?** "We considered retrying every single call 3 times inside the loop, which risked retry storms and huge tail latency."
+6. **Why did you choose your solution?** "Batching 50 calls into 1 bulk request plus local caching fixes both the failure math and the latency in one shot."
 
 ---
 
@@ -675,6 +803,14 @@ sequenceDiagram
     S->>K: Relay publishes from outbox (retry until ack)
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's the Dual-Write problem—updating a database and publishing to Kafka are separate systems, so if the commit succeeds and the Kafka publish fails, downstream services miss the event."
+2. **How does it work internally?** "With the Transactional Outbox pattern, we insert the event into an `outbox` table inside the exact same ACID transaction as the `orders` row, and a Debezium CDC connector (reading Postgres WAL) or poller relays it to Kafka with at-least-once guarantees."
+3. **How have you used it?** "In our order service we write order state and outbox rows in one `@Transactional` method and stream the `outbox` table to Kafka via Debezium CDC."
+4. **What problems did you encounter?** "Before switching to the outbox, a brief Kafka broker election dropped `OrderCreated` events right after Postgres committed, leaving orders stuck in `PAID` without fulfillment."
+5. **What alternatives did you consider?** "We looked at XA/2PC distributed transactions and publishing inside `@TransactionalEventListener(AFTER_COMMIT)`."
+6. **Why did you choose your solution?** "`AFTER_COMMIT` still loses events if the pod crashes right after DB commit, and 2PC doesn't scale—Transactional Outbox + Debezium gives atomic durability with zero 2PC overhead."
+
 ---
 
 ### 18. Someone runs KEYS * on production Redis and every request freezes for seconds. Why?
@@ -698,6 +834,13 @@ flowchart LR
     Fix["SCAN with cursor, or disable KEYS via ACL"] --> OK["Incremental, non-blocking"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's Redis event-loop blocking—running `KEYS *` scans the entire keyspace in $O(N)$ time on Redis's single command thread, freezing all other requests."
+2. **How does it work internally?** "Because Redis executes commands sequentially on one thread, a `KEYS *` across 20 million keys monopolizes the CPU for seconds while every `GET`, `SET`, and distributed lock queues up and times out."
+3. **How have you used it?** "We disabled `KEYS` in `redis.conf` (`rename-command KEYS ""`) and via Redis ACLs, and updated our cache-inspection scripts to use cursor-based `SCAN 0 MATCH user:* COUNT 100`."
+4. **What problems did you encounter?** "An on-call engineer ran `KEYS session:*` during a debug session and caused a 4-second platform-wide freeze and cascading circuit-breaker trips."
+5. **What alternatives did you consider?** "We considered running `KEYS` only on a read replica."
+6. **Why did you choose your solution?** "Even on a replica `KEYS` stalls replication reads; blocking `KEYS` via ACL and using `SCAN` (which yields between small batches) eliminates the footgun permanently."
 
 ---
 
@@ -742,6 +885,14 @@ flowchart LR
     Fix["ShedLock (DB / Redis lock) or K8s CronJob or leader election"] --> One["Runs once"]
 ```
 
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's duplicate `@Scheduled` execution across replicas—when 3 pods run the same Spring scheduler, daily jobs and emails fire 3 times."
+2. **How does it work internally?** "`@Scheduled` is strictly local to each JVM; ShedLock wraps the method with `@SchedulerLock`, acquiring a time-bounded distributed lock in Postgres or Redis so only the winning pod executes while the others skip."
+3. **How have you used it?** "In our reporting service we added ShedLock backed by `JdbcTemplateLockProvider` on PostgreSQL with `lockAtMostFor="5m"` and `lockAtLeastFor="30s"`."
+4. **What problems did you encounter?** "When we scaled from 1 to 3 pods for HA, customers received triple daily summary emails until we added ShedLock; we also had to tune `lockAtLeastFor` so clock skew didn't let a second pod re-run a fast 2-second job."
+5. **What alternatives did you consider?** "We considered extracting the job into a standalone Kubernetes `CronJob` or running a dedicated single-replica worker deployment."
+6. **Why did you choose your solution?** "ShedLock took 15 lines of config and reused our existing Postgres database without maintaining a separate `CronJob` container lifecycle."
+
 ---
 
 ### 20. You rename a field in your API response and every user on the old app version breaks. How should it have shipped?
@@ -763,6 +914,14 @@ flowchart LR
     Fix["Expand-contract: add new, keep old, deprecate, remove later"] --> OK["Backward compatible"]
     Ver["Versioned API + tolerant readers"] -.-> OK
 ```
+
+#### 🎯 Senior Interviewer 6-Probe Check (Conversational Follow-Up)
+1. **What is it?** "It's a breaking API contract change—renaming a JSON response field in-place breaks older mobile app versions and external consumers in the wild."
+2. **How does it work internally?** "With the Expand-Contract pattern, you first add the new field alongside the old one (Expand), mark the old field `@Deprecated` while clients upgrade (Migrate), and only remove the old field once telemetry confirms zero legacy traffic (Contract)."
+3. **How have you used it?** "When we renamed `userName` to `name` in our user profile API, we shipped both fields populated in parallel for two mobile release cycles and tracked legacy field usage in API analytics before retiring it."
+4. **What problems did you encounter?** "Earlier on, a direct field rename broke iOS users who hadn't updated from the App Store for 3 weeks, forcing an emergency hotfix."
+5. **What alternatives did you consider?** "We considered spinning up a brand new `/api/v2/profile` endpoint for a single field rename."
+6. **Why did you choose your solution?** "Expand-Contract avoids duplicating entire controller/service trees for minor schema evolution while keeping 100% backward compatibility."
 
 ---
 
